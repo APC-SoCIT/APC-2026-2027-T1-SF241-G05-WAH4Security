@@ -60,6 +60,7 @@ export const USERS: UserAccount[] = [
   { id: 'u7', name: 'Nurse Pedro Bautista', email: 'p.bautista@mmc.gov.ph', recoveryEmail: 'pedro.b@personal.example', roleId: 'nurse', facilityId: 'f-marikina', group: 'wah4h', status: 'active', lastActive: ago(35 * MIN), mfa: true, modules: ['Patient Reg', 'Consult'] },
   { id: 'u8', name: 'Dr. Ramon Garcia', email: 'r.garcia@taguig.doh.ph', recoveryEmail: 'ramon.garcia@personal.example', roleId: 'doctor', facilityId: 'f-taguig', group: 'wah4c', status: 'active', lastActive: ago(3 * HOUR), mfa: false, modules: ['EMR', 'Consult', 'Pharmacy'] },
   { id: 'u9', name: 'Super Administrator', email: 'admin@wah.gov.ph', recoveryEmail: 'admin.recovery@wah.gov.ph', roleId: 'super-admin', facilityId: 'f-central', group: 'wah4c', status: 'active', lastActive: ago(1 * MIN), mfa: true, modules: ['All'] },
+  { id: 'u10', name: 'Rafael Mendoza', email: 'r.mendoza@wah.gov.ph', recoveryEmail: 'rafael.m@personal.example', roleId: 'super-admin', facilityId: 'f-central', group: 'wah4c', status: 'active', lastActive: ago(3 * HOUR), mfa: true, modules: ['All'] },
 ];
 
 const mod = (

@@ -5,7 +5,7 @@ import { OutcomeBadge, RiskBadge, SessionStatusBadge, SeverityBadge } from '../u
 import { Textarea } from '../ui/Form';
 import { Dialog } from '../ui/Dialog';
 import { daysBetween, formatDateTime } from '../../lib/format';
-import { ACTOR } from '../../lib/store';
+import { useStore } from '../../lib/store';
 import type { AuditEvent, ChangeRequest, RequestCategory, SessionEntry } from '../../lib/types';
 
 /** Core pattern 10: label late items with the word Overdue and how many days. */
@@ -36,6 +36,7 @@ interface ChangeRequestCardProps {
  * Approval is not execution: an approved request still needs "Apply change".
  */
 export function ChangeRequestCard({ request, now, onDecide, onApply }: ChangeRequestCardProps) {
+  const { me } = useStore();
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const pending = request.status === 'pending';
@@ -78,7 +79,7 @@ export function ChangeRequestCard({ request, now, onDecide, onApply }: ChangeReq
       ) : (
         <>
           <p className="wah-caption">
-            Decided {request.reviewedAt ? formatDateTime(request.reviewedAt) : ''} by {request.reviewedBy ?? ACTOR.name}.
+            Decided {request.reviewedAt ? formatDateTime(request.reviewedAt) : ''} by {request.reviewedBy ?? me.name}.
             {request.reason ? ` Reason: ${request.reason}` : ''}
             {request.applied && request.appliedAt ? ` Applied ${formatDateTime(request.appliedAt)}.` : ''}
           </p>

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { Icon, type IconName } from '../../lib/icons';
 import { navigate } from '../../lib/router';
-import { ACTOR, useStore } from '../../lib/store';
+import { useStore } from '../../lib/store';
 import { Chip } from '../ui/Chip';
 import { DropdownMenu } from '../ui/Menu';
 import { Avatar } from '../ui/Surface';
@@ -27,7 +27,7 @@ function isActive(path: string, item: NavDef): boolean {
 }
 
 export function AppShell({ path, children }: { path: string; children: ReactNode }) {
-  const { scope, requests, dispatch } = useStore();
+  const { scope, requests, dispatch, me } = useStore();
   const [comfortOpen, setComfortOpen] = useState(false);
   const waiting = requests.filter((r) => r.status === 'pending').length;
 
@@ -46,8 +46,8 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
         <span className="wah-topbar__title">WAHrden</span>
         <button type="button" className="wah-btn wah-btn--ghost" onClick={() => setComfortOpen(true)}>Display</button>
         <DropdownMenu
-          triggerClassName="wah-iconbtn" triggerLabel="Account menu" trigger={<Avatar name={ACTOR.name} />}
-          items={accountItems} heading={ACTOR.name}
+          triggerClassName="wah-iconbtn" triggerLabel="Account menu" trigger={<Avatar name={me.name} />}
+          items={accountItems} heading={me.name}
         />
       </header>
 
@@ -73,7 +73,7 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
           </button>
           <DropdownMenu
             placement="up" triggerClassName="wah-btn wah-btn--secondary wah-btn--block" triggerLabel="Account menu"
-            trigger={<><Avatar name={ACTOR.name} size="sm" /><span style={{ flex: 1, textAlign: 'left' }}>{ACTOR.name}</span><Icon name="down" /></>}
+            trigger={<><Avatar name={me.name} size="sm" /><span style={{ flex: 1, textAlign: 'left' }}>{me.name}</span><Icon name="down" /></>}
             items={accountItems}
           />
         </div>
