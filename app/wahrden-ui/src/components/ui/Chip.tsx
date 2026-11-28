@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { Icon, type IconName } from '../../lib/icons';
-import type { AccountStatus, AuditOutcome, AuditSeverity, ModuleHealth, ModuleState, RiskLevel, SessionStatus } from '../../lib/types';
+import type { AccountStatus, AuditOutcome, AuditSeverity, ModuleState, SessionStatus } from '../../lib/types';
 
 export type ChipTone = 'neutral' | 'success' | 'warning' | 'danger' | 'info' | 'brand';
 
@@ -81,21 +81,3 @@ export function SeverityBadge({ severity }: { severity: AuditSeverity }) {
   return <Chip tone={s.tone} icon={s.icon}>{s.label}</Chip>;
 }
 
-const RISK: Record<RiskLevel, { tone: ChipTone; icon: IconName; label: string }> = {
-  low: { tone: 'success', icon: 'success', label: 'Low risk' },
-  medium: { tone: 'warning', icon: 'info', label: 'Medium risk' },
-  high: { tone: 'warning', icon: 'warning', label: 'High risk' },
-  critical: { tone: 'danger', icon: 'warning', label: 'Critical risk' },
-};
-
-/** Session risk from the wireframe's session monitor. Word plus icon. */
-export function RiskBadge({ risk }: { risk: RiskLevel }) {
-  const s = RISK[risk];
-  return <Chip tone={s.tone} icon={s.icon}>{s.label}</Chip>;
-}
-
-export function ModuleHealthChip({ health }: { health: ModuleHealth }) {
-  return health === 'operational'
-    ? <Chip tone="success" icon="success">Operational</Chip>
-    : <Chip tone="warning" icon="warning">Degraded</Chip>;
-}

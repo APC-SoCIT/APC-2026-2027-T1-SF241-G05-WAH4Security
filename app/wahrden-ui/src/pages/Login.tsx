@@ -17,25 +17,25 @@ type Step = 'credentials' | 'code';
 const TIERS = [
   { label: 'WAHrden core platform', sub: 'Governance and identity authority', icon: 'security' as const },
   { label: 'WAH applications', sub: 'WAH4Clinic · WAH4Hospital · future services', icon: 'modules' as const },
-  { label: 'Healthcare facilities', sub: 'Hospitals · clinics · RHUs · LGUs', icon: 'facility' as const },
-  { label: 'Healthcare personnel', sub: 'Doctors · nurses · administrators', icon: 'people' as const },
+  { label: 'Healthcare facilities', sub: 'Rural health units · YAKAP · MCP · ABTC facilities', icon: 'facility' as const },
+  { label: 'Healthcare personnel', sub: 'Physicians · nurses · encoders · dentists · more', icon: 'people' as const },
 ];
 
 /**
  * Centralized SSO entry (Midterm Wireframe content, our design system). One step at a time in a single card:
- * 1 credentials, 2 two-step code. Nobody picks their scope: the account's role decides it.
- * Super Admins (several, owned by the client) and Auditors see every WAH group; group and facility admins see their own;
- * clinical staff go to the Personnel portal.
+ * 1 email and password, 2 confirm this device. The client's answer is "email and device authentication"; the exact device step is assumed.
+ * Nobody picks their scope: the account's role decides it. Supervisory accounts (WAH Central Administrators, several, owned by the client)
+ * see every WAH group; Administrators see their own; everyone else goes to the personnel portal.
  * PROTOTYPE: no real authentication. Any email and password works; the password "wrong" shows the error state.
  * Any 6 digits work as the code except 000000. Demo access skips straight to a role.
  */
-/** Prototype lookup: a known demo email gets that account. Otherwise the wireframe's rule: "admin" is a Super Admin, "facility" a facility admin. */
+/** Prototype lookup: a known demo email gets that account. Otherwise "admin" is a Supervisory account and "facility" an Administrator. */
 function accountFor(email: string): UserAccount | null {
   const e = email.trim().toLowerCase();
   const known = USERS.find((u) => u.email.toLowerCase() === e);
   if (known) return known;
-  if (e.includes('admin')) return USERS.find((u) => u.roleId === 'super-admin') ?? null;
-  if (e.includes('facility')) return USERS.find((u) => u.roleId === 'facility-admin') ?? null;
+  if (e.includes('admin')) return USERS.find((u) => u.roleId === 'supervisory') ?? null;
+  if (e.includes('facility')) return USERS.find((u) => u.roleId === 'administrator') ?? null;
   return null;
 }
 
@@ -71,20 +71,20 @@ export function Login() {
 
   const verify = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (!/^\d{6}$/.test(code)) { setCodeError('Enter the 6-digit code from your authenticator app.'); return; }
-    if (code === '000000') { setCodeError('That code is not right. Check the app and try again.'); return; }
+    if (!/^\d{6}$/.test(code)) { setCodeError('Enter the 6-digit code we emailed you.'); return; }
+    if (code === '000000') { setCodeError('That code is not right. Check your email and try again.'); return; }
     later('code', () => finish(accountFor(email)));
   };
 
   const finish = (user: UserAccount | null) => {
     const role = user?.roleId ?? 'personnel';
-    const central = role === 'super-admin' || role === 'auditor';
+    const central = role === 'supervisory';
     const me: Me = user
       ? { name: user.name, role: ROLES.find((r) => r.id === user.roleId)?.name ?? 'Personnel', roleId: user.roleId, email: user.email, canSwitchScope: central }
-      : { ...DEFAULT_ME, name: email.trim() || 'Healthcare personnel', role: 'Personnel', roleId: 'doctor', email: email.trim(), canSwitchScope: false };
+      : { ...DEFAULT_ME, name: email.trim() || 'Healthcare personnel', role: 'Personnel', roleId: 'physician', email: email.trim(), canSwitchScope: false };
     const scope: Scope = central ? 'all' : user?.group ?? 'wah4h';
     dispatch({ type: 'signIn', scope, me });
-    navigate(role === 'super-admin' || role === 'auditor' || role === 'facility-admin' ? '/' : '/portal');
+    navigate(role === 'supervisory' || role === 'administrator' ? '/' : '/portal');
   };
 
   const demo = (id: string) => later(id, () => finish(USERS.find((u) => u.id === id) ?? null));
@@ -137,11 +137,11 @@ export function Login() {
 
           {step === 'code' ? (
             <form className="wah-login__step" onSubmit={verify} noValidate aria-labelledby="page-title">
-              <h1 id="page-title" tabIndex={-1}>Two-step verification</h1>
+              <h1 id="page-title" tabIndex={-1}>Confirm this device</h1>
               <StepHeader step={2} title="Enter your code" />
               <div className="wah-login__form">
                 <TextInput label="6-digit code" requirement="required" value={code} autoComplete="one-time-code" error={codeError} placeholder="000000"
-                  hint="Open your authenticator app and type the code shown for WAHrden."
+                  hint={`We sent a 6-digit code to ${email.trim() || 'your email'}. Enter it to confirm this device.`}
                   onChange={(v) => { setCode(v.replace(/\D/g, '').slice(0, 6)); setCodeError(''); }} />
                 <Button type="submit" variant="primary" block disabled={loading !== null}>{loading === 'code' ? 'Verifying...' : 'Verify and continue'}</Button>
                 <Button variant="link" onClick={() => { setStep('credentials'); setCode(''); setCodeError(''); }}>Back to sign in</Button>
@@ -154,9 +154,9 @@ export function Login() {
           <section aria-labelledby="demo-title" className="wah-stack wah-stack--tight">
             <h2 id="demo-title" className="wah-caption">Prototype demo access (remove before handover)</h2>
             <div className="wah-pills">
-              <Button size="compact" disabled={loading !== null} onClick={() => demo('u9')}>Super Admin</Button>
-              <Button size="compact" disabled={loading !== null} onClick={() => demo('u4')}>Facility Admin</Button>
-              <Button size="compact" disabled={loading !== null} onClick={() => demo('u1')}>Personnel</Button>
+              <Button size="compact" disabled={loading !== null} onClick={() => demo('u9')}>WAH Central Administrator</Button>
+              <Button size="compact" disabled={loading !== null} onClick={() => demo('u4')}>Administrator</Button>
+              <Button size="compact" disabled={loading !== null} onClick={() => demo('u1')}>Physician</Button>
             </div>
           </section>
         </div>

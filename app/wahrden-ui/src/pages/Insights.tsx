@@ -6,6 +6,7 @@ import { Select, Switch, TextInput } from '../components/ui/Form';
 import { Subnav } from '../components/ui/Nav';
 import { ChartCard, ListRow, MeterList, PageHeader, SectionCard, StatTile } from '../components/ui/Surface';
 import { FACILITIES, ROLES } from '../lib/data';
+import { useStore } from '../lib/store';
 import { useToast } from '../lib/toast';
 import { MORE_TABS } from './More';
 
@@ -13,10 +14,6 @@ const LOGINS = [
   { label: 'Jan', value: 12400, extra: 320 }, { label: 'Feb', value: 13800, extra: 280 }, { label: 'Mar', value: 15200, extra: 410 },
   { label: 'Apr', value: 11900, extra: 190 }, { label: 'May', value: 14300, extra: 340 }, { label: 'Jun', value: 16800, extra: 210 },
 ];
-const MODULE_ADOPTION = [
-  ['Identity services', 100], ['Audit logging', 100], ['Patient registration', 97], ['Notifications', 92], ['Electronic medical records', 86],
-  ['Consultation', 76], ['Inventory', 71], ['Scheduling', 67], ['Pharmacy', 60], ['Reporting', 56], ['Analytics', 46],
-] as const;
 const FACILITY_USE = [
   ['QC Health Dept', 92], ['Pasig Valley Hospital', 90], ['Marikina Medical Center', 88], ['Rizal Provincial Hospital', 84],
   ['Nueva Ecija Provincial Hospital', 81], ['San Jose RHU', 74], ['Taguig Health Center', 67],
@@ -27,7 +24,7 @@ const DEVICES = [
 const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 const SECURITY = [
   { label: 'Brute-force attempts', value: '47', trend: 'Up 12%' }, { label: 'Accounts auto-deactivated', value: '8', trend: 'Up 2' },
-  { label: 'Two-step challenges', value: '2,841', trend: 'Up 8%' }, { label: 'Policy violations', value: '3', trend: 'Down 4' },
+  { label: 'Device confirmations', value: '2,841', trend: 'Up 8%' }, { label: 'Policy violations', value: '3', trend: 'Down 4' },
   { label: 'Anomaly detections', value: '12', trend: 'Up 5' }, { label: 'Average response time', value: '1.8 h', trend: 'Down 0.4 h' },
 ];
 
@@ -38,7 +35,9 @@ function heat(day: number, hour: number): number {
 }
 
 export function Analytics() {
-  const roles = ROLES.map((r) => ({ label: r.name, value: r.population }));
+  const { users, modules } = useStore();
+  const roles = ROLES.map((r) => ({ label: r.name, value: users.filter((u) => u.roleId === r.id).length }));
+  const adoption = modules.map((m) => ({ label: m.name, value: Math.round((m.facilities / (FACILITIES.length - 1)) * 100) }));
   return (
     <>
       <PageHeader eyebrow="All WAH groups" title="Analytics" description="Governance insight across the ecosystem. These are sample figures from the wireframe, not live data." />
@@ -47,15 +46,15 @@ export function Analytics() {
         <StatTile icon="person" value="3,842" label="Monthly active users, up 8.4%" />
         <StatTile icon="time" value="4h 12m" label="Average session, up 12 min" />
         <StatTile icon="success" value="98.7%" label="Sign-in success, up 0.3%" />
-        <StatTile icon="lock" value="82.4%" label="Two-step sign-in adoption, up 5.1%" />
+        <StatTile icon="lock" value="97.2%" label="Devices confirmed, up 5.1%" />
       </div>
       <div className="wah-grid wah-grid--two">
         <ChartCard title="Sign-in trends" description="Successful sign-ins by month. Failed sign-ins are in the table." data={LOGINS} tableLabel="Sign-ins by month" labelHead="Month" valueHead="Successful" extraHead="Failed" />
-        <ChartCard title="Role distribution" description="People per role across WAH." data={roles} tableLabel="People per role" labelHead="Role" valueHead="People" />
+        <ChartCard title="Role distribution" description="Accounts per role." data={roles} tableLabel="Accounts per role" labelHead="Role" valueHead="Accounts" />
       </div>
       <div className="wah-grid wah-grid--two">
-        <SectionCard title="Module adoption" description="Share of facilities using each module." headingId="adoption">
-          <MeterList items={MODULE_ADOPTION.map(([label, value]) => ({ label, value }))} />
+        <SectionCard title="Module availability" description="Share of facilities that have each module." headingId="adoption">
+          <MeterList items={adoption} />
         </SectionCard>
         <SectionCard title="Facility utilization" description="How much of their assigned modules each facility uses." headingId="utilization">
           <MeterList items={FACILITY_USE.map(([label, value]) => ({ label, value }))} />
@@ -102,7 +101,7 @@ const REPORTS: Report[] = [
   { id: 'RPT-002', name: 'Facility activity report', desc: 'Sign-in counts, module use and administrative actions per facility.', category: 'Operations', schedule: 'Daily', last: 'Today 07:00', size: '1.8 MB', ready: true },
   { id: 'RPT-003', name: 'Module utilization report', desc: 'Module adoption rates, usage statistics and performance metrics.', category: 'Modules', schedule: 'Weekly', last: 'Yesterday 23:00', size: '3.1 MB', ready: true },
   { id: 'RPT-004', name: 'Security audit report', desc: 'Security events, failed sign-ins, anomalies and a threat summary.', category: 'Security', schedule: 'Daily', last: 'Today 06:00', size: '4.2 MB', ready: true },
-  { id: 'RPT-005', name: 'Authentication report', desc: 'Sign-in success and failure rates, two-step use and sign-in patterns.', category: 'Security', schedule: 'Weekly', last: 'Yesterday 20:00', size: 'Not ready', ready: false },
+  { id: 'RPT-005', name: 'Authentication report', desc: 'Sign-in success and failure rates, device checks and sign-in patterns.', category: 'Security', schedule: 'Weekly', last: 'Yesterday 20:00', size: 'Not ready', ready: false },
   { id: 'RPT-006', name: 'User activity report', desc: 'Individual session data, actions performed and activity timeline.', category: 'Users', schedule: 'Monthly', last: 'Two days ago 23:00', size: '8.7 MB', ready: true },
 ];
 
@@ -179,7 +178,7 @@ export function Settings() {
   const [sso, setSso] = useState(true); const [saml, setSaml] = useState(true); const [oidc, setOidc] = useState(false);
   const [ldap, setLdap] = useState(false); const [brand, setBrand] = useState(true);
   const [minLen, setMinLen] = useState('12'); const [complex, setComplex] = useState(true); const [history, setHistory] = useState('12'); const [maxAge, setMaxAge] = useState('90');
-  const [mfa, setMfa] = useState(true); const [grace, setGrace] = useState('7');
+  const [mfa, setMfa] = useState(true);
   const [timeout, setTimeoutMin] = useState('480'); const [extend, setExtend] = useState(true); const [concurrent, setConcurrent] = useState('1'); const [retain, setRetain] = useState('365');
   const [brute, setBrute] = useState(true); const [attempts, setAttempts] = useState('5'); const [rate, setRate] = useState(true); const [rpm, setRpm] = useState('500');
   const [geo, setGeo] = useState(true); const [allow, setAllow] = useState(false);
@@ -187,7 +186,7 @@ export function Settings() {
     <>
       <PageHeader eyebrow="All WAH groups" title="System settings" description="Sign-in, password, session and security policies from the wireframe." />
       <Subnav label="More" items={MORE_TABS} current="/settings" />
-      <Alert tone="warning" title="Preview only">System settings are not part of the v10.4 use cases yet. Changes here are not saved or applied, and nothing is written to the audit log.</Alert>
+      <Alert tone="warning" title="Preview only">System settings are not part of the v10.4 use cases yet. Changes here are not saved or applied, and nothing is written to the audit log. The client has not yet answered the password, lockout and session rules, so the values shown are placeholders from the wireframe.</Alert>
       <div className="wah-grid wah-grid--two">
         <SectionCard title="Single sign-on" headingId="sso">
           <Switch label="Single sign-on" checked={sso} onChange={setSso} />
@@ -202,10 +201,9 @@ export function Settings() {
           <TextInput label="Passwords remembered" value={history} onChange={setHistory} />
           <TextInput label="Maximum age (days)" value={maxAge} onChange={setMaxAge} />
         </SectionCard>
-        <SectionCard title="Two-step sign-in" headingId="mfa">
-          <Switch label="Two-step sign-in required" checked={mfa} onChange={setMfa} />
-          <p className="wah-caption">Allowed methods: authenticator app (TOTP) and text message (SMS).</p>
-          <TextInput label="Grace period (days)" value={grace} onChange={setGrace} />
+        <SectionCard title="Sign-in method" headingId="mfa">
+          <Switch label="Confirm each new device by email" checked={mfa} onChange={setMfa} />
+          <p className="wah-caption">The client's answer is email and device authentication. Whether a second factor is also required is still open.</p>
         </SectionCard>
         <SectionCard title="Sessions" headingId="sessions">
           <TextInput label="Timeout (minutes)" value={timeout} onChange={setTimeoutMin} />

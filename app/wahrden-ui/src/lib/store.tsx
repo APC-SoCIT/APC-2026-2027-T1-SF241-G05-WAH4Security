@@ -1,12 +1,12 @@
 import { createContext, useContext, useMemo, useReducer, type ReactNode } from 'react';
-import { AUDIT, FACILITIES, MODULES, REQUESTS, ROLE_PERMISSIONS, SESSIONS, USERS, ago, facilityName, roleName } from './data';
+import { AUDIT, FACILITIES, MODULES, REQUESTS, SESSIONS, USERS, ago, facilityName, roleName } from './data';
 import type {
   AuditActorType, AuditEvent, AuditSeverity, ChangeRequest, EventGroup, ModuleEntry, Scope, SessionEntry, UserAccount,
 } from './types';
 
-/** The signed-in person. Scope follows the account: Super Admins and Auditors see every WAH group, group and facility admins see their own. */
+/** The signed-in person. Scope follows the account: the Supervisory role (WAH Central Administrator) sees every WAH group; Administrators see their own. */
 export interface Me { name: string; role: string; roleId: string; email: string; canSwitchScope: boolean }
-export const DEFAULT_ME: Me = { name: 'Super Administrator', role: 'WAH Super Admin', roleId: 'super-admin', email: 'admin@wah.gov.ph', canSwitchScope: true };
+export const DEFAULT_ME: Me = { name: 'WAH Central Administrator', role: 'Supervisory', roleId: 'supervisory', email: 'admin@wah.gov.ph', canSwitchScope: true };
 
 interface State {
   signedIn: boolean;
@@ -17,7 +17,6 @@ interface State {
   requests: ChangeRequest[];
   sessions: SessionEntry[];
   audit: AuditEvent[];
-  permissions: Record<string, string[]>;
   lastUpdated: string;
 }
 
@@ -34,9 +33,7 @@ type Action =
   | { type: 'updateUser'; userId: string; roleId: string; facilityId: string; reason: string }
   | { type: 'setUserStatus'; userId: string; status: 'active' | 'deactivated'; reason: string }
   | { type: 'endSession'; id: string }
-  | { type: 'endSessions'; ids: string[] }
-  | { type: 'turnModuleOff'; moduleId: string; reason: string }
-  | { type: 'savePermissions'; roleId: string; perms: string[]; reason: string };
+  | { type: 'turnModuleOff'; moduleId: string; reason: string };
 
 const initial: State = {
   signedIn: false,
@@ -47,7 +44,6 @@ const initial: State = {
   requests: REQUESTS,
   sessions: SESSIONS,
   audit: AUDIT,
-  permissions: ROLE_PERMISSIONS,
   lastUpdated: ago(0),
 };
 
@@ -104,7 +100,7 @@ function reducer(state: State, action: Action): State {
         const draft = req.newUser;
         users = [...users, {
           id: nextId('u'), name: draft.name, email: draft.email, recoveryEmail: null, roleId: draft.roleId,
-          facilityId: draft.facilityId, group: FACILITIES.find((f) => f.id === draft.facilityId)?.group ?? 'wah4c', status: 'active' as const, lastActive: new Date().toISOString(), mfa: false, modules: [],
+          facilityId: draft.facilityId, group: FACILITIES.find((f) => f.id === draft.facilityId)?.group ?? 'wah4c', status: 'active' as const, lastActive: new Date().toISOString(),
         }];
       } else if (req.category === 'FACILITY_MODULE_CHANGE' && req.moduleId) {
         modules = modules.map((m) => (m.id === req.moduleId ? { ...m, state: 'on' as const, facilities: m.facilities + 1 } : m));
@@ -181,25 +177,9 @@ function reducer(state: State, action: Action): State {
         audit: logEvent(state, 'UC-ASS-04', `Ended a session for ${session.person}`, session.group, session.facility, session.device),
       };
     }
-    case 'savePermissions': {
-      return {
-        ...state,
-        permissions: { ...state.permissions, [action.roleId]: action.perms },
-        audit: logEvent(state, 'UC-AGA-01', `Changed permissions for ${roleName(action.roleId)}`, 'all', 'WAHrden System', `Reason: ${action.reason}`, 'success', 'User', state.me.name, 'high'),
-      };
-    }
-    case 'endSessions': {
-      const ending = state.sessions.filter((s) => action.ids.includes(s.id) && s.status === 'active');
-      if (ending.length === 0) return state;
-      return {
-        ...state,
-        sessions: state.sessions.map((s) => (ending.some((e) => e.id === s.id) ? { ...s, status: 'terminated' as const } : s)),
-        audit: logEvent(state, 'UC-ASS-04', `Ended ${ending.length} high-risk ${ending.length === 1 ? 'session' : 'sessions'}`, 'all', 'WAHrden System', ending.map((e) => e.person).join(', '), 'success', 'User', state.me.name, 'high'),
-      };
-    }
     case 'turnModuleOff': {
       const mod = state.modules.find((m) => m.id === action.moduleId);
-      if (!mod || mod.critical) return state;
+      if (!mod) return state;
       return {
         ...state,
         modules: state.modules.map((m) => (m.id === mod.id ? { ...m, state: 'not-on' as const } : m)),

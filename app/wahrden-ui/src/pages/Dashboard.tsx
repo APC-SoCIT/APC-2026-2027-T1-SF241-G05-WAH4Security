@@ -33,7 +33,10 @@ export function Dashboard() {
   const failedModules = scopedModules.filter((m) => m.state === 'config-failed');
   const recent = [...inScope(audit, scope)].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 4);
 
-  const usage = modules.map((m) => ({ label: m.name, value: m.usage }));
+  const registered = FACILITIES.filter((f) => f.id !== 'f-central');
+  const activeFacilities = registered.filter((f) => f.active).length;
+  const withRecovery = users.filter((u) => u.recoveryEmail !== null).length;
+  const usage = modules.map((m) => ({ label: m.name, value: Math.round((m.facilities / Math.max(1, registered.length)) * 100) }));
 
   return (
     <>
@@ -67,10 +70,9 @@ export function Dashboard() {
         <StatTile icon="person" value={String(activeSessions.length)} label="People signed in now" href="/sessions" />
         <StatTile icon="lock" value={String(denied.length)} label="Denied attempts" href="/audit" />
         <StatTile icon="modules" value={`${modulesOn} of ${scopedModules.length}`} label="Modules turned on" href="/modules" />
-        <StatTile icon="facility" value="61 of 63" label="Facilities active" href="/access/facilities" />
-        <StatTile icon="people" value="4,405" label="People across WAH" href="/access/users" />
-        <StatTile icon="success" value="98.7%" label="Sign-in success this month" href="/analytics" />
-        <StatTile icon="security" value="82.4%" label="Two-step sign-in adoption" href="/analytics" />
+        <StatTile icon="facility" value={`${activeFacilities} of ${registered.length}`} label="Facilities active" href="/access/facilities" />
+        <StatTile icon="people" value={String(users.length)} label="Accounts across WAH" href="/access/users" />
+        <StatTile icon="success" value={`${withRecovery} of ${users.length}`} label="Accounts with a recovery email" href="/access/users" />
       </div>
 
       <div className="wah-grid wah-grid--two">
@@ -103,7 +105,7 @@ export function Dashboard() {
       </div>
 
       <div className="wah-grid wah-grid--two">
-        <SectionCard title="Module use" description="Share of facilities using each module." headingId="usage"><MeterList items={usage} /></SectionCard>
+        <SectionCard title="Module availability" description="Share of facilities that have each module." headingId="usage"><MeterList items={usage} /></SectionCard>
         <ChartCard title="Facility growth" description="Facilities registered by month. Sample figures." data={GROWTH} tableLabel="Facilities by month" labelHead="Month" valueHead="Facilities" />
       </div>
 
@@ -111,7 +113,7 @@ export function Dashboard() {
         <div className="wah-list">
           {GROUPS.filter((g) => scope === 'all' || g.id === scope).map((g) => {
             const facs = FACILITIES.filter((f) => f.group === g.id && f.id !== 'f-central');
-            const people = facs.reduce((a, f) => a + f.users, 0);
+            const people = users.filter((u) => facs.some((f) => f.id === u.facilityId)).length;
             return (
               <ListRow key={g.id} href="/access/facilities" title={`${g.name} (${g.system})`} detail={`${g.summary} · ${plural(people, 'person', 'people')}`}
                 status={<Chip tone="success">{plural(facs.filter((f) => f.active).length, 'facility', 'facilities')} active</Chip>} />

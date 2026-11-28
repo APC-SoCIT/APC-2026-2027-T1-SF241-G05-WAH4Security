@@ -1,8 +1,6 @@
 import { useState } from 'react';
 import { AuditEventRow, SessionRow } from '../components/kit/Cards';
 import { ScopeSwitcher, scopeLabel } from '../components/kit/ScopeSwitcher';
-import { Button } from '../components/ui/Button';
-import { Dialog } from '../components/ui/Dialog';
 import { EmptyState } from '../components/ui/Feedback';
 import { TextInput } from '../components/ui/Form';
 import { FilterPill, Subnav } from '../components/ui/Nav';
@@ -27,7 +25,7 @@ export function More() {
       <PageHeader title="More" description="Everything else you can open in WAHrden." />
       <SectionCard title="Security" description="Who is signed in and what they did." flush headingId="security">
         <div className="wah-list">
-          <ListRow href="/sessions" title="Sessions" detail="See who is signed in, how risky each session looks, and end a session." />
+          <ListRow href="/sessions" title="Sessions" detail="See who is signed in, on which device and browser, and end a session." />
           <ListRow href="/audit" title="Audit log" detail="Who did what, where, when, how serious it was, and whether access was allowed." />
         </div>
       </SectionCard>
@@ -50,12 +48,10 @@ export function More() {
 export function Sessions() {
   const { scope, sessions, dispatch } = useStore();
   const toast = useToast();
-  const [confirm, setConfirm] = useState(false);
   const list = inScope(sessions, scope);
   const active = list.filter((s) => s.status === 'active');
-  const risky = active.filter((s) => s.risk === 'critical' || s.risk === 'high');
-  const places = new Set(active.map((s) => s.location)).size;
-  const devices = new Set(active.map((s) => s.device)).size;
+  const facilities = new Set(active.map((s) => s.facility)).size;
+  const devices = new Set(active.map((s) => `${s.device} ${s.browser}`)).size;
   return (
     <>
       <PageHeader eyebrow={scopeLabel(scope)} title="Session monitoring" description={`${plural(active.length, 'person is', 'people are')} signed in. Ending a session signs that person out right away.`} />
@@ -63,35 +59,19 @@ export function Sessions() {
       <ScopeSwitcher />
       <div className="wah-grid wah-grid--tiles">
         <StatTile icon="activity" value={String(active.length)} label="Active sessions" />
-        <StatTile icon="person" value={String(devices)} label="Unique devices" />
-        <StatTile icon="location" value={String(places)} label="Locations" />
-        <StatTile icon="warning" value={String(risky.length)} label="High or critical risk" />
+        <StatTile icon="facility" value={String(facilities)} label="Facilities signed in" />
+        <StatTile icon="person" value={String(devices)} label="Devices and browsers" />
       </div>
-      {risky.length > 0 ? (
-        <div><Button variant="danger" onClick={() => setConfirm(true)}>End all high-risk sessions</Button></div>
-      ) : null}
       {list.length === 0 ? <EmptyState title="Nobody is signed in">Sessions will appear here when people sign in.</EmptyState> : (
         <div className="wah-grid wah-grid--cards">
-          {[...list].sort((a, b) => riskRank(b.risk) - riskRank(a.risk)).map((s) => (
+          {[...list].sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt)).map((s) => (
             <SessionRow key={s.id} session={s} onEnd={(id) => { dispatch({ type: 'endSession', id }); toast.show('success', 'Session ended', `${s.person} was signed out of ${s.device}.`); }} />
           ))}
         </div>
       )}
-      <Dialog
-        open={confirm} onClose={() => setConfirm(false)} title="End all high-risk sessions?"
-        actions={<>
-          <Button variant="danger" onClick={() => { dispatch({ type: 'endSessions', ids: risky.map((s) => s.id) }); setConfirm(false); toast.show('success', 'Sessions ended', `${plural(risky.length, 'session was', 'sessions were')} ended. It is in the audit log.`); }}>End {plural(risky.length, 'session', 'sessions')}</Button>
-          <Button onClick={() => setConfirm(false)}>Keep them</Button>
-        </>}
-      >
-        <p>{risky.map((s) => s.person).join(', ')} will be signed out right away. Unsaved work on those devices may be lost.</p>
-      </Dialog>
     </>
   );
 }
-
-const RANK = { low: 0, medium: 1, high: 2, critical: 3 } as const;
-const riskRank = (r: keyof typeof RANK): number => RANK[r];
 
 const SEVERITIES: ('all' | AuditSeverity)[] = ['all', 'critical', 'high', 'medium', 'low', 'info'];
 

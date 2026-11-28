@@ -19,20 +19,42 @@ export type AccountStatus = 'active' | 'inactive' | 'deactivated';
 /** Facilities that belong to one WAH group; ecosystem-wide records use 'all'. */
 export type EventGroup = GroupId | 'all';
 
+/** The five facility types the client named (questionnaire Section 13). The WAH central office is not a client facility type. */
+export type FacilityType =
+  | 'Rural Health Unit'
+  | 'Private YAKAP facility'
+  | 'OPD Hospital with YAKAP'
+  | 'Private facility with MCP'
+  | 'Private facility with ABTC';
+
+/** Documents the client requires when a facility is onboarded (Section 2). Only whether each is on file is shown; the Cipherkey value is never displayed. */
+export interface FacilityDocuments {
+  cipherkey: boolean;
+  moa: boolean;
+  moaAnnexes: boolean;
+  nda: boolean;
+}
+
 export interface Facility {
   id: string;
-  /** Wireframe registry code, for example FAC-001. */
-  code: string;
   name: string;
   group: GroupId;
-  type: string;
+  type: FacilityType | 'WAH central office';
+  street: string;
   region: string;
-  admin: string;
-  users: number;
-  modules: number;
+  city: string;
+  barangay: string;
+  postalCode: string;
+  phone: string;
+  email: string;
+  contactPerson: string;
+  /** A facility may have several administrators, and one administrator may manage several facilities (Section 6). */
+  admins: string[];
+  /** DOH facility code, required at onboarding. */
+  dohCode: string;
+  philhealthAccreditation: string;
+  documents: FacilityDocuments;
   active: boolean;
-  /** Wireframe compliance score, 0 to 100. Sample data. */
-  compliance: number;
 }
 
 /** roles.role_scope: Central_Admin, Facility_Admin, Service_User. */
@@ -44,10 +66,12 @@ export interface Role {
   scope: RoleScope;
   summary: string;
   groups: GroupId[];
-  /** Hierarchy level in the wireframe: 1 is the top. */
-  level: number;
-  /** Number of people holding this role across WAH (sample figure from the wireframe). */
-  population: number;
+}
+
+/** What a role may open and do, in the client's own words (Section 7). The client called this matrix an example, so it is display-only. */
+export interface RoleAccess {
+  modules: string[];
+  functions: string[];
 }
 
 export interface UserAccount {
@@ -61,31 +85,18 @@ export interface UserAccount {
   group: GroupId;
   status: AccountStatus;
   lastActive: string;
-  mfa: boolean;
-  modules: string[];
 }
 
 /** facility_module_availabilities.availability_status: Enabled, Disabled, Config_Failed. */
 export type ModuleState = 'on' | 'not-on' | 'config-failed';
-
-export type ModuleHealth = 'operational' | 'degraded';
-export type ModuleCategory = 'clinical' | 'operational' | 'analytics' | 'infrastructure';
 
 export interface ModuleEntry {
   id: string;
   name: string;
   summary: string;
   state: ModuleState;
-  health: ModuleHealth;
-  category: ModuleCategory;
-  /** Critical modules cannot be turned off. */
-  critical: boolean;
-  version: string;
-  updated: string;
-  /** Facilities that have it on (sample figure). */
+  /** Facilities that have it available. */
   facilities: number;
-  /** Share of facilities using it, 0 to 100 (sample figure). */
-  usage: number;
 }
 
 /** governance_requests.request_category. */
@@ -132,23 +143,19 @@ export type ServiceApp = 'WAH4C' | 'WAH4H' | 'WAH4PCE' | 'WAHrden_Portal';
 /** user_sessions.session_status: Active, Terminated, Expired, Invalidated_By_Deactivation. */
 export type SessionStatus = 'active' | 'terminated' | 'expired' | 'invalidated';
 
-export type RiskLevel = 'low' | 'medium' | 'high' | 'critical';
-
+/** The fields the client asked to see when reviewing sessions (Section 16): user, facility, service, login time, last activity, status, device, browser, IP. */
 export interface SessionEntry {
   id: string;
-  device: string;
   person: string;
-  role: string;
   facility: string;
   group: EventGroup;
-  location: string;
-  ip: string;
-  risk: RiskLevel;
-  duration: string;
   app: ServiceApp;
   signedInAt: string;
   lastActiveAt: string;
   status: SessionStatus;
+  device: string;
+  browser: string;
+  ip: string;
 }
 
 export type AuditActorType = 'User' | 'External_Service' | 'System';

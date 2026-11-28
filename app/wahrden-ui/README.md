@@ -22,7 +22,7 @@ router (`src/lib/router.tsx`) keeps it deployable on any static host.
 
 | Route | View |
 |---|---|
-| `#/login` | SSO entry. Step 1 sign-in, step 2 six-digit code. Scope follows the account role: Super Admins and Auditors see every group, group and facility admins see their own, personnel go to the portal |
+| `#/login` | SSO entry. Step 1 email and password, step 2 confirm this device with a code. Scope follows the account role: Supervisory (WAH Central Administrator) sees every group, Administrators see their own, everyone else goes to the portal |
 | `#/` | Command center: stat tiles, needs-attention queue, system health, module use, facility growth, recent events |
 | `#/modules`, `#/modules/assignment` | Module governance (health, version, use, turn off with a reason, ask to turn on) and the facility by module grid |
 | `#/access/users` | Identity governance: search, filter, change role or facility with a reason, deactivate or reactivate |
@@ -70,4 +70,4 @@ The demo data and behavior follow `database/` and `diagrams/` (schema `database/
 
 ## Content source
 
-Screen content (facilities, people, roles, modules, sessions, audit rows, analytics, reports, settings, portal) comes from the Figma Make "Midterm Wireframe". It is sample data. Account statuses and request rules still follow WAHrden v10.4.
+Roles, the 13 modules, facility types and fields, facility-module availability, session fields, the sign-in method and the responsibility list follow the client's answers to the requirements questionnaire. Facilities, people, requests, sessions and audit rows are sample data, and analytics, reports and settings are still wireframe placeholders. Items the client has not answered (MFA and lockout rules, request forms, notifications, real permission matrix) are not built. Account statuses and request rules still follow WAHrden v10.4.
