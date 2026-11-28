@@ -51,17 +51,18 @@ export function Sessions() {
 
 export function AuditLog() {
   const { scope, audit } = useStore();
-  const [result, setResult] = useState<'all' | 'authorized' | 'denied'>('all');
-  const list = inScope(audit, scope).filter((a) => result === 'all' || a.result === result).sort((a, b) => b.at.localeCompare(a.at));
+  const [result, setResult] = useState<'all' | 'success' | 'denied' | 'failure'>('all');
+  const list = inScope(audit, scope).filter((a) => result === 'all' || a.outcome === result).sort((a, b) => b.at.localeCompare(a.at));
   return (
     <>
-      <PageHeader eyebrow={scopeLabel(scope)} title="Audit log" description="Newest first. Every access decision is a word plus an icon: Authorized or Denied." />
+      <PageHeader eyebrow={scopeLabel(scope)} title="Audit log" description="Newest first. Each event shows its use case, who acted, and an outcome: Success, Denied or Failure." />
       <Subnav label="Security" items={MORE_TABS} current="/audit" />
       <ScopeSwitcher />
       <div className="wah-pills" role="group" aria-label="Filter by result">
         <FilterPill selected={result === 'all'} onToggle={() => setResult('all')}>All</FilterPill>
-        <FilterPill selected={result === 'authorized'} onToggle={() => setResult('authorized')}>Authorized</FilterPill>
+        <FilterPill selected={result === 'success'} onToggle={() => setResult('success')}>Success</FilterPill>
         <FilterPill selected={result === 'denied'} onToggle={() => setResult('denied')}>Denied</FilterPill>
+        <FilterPill selected={result === 'failure'} onToggle={() => setResult('failure')}>Failure</FilterPill>
       </div>
       {list.length === 0 ? <EmptyState title="Nothing to show">No events match this filter.</EmptyState> : (
         <div className="wah-stack wah-stack--tight">{list.map((a) => <AuditEventRow key={a.id} event={a} />)}</div>

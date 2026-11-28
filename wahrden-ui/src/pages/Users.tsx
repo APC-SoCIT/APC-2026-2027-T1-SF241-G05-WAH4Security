@@ -19,10 +19,10 @@ export const ACCESS_TABS = [
   { href: '/access/roles', label: 'Roles' },
 ];
 
-type Filter = 'all' | 'active' | 'pending' | 'suspended' | 'unverified';
+type Filter = 'all' | 'active' | 'inactive' | 'deactivated' | 'no-recovery';
 const FILTERS: { id: Filter; label: string }[] = [
-  { id: 'all', label: 'All' }, { id: 'active', label: 'Active' }, { id: 'pending', label: 'Pending' },
-  { id: 'suspended', label: 'Suspended' }, { id: 'unverified', label: 'Email not verified' },
+  { id: 'all', label: 'All' }, { id: 'active', label: 'Active' }, { id: 'inactive', label: 'Inactive' },
+  { id: 'deactivated', label: 'Deactivated' }, { id: 'no-recovery', label: 'No recovery email' },
 ];
 const PAGE_SIZE = 5;
 
@@ -42,12 +42,12 @@ export function Users() {
   const [open, setOpen] = useState<UserAccount | null>(null);
 
   const scoped = inScope(users, scope);
-  const unverified = scoped.filter((u) => !u.emailVerified).length;
+  const noRecovery = scoped.filter((u) => u.recoveryEmail === null && u.status !== 'deactivated').length;
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
     const rows = scoped.filter((u) => {
-      if (filter === 'unverified' ? u.emailVerified : filter !== 'all' && u.status !== filter) return false;
+      if (filter === 'no-recovery' ? u.recoveryEmail !== null : filter !== 'all' && u.status !== filter) return false;
       if (q === '') return true;
       return [u.name, u.email, facilityName(u.facilityId), roleName(u.roleId)].some((s) => s.toLowerCase().includes(q));
     });
@@ -72,14 +72,14 @@ export function Users() {
       <Subnav label="Access" items={ACCESS_TABS} current="/access/users" />
       <ScopeSwitcher />
 
-      {unverified > 0 && filter !== 'unverified' ? (
-        <Alert tone="warning" title={`${plural(unverified, 'account has', 'accounts have')} no verified email`}
-          action={<Button onClick={() => { setFilter('unverified'); setPage(0); }}>Show these accounts</Button>}>
-          They can keep working, but they cannot reset a forgotten password until the email is verified.
+      {noRecovery > 0 && filter !== 'no-recovery' ? (
+        <Alert tone="warning" title={`${plural(noRecovery, 'account has', 'accounts have')} no recovery email`}
+          action={<Button onClick={() => { setFilter('no-recovery'); setPage(0); }}>Show these accounts</Button>}>
+          They can keep working, but they cannot recover access to a forgotten password until a recovery email is registered.
         </Alert>
       ) : null}
 
-      <SectionCard title="All accounts" description="Select a person to change their role or facility. A reason is required." flush headingId="accounts">
+      <SectionCard title="All accounts" description="Select a person to change their role or facility, or to change the account status. A reason is required." flush headingId="accounts">
         <div className="wah-searchbar">
           <TextInput label="Search users" icon="search" type="search" value={query} placeholder="Search by name, email, role or facility"
             onChange={(v) => { setQuery(v); setPage(0); }} />
@@ -101,7 +101,7 @@ export function Users() {
             {visible.map((u) => (
               <ListRow key={u.id} onClick={() => setOpen(u)} title={u.name}
                 detail={`${roleName(u.roleId)} · ${facilityName(u.facilityId)} · ${groupName(u.group)} · Last active ${formatDate(u.lastActive)}`}
-                status={<><AccessStatusBadge status={u.status} />{u.emailVerified ? null : <Chip tone="warning">Email not verified</Chip>}</>} />
+                status={<><AccessStatusBadge status={u.status} />{u.recoveryEmail === null ? <Chip tone="warning">No recovery email</Chip> : null}</>} />
             ))}
           </div>
         )}
@@ -123,7 +123,7 @@ export function Users() {
         }}
         onSetStatus={(u, status, reason) => {
           dispatch({ type: 'setUserStatus', userId: u.id, status, reason });
-          toast.show(status === 'suspended' ? 'info' : 'success', status === 'suspended' ? 'Account suspended' : 'Account restored', `${u.name}. It is in the audit log.`);
+          toast.show(status === 'deactivated' ? 'info' : 'success', status === 'deactivated' ? 'Account deactivated' : 'Account reactivated', `${u.name}. ${status === 'deactivated' ? 'Active sessions were signed out. ' : ''}It is in the audit log.`);
         }}
       />
     </>

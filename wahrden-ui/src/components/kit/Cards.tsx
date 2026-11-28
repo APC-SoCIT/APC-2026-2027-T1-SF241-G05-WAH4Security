@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Button } from '../ui/Button';
 import { Chip } from '../ui/Chip';
-import { AccessStatusBadge, DecisionBadge, TxnStatusBadge } from '../ui/Chip';
+import { OutcomeBadge, SessionStatusBadge } from '../ui/Chip';
 import { Textarea } from '../ui/Form';
 import { Dialog } from '../ui/Dialog';
 import { daysBetween, formatDateTime } from '../../lib/format';
 import { ACTOR } from '../../lib/store';
-import type { AuditEvent, ChangeRequest, SessionEntry, Transaction } from '../../lib/types';
+import type { AuditEvent, ChangeRequest, RequestCategory, SessionEntry } from '../../lib/types';
 
 /** Core pattern 10: label late items with the word Overdue and how many days. */
 export function OverdueChip({ dueAt, now }: { dueAt: string; now: Date }) {
@@ -15,31 +15,35 @@ export function OverdueChip({ dueAt, now }: { dueAt: string; now: Date }) {
   return <Chip tone="danger">{`Overdue · ${days} ${days === 1 ? 'day' : 'days'}`}</Chip>;
 }
 
-const KIND_LABEL: Record<ChangeRequest['kind'], string> = {
-  role: 'Role change', onboarding: 'New account', module: 'Module', 'data-sharing': 'Data sharing',
+const CATEGORY_LABEL: Record<RequestCategory, string> = {
+  FACILITY_USER_ONBOARDING: 'New account',
+  FACILITY_USER_ACCESS_CHANGE: 'Access change',
+  FACILITY_MODULE_CHANGE: 'Module',
 };
+
+export type Decision = 'approved' | 'modified' | 'rejected';
 
 interface ChangeRequestCardProps {
   request: ChangeRequest;
   now: Date;
-  onDecide: (id: string, decision: 'approved' | 'rejected', reason: string) => void;
+  onDecide: (id: string, decision: Decision, reason: string) => void;
+  onApply: (id: string) => void;
 }
 
 /**
- * WAH4Security kit. A pending access, onboarding or module request to approve or reject.
- * Approve and Reject are full-width 48px buttons; a reason field sits above them and is needed to reject.
- * OPEN ITEM from the guidelines: confirm whether Reject needs a written reason and who is told.
+ * WAH4Security kit. A pending onboarding, access-change or module-change request.
+ * Decisions: Approve, Approve with changes (reason required) or Reject (reason required).
+ * Approval is not execution: an approved request still needs "Apply change".
  */
-export function ChangeRequestCard({ request, now, onDecide }: ChangeRequestCardProps) {
+export function ChangeRequestCard({ request, now, onDecide, onApply }: ChangeRequestCardProps) {
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
   const pending = request.status === 'pending';
-  const blockedByConsent = request.kind === 'data-sharing' && request.consentSigned === false;
+  const waitingToApply = (request.status === 'approved' || request.status === 'modified') && !request.applied;
 
-  const approve = () => onDecide(request.id, 'approved', reason.trim());
-  const reject = () => {
-    if (reason.trim() === '') { setError('Add a reason to reject this request. It is kept in the audit log.'); return; }
-    onDecide(request.id, 'rejected', reason.trim());
+  const needReason = (decision: Decision, message: string) => {
+    if (reason.trim() === '') { setError(message); return; }
+    onDecide(request.id, decision, reason.trim());
   };
 
   return (
@@ -48,39 +52,45 @@ export function ChangeRequestCard({ request, now, onDecide }: ChangeRequestCardP
         <h3 className="wah-request__title">{request.title}</h3>
         {pending ? <Chip tone="warning" icon="time">Pending</Chip>
           : request.status === 'approved' ? <Chip tone="success" icon="success">Approved</Chip>
+          : request.status === 'modified' ? <Chip tone="success" icon="success">Approved with changes</Chip>
           : <Chip tone="danger" icon="close">Rejected</Chip>}
       </div>
       <p className="wah-request__for">{request.subject}</p>
-      <p className="wah-caption">{request.detail} Requested {formatDateTime(request.requestedAt)}.</p>
+      <p className="wah-caption">{request.detail} Requested {formatDateTime(request.requestedAt)} by {request.requestedBy}.</p>
       <div className="wah-request__chips">
-        <Chip>{KIND_LABEL[request.kind]}</Chip>
-        {request.kind === 'data-sharing' ? (
-          <Chip tone={request.consentSigned ? 'success' : 'warning'} icon={request.consentSigned ? 'success' : 'warning'}>
-            {request.consentSigned ? 'Consent signed' : 'Consent not signed'}
-          </Chip>
-        ) : null}
+        <Chip>{CATEGORY_LABEL[request.category]}</Chip>
         {pending ? <OverdueChip dueAt={request.dueAt} now={now} /> : null}
+        {waitingToApply ? <Chip tone="warning" icon="time">Not applied yet</Chip> : null}
+        {request.applied ? <Chip tone="success" icon="success">Applied</Chip> : null}
       </div>
-      {request.kind === 'data-sharing' && request.approver ? (
-        <p className="wah-caption">Who can approve: {request.approver}.</p>
-      ) : null}
       {pending ? (
         <>
           <Textarea
-            label="Reason (needed to reject)" requirement="optional" value={reason} placeholder="Add a short reason" error={error}
+            label="Reason (needed to approve with changes or reject)" requirement="optional" value={reason} placeholder="Add a short reason" error={error}
             onChange={(v) => { setReason(v); if (error) setError(''); }}
           />
           <div className="wah-request__actions">
-            <Button variant="primary" onClick={approve} disabled={blockedByConsent} describedBy={`why-${request.id}`}>Approve</Button>
-            <Button onClick={reject}>Reject</Button>
+            <Button variant="primary" onClick={() => onDecide(request.id, 'approved', reason.trim())}>Approve</Button>
+            <Button onClick={() => needReason('modified', 'Add a reason to approve with changes. It is kept in the audit log.')}>Approve with changes</Button>
+            <Button onClick={() => needReason('rejected', 'Add a reason to reject this request. It is kept in the audit log.')}>Reject</Button>
           </div>
-          {blockedByConsent ? <p id={`why-${request.id}`} className="wah-caption">Approve is off until the consent form is signed.</p> : null}
         </>
       ) : (
-        <p className="wah-caption">
-          Decided {request.decidedAt ? formatDateTime(request.decidedAt) : ''} by {request.decidedBy ?? ACTOR.name}.
-          {request.reason ? ` Reason: ${request.reason}` : ''}
-        </p>
+        <>
+          <p className="wah-caption">
+            Decided {request.reviewedAt ? formatDateTime(request.reviewedAt) : ''} by {request.reviewedBy ?? ACTOR.name}.
+            {request.reason ? ` Reason: ${request.reason}` : ''}
+            {request.applied && request.appliedAt ? ` Applied ${formatDateTime(request.appliedAt)}.` : ''}
+          </p>
+          {waitingToApply ? (
+            <>
+              <div className="wah-request__actions">
+                <Button variant="primary" onClick={() => onApply(request.id)} describedBy={`apply-${request.id}`}>Apply change</Button>
+              </div>
+              <p id={`apply-${request.id}`} className="wah-caption">Approving did not change anything yet. Apply it when you are ready.</p>
+            </>
+          ) : null}
+        </>
       )}
     </article>
   );
@@ -95,10 +105,10 @@ export function SessionRow({ session, onEnd }: { session: SessionEntry; onEnd: (
       <div className="wah-eventrow__main">
         <h3 className="wah-eventrow__title">{session.device}</h3>
         <p className="wah-caption">
-          {session.person} · {session.facility} · Signed in {formatDateTime(session.signedInAt)} · Last active {formatDateTime(session.lastActiveAt)}
+          {session.person} · {session.app.replace('_', ' ')} · {session.facility} · Signed in {formatDateTime(session.signedInAt)} · Last active {formatDateTime(session.lastActiveAt)}
         </p>
       </div>
-      <AccessStatusBadge status={active ? 'active' : 'ended'} />
+      <SessionStatusBadge status={session.status} />
       {active ? (
         <div className="wah-eventrow__actions">
           <Button variant="danger" block onClick={() => setConfirm(true)}>End session</Button>
@@ -114,29 +124,17 @@ export function SessionRow({ session, onEnd }: { session: SessionEntry; onEnd: (
   );
 }
 
-/** WAH4Security kit. One line of the security log: who did what, where, when, and whether access was allowed. */
+/** WAH4Security kit. One line of the security log: use case, who acted, where, when, and the outcome. */
 export function AuditEventRow({ event }: { event: AuditEvent }) {
+  const actorKind = event.actorType === 'External_Service' ? 'WAH service' : event.actorType === 'System' ? 'System' : 'User';
   return (
     <article className="wah-eventrow" aria-label={event.action}>
       <div className="wah-eventrow__main">
         <h3 className="wah-eventrow__title">{event.action}</h3>
-        <p className="wah-caption">{event.person} · {event.facility} · {formatDateTime(event.at)}</p>
+        <p className="wah-caption">{event.useCase} · {actorKind}: {event.actor} · {event.facility} · {formatDateTime(event.at)}</p>
         {event.detail ? <p className="wah-caption">{event.detail}</p> : null}
       </div>
-      <DecisionBadge result={event.result} />
-    </article>
-  );
-}
-
-/** WAH4PCE kit. One transaction: ID, direction, formats and time. */
-export function TransactionCard({ txn }: { txn: Transaction }) {
-  return (
-    <article className="wah-eventrow" aria-label={`Transaction ${txn.id}`}>
-      <div className="wah-eventrow__main">
-        <h3 className="wah-eventrow__title">{txn.id}</h3>
-        <p className="wah-caption">{txn.direction} · {txn.formats} · {formatDateTime(txn.at)}</p>
-      </div>
-      <TxnStatusBadge status={txn.status} />
+      <OutcomeBadge outcome={event.outcome} />
     </article>
   );
 }

@@ -13,10 +13,11 @@ import type { ModuleEntry } from '../lib/types';
 /**
  * Multi-group switcher plus WAH module registry (WAH4Clinic, WAH4Hospital, WAH4PCE).
  * Module availability follows Core pattern 1: show the feature, say it is not on, and say who can turn it on.
- * States: Not on, Request sent, On. Never hide it or show a blank page.
+ * States: Not on, Request sent, On, Setup failed. Never hide it or show a blank page.
  */
 export function Modules() {
-  const { scope, modules, dispatch } = useStore();
+  const { scope, modules, requests, dispatch } = useStore();
+  const hasPending = (id: string) => requests.some((r) => r.category === 'FACILITY_MODULE_CHANGE' && r.moduleId === id && r.status === 'pending');
   const toast = useToast();
   const [asking, setAsking] = useState<ModuleEntry | null>(null);
   const [details, setDetails] = useState<ModuleEntry | null>(null);
@@ -38,19 +39,26 @@ export function Modules() {
                     <h3 className="wah-module__title">{m.name}</h3>
                     <p className="wah-caption">{m.summary}</p>
                   </div>
-                  <ModuleStateChip state={m.state} />
+                  <ModuleStateChip state={m.state === 'not-on' && hasPending(m.id) ? 'requested' : m.state} />
                 </div>
-                {m.state === 'not-on' ? (
-                  <p className="wah-module__meta">Not on for {g.name}. Your group administrator can turn it on. Your other records are not affected.</p>
-                ) : m.state === 'requested' ? (
-                  <p className="wah-module__meta">The other side has to approve this first. We will tell you when they answer.</p>
+                {m.state === 'config-failed' ? (
+                  <p className="wah-module__meta">Setup failed, so the module stays off. Your other records are not affected.</p>
+                ) : m.state === 'not-on' && hasPending(m.id) ? (
+                  <p className="wah-module__meta">Waiting in Approvals. The module stays off until the request is approved and applied.</p>
+                ) : m.state === 'not-on' ? (
+                  <p className="wah-module__meta">Not on for {g.name}. Ask for it and a central administrator reviews the request. Your other records are not affected.</p>
                 ) : (
                   <p className="wah-module__meta">On at {m.facilities} {m.facilities === 1 ? 'facility' : 'facilities'}.</p>
                 )}
                 <div className="wah-module__foot">
                   {m.state === 'on' ? <Button size="compact" onClick={() => setDetails(m)}>View details</Button> : null}
-                  {m.state === 'not-on' ? <Button size="compact" variant="primary" onClick={() => setAsking(m)}>Ask to turn on</Button> : null}
-                  {m.state === 'requested' ? (
+                  {m.state === 'config-failed' ? (
+                    <Button size="compact" variant="primary" onClick={() => { dispatch({ type: 'retryModuleSetup', moduleId: m.id }); toast.show('success', 'Module is on', `${m.name} was set up.`); }}>
+                      Retry setup
+                    </Button>
+                  ) : null}
+                  {m.state === 'not-on' && !hasPending(m.id) ? <Button size="compact" variant="primary" onClick={() => setAsking(m)}>Ask to turn on</Button> : null}
+                  {m.state === 'not-on' && hasPending(m.id) ? (
                     <Button size="compact" onClick={() => { dispatch({ type: 'cancelModuleRequest', moduleId: m.id }); toast.show('info', 'Request cancelled', `${m.name} stays off.`); }}>
                       Cancel the request
                     </Button>

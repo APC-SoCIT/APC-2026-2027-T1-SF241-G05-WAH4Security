@@ -51,3 +51,15 @@ docs/DESIGN-TOKENS.md   extracted tokens and where each value came from
 Taken from the guidelines page: status is always a word plus an icon (never colour alone); 48px tap targets; every input
 keeps a visible label; one Primary button per area; buttons start with a verb; reasons are required before access changes;
 phones never scroll sideways. See `docs/DESIGN-TOKENS.md` for the open items that still need confirmation.
+
+## Alignment with WAHrden v10.4
+
+The demo data and behavior follow `WAHrden_v10.4_Final_Deliverables/` (schema `WAHrden_Schema_v10.4.sql`):
+
+- Account status is Active, Inactive or Deactivated. Inactive alone does not deny access; Deactivating signs the person out everywhere.
+- Requests have three categories (user onboarding, user access change, module change) and the statuses Pending, Approved, Approved with changes and Rejected. Approving with changes or rejecting needs a reason.
+- Approval is not execution: an approved request shows "Apply change" as a separate step, and each step is written to the audit log.
+- Modules can be On, Not on, Request sent or Setup failed (Config_Failed, with a Retry setup action).
+- Sessions carry the WAH app and the statuses Active, Ended, Expired and Signed out by deactivation.
+- Audit events show the use case code (for example UC-AGA-06), the actor type (User, WAH service, System) and an outcome of Success, Denied or Failure.
+- WAH4PCE is described as the External Interoperability Service. Demo data is still invented; the UI does not call a backend yet.

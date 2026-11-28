@@ -12,7 +12,7 @@ interface Props {
   user: UserAccount | null;
   onClose: () => void;
   onSave: (user: UserAccount, roleId: string, facilityId: string, reason: string) => void;
-  onSetStatus: (user: UserAccount, status: 'suspended' | 'active', reason: string) => void;
+  onSetStatus: (user: UserAccount, status: 'deactivated' | 'active', reason: string) => void;
 }
 
 /**
@@ -37,7 +37,7 @@ function UserAccessForm({ user, onClose, onSave, onSetStatus }: Omit<Props, 'use
 
   const roles = ROLES.filter((r) => r.groups.includes(user.group));
   const facilities = FACILITIES.filter((f) => f.group === user.group);
-  const suspending = user.status !== 'suspended';
+  const suspending = user.status !== 'deactivated';
   const unchanged = roleId === user.roleId && facilityId === user.facilityId;
 
   const requireReason = (): boolean => {
@@ -50,14 +50,14 @@ function UserAccessForm({ user, onClose, onSave, onSetStatus }: Omit<Props, 'use
       <>
         <p>
           {suspending
-            ? `${user.name} will be signed out everywhere and cannot sign in until you restore the account.`
+            ? `${user.name} will be signed out everywhere and cannot sign in until the account is reactivated.`
             : `${user.name} will be able to sign in again with the access shown on this page.`}
         </p>
         <Textarea label="Reason" requirement="required" value={reason} error={error} placeholder="Add a short reason"
           onChange={(v) => { setReason(v); setError(''); }} />
         <div className="wah-dialog__actions">
-          <Button variant={suspending ? 'danger' : 'primary'} onClick={() => { if (requireReason()) { onSetStatus(user, suspending ? 'suspended' : 'active', reason.trim()); onClose(); } }}>
-            {suspending ? 'Suspend account' : 'Restore account'}
+          <Button variant={suspending ? 'danger' : 'primary'} onClick={() => { if (requireReason()) { onSetStatus(user, suspending ? 'deactivated' : 'active', reason.trim()); onClose(); } }}>
+            {suspending ? 'Deactivate account' : 'Reactivate account'}
           </Button>
           <Button onClick={() => { setMode('edit'); setReason(''); setError(''); }}>Back</Button>
         </div>
@@ -68,7 +68,8 @@ function UserAccessForm({ user, onClose, onSave, onSetStatus }: Omit<Props, 'use
   return (
     <>
       <FactList facts={[
-        { label: 'Email', value: user.emailVerified ? user.email : `${user.email} (not verified)` },
+        { label: 'Email', value: user.email },
+        { label: 'Recovery email', value: user.recoveryEmail ?? 'Not registered' },
         { label: 'WAH group', value: groupName(user.group) },
         { label: 'Current role', value: roleName(user.roleId) },
         { label: 'Last active', value: formatDateTime(user.lastActive) },
@@ -88,7 +89,7 @@ function UserAccessForm({ user, onClose, onSave, onSetStatus }: Omit<Props, 'use
         </Button>
         <Button onClick={onClose}>Cancel</Button>
         <Button variant={suspending ? 'danger' : 'secondary'} onClick={() => { setMode('status'); setReason(''); setError(''); }}>
-          {suspending ? 'Suspend account' : 'Restore account'}
+          {suspending ? 'Deactivate account' : 'Reactivate account'}
         </Button>
       </div>
     </>

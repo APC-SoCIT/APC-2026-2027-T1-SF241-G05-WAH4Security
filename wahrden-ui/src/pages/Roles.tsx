@@ -17,11 +17,13 @@ import { ACCESS_TABS } from './Users';
  * Role management (RBAC). Pick a role, change what it can do per module, then save once for the whole batch.
  * Checkbox groups (not a wide table) so phones never scroll sideways. Saving needs a reason, like every access change.
  */
+const SCOPE_LABEL = { central: 'Central admin', facility: 'Facility admin', service: 'Service user' } as const;
+
 export function Roles() {
   const { scope, users, permissions, dispatch } = useStore();
   const toast = useToast();
   const visibleRoles = ROLES.filter((r) => scope === 'all' || r.groups.includes(scope));
-  const [roleId, setRoleId] = useState(visibleRoles[0]?.id ?? 'super-admin');
+  const [roleId, setRoleId] = useState(visibleRoles[0]?.id ?? 'central-admin');
   const [draft, setDraft] = useState<string[] | null>(null);
   const [switchTo, setSwitchTo] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -58,7 +60,7 @@ export function Roles() {
               <button key={r.id} type="button" role="radio" aria-checked={r.id === roleId} className="wah-portal" onClick={() => chooseRole(r.id)}>
                 <span className="wah-portal__text">
                   <span className="wah-portal__title">{r.name}</span>
-                  <span className="wah-caption">{plural(users.filter((u) => u.roleId === r.id).length, 'person', 'people')} · {r.summary}</span>
+                  <span className="wah-caption">{SCOPE_LABEL[r.scope]} · {plural(users.filter((u) => u.roleId === r.id).length, 'person', 'people')} · {r.summary}</span>
                 </span>
               </button>
             ))}

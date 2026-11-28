@@ -2,10 +2,10 @@ import { PageHeader, SectionCard, ChartCard, StatTile, ListRow } from '../compon
 import { Alert, EmptyState } from '../components/ui/Feedback';
 import { Chip } from '../components/ui/Chip';
 import { LinkButton } from '../components/ui/Button';
-import { OverdueChip, TransactionCard } from '../components/kit/Cards';
+import { AuditEventRow, OverdueChip } from '../components/kit/Cards';
 import { ScopeSwitcher, scopeLabel } from '../components/kit/ScopeSwitcher';
 import { UpdatedNotice } from '../components/kit/UpdatedNotice';
-import { GROUPS, TRANSACTIONS, groupName } from '../lib/data';
+import { GROUPS, groupName } from '../lib/data';
 import { formatDate, plural } from '../lib/format';
 import { inScope, useStore } from '../lib/store';
 
@@ -16,11 +16,12 @@ export function Dashboard() {
 
   const pending = inScope(requests.filter((r) => r.status === 'pending'), scope);
   const activeSessions = inScope(sessions.filter((s) => s.status === 'active'), scope);
-  const denied = inScope(audit.filter((a) => a.result === 'denied'), scope);
+  const denied = inScope(audit.filter((a) => a.outcome === 'denied'), scope);
   const scopedModules = inScope(modules, scope);
   const modulesOn = scopedModules.filter((m) => m.state === 'on').length;
-  const unverified = inScope(users.filter((u) => !u.emailVerified), scope);
-  const txns = scope === 'all' || scope === 'wah4pce' ? TRANSACTIONS : [];
+  const noRecovery = inScope(users.filter((u) => u.recoveryEmail === null && u.status !== 'deactivated'), scope);
+  const failedModules = scopedModules.filter((m) => m.state === 'config-failed');
+  const recent = [...inScope(audit, scope)].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 4);
 
   const chart = GROUPS.map((g) => ({ label: g.name, value: requests.filter((r) => r.group === g.id && r.status === 'pending').length }));
   const chartData = scope === 'all' ? chart : chart.filter((c) => c.label === groupName(scope));
@@ -35,12 +36,20 @@ export function Dashboard() {
       <ScopeSwitcher />
       <UpdatedNotice />
 
-      {unverified.length > 0 ? (
+      {failedModules.length > 0 ? (
         <Alert
-          tone="warning" title={`${plural(unverified.length, 'account has', 'accounts have')} no verified email`}
-          action={<LinkButton href="#/access/users?filter=unverified">Show these accounts</LinkButton>}
+          tone="danger" title={`${plural(failedModules.length, 'module', 'modules')} could not be set up`}
+          action={<LinkButton href="#/modules">Review modules</LinkButton>}
         >
-          They can keep working, but they cannot reset a forgotten password until the email is verified.
+          {failedModules.map((m) => m.name).join(', ')} stays off until setup is retried. Your other records are not affected.
+        </Alert>
+      ) : null}
+      {noRecovery.length > 0 ? (
+        <Alert
+          tone="warning" title={`${plural(noRecovery.length, 'account has', 'accounts have')} no recovery email`}
+          action={<LinkButton href="#/access/users?filter=no-recovery">Show these accounts</LinkButton>}
+        >
+          They can keep working, but they cannot recover access to a forgotten password until a recovery email is registered.
         </Alert>
       ) : null}
 
@@ -86,19 +95,11 @@ export function Dashboard() {
         </div>
       </SectionCard>
 
-      {txns.length > 0 ? (
-        <SectionCard title="Recent data exchange" description="Latest transfers between WAH systems, from WAH4PCE." headingId="exchange">
-          <div className="wah-stack wah-stack--tight">
-            <div className="wah-row">
-              <Chip tone="success">Up to date · 2 min ago</Chip>
-              <Chip tone="warning">Waiting to send · 3 items</Chip>
-              <Chip tone="danger">Could not send · try again</Chip>
-            </div>
-            <p className="wah-caption">No internet? Keep working. We send your work when you are back online.</p>
-            {txns.map((t) => <TransactionCard key={t.id} txn={t} />)}
-          </div>
-        </SectionCard>
-      ) : null}
+      <SectionCard title="Recent security events" description="Newest first. Every decision is a word plus an icon: Success, Denied or Failure." headingId="events">
+        <div className="wah-stack wah-stack--tight">
+          {recent.map((e) => <AuditEventRow key={e.id} event={e} />)}
+        </div>
+      </SectionCard>
     </>
   );
 }

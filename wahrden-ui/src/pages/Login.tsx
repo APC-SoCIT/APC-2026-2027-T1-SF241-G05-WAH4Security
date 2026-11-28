@@ -50,7 +50,7 @@ export function Login() {
   };
 
   const portals: { id: Scope; icon: 'security' | 'home' | 'facility' | 'link'; title: string; description: string }[] = [
-    { id: 'all', icon: 'security', title: 'All WAH groups', description: 'Super administrator · governance across every group' },
+    { id: 'all', icon: 'security', title: 'All WAH groups', description: 'WAH Central Administrator · governance across every group' },
     ...GROUPS.map((g) => ({
       id: g.id as Scope, icon: (g.id === 'wah4c' ? 'home' : g.id === 'wah4h' ? 'facility' : 'link') as 'home' | 'facility' | 'link',
       title: g.name, description: `Group administrator · ${g.system}`,

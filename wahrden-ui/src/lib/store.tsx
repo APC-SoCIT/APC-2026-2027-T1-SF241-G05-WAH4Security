@@ -1,10 +1,10 @@
 import { createContext, useContext, useMemo, useReducer, type ReactNode } from 'react';
 import { AUDIT, MODULES, REQUESTS, ROLE_PERMISSIONS, SESSIONS, USERS, ago, facilityName, roleName } from './data';
 import type {
-  AccessStatus, AuditEvent, ChangeRequest, GroupId, ModuleEntry, Scope, SessionEntry, UserAccount,
+  AuditActorType, AuditEvent, ChangeRequest, GroupId, ModuleEntry, Scope, SessionEntry, UserAccount,
 } from './types';
 
-export const ACTOR = { name: 'Lara Mendoza', role: 'Super administrator' };
+export const ACTOR = { name: 'Lara Mendoza', role: 'WAH Central Administrator' };
 
 interface State {
   signedIn: boolean;
@@ -23,11 +23,13 @@ type Action =
   | { type: 'signOut' }
   | { type: 'setScope'; scope: Scope }
   | { type: 'refresh' }
-  | { type: 'decide'; id: string; decision: 'approved' | 'rejected'; reason: string }
+  | { type: 'decide'; id: string; decision: 'approved' | 'modified' | 'rejected'; reason: string }
+  | { type: 'applyRequest'; id: string }
   | { type: 'requestModule'; moduleId: string; reason: string }
   | { type: 'cancelModuleRequest'; moduleId: string }
+  | { type: 'retryModuleSetup'; moduleId: string }
   | { type: 'updateUser'; userId: string; roleId: string; facilityId: string; reason: string }
-  | { type: 'setUserStatus'; userId: string; status: AccessStatus; reason: string }
+  | { type: 'setUserStatus'; userId: string; status: 'active' | 'deactivated'; reason: string }
   | { type: 'endSession'; id: string }
   | { type: 'savePermissions'; roleId: string; perms: string[]; reason: string };
 
@@ -46,9 +48,12 @@ const initial: State = {
 let counter = 100;
 const nextId = (prefix: string): string => `${prefix}${++counter}`;
 
-function logEvent(state: State, action: string, group: GroupId, facility: string, detail?: string): AuditEvent[] {
+function logEvent(
+  state: State, useCase: string, action: string, group: GroupId, facility: string,
+  detail?: string, outcome: AuditEvent['outcome'] = 'success', actorType: AuditActorType = 'User', actor: string = ACTOR.name,
+): AuditEvent[] {
   const event: AuditEvent = {
-    id: nextId('a'), action, person: ACTOR.name, facility, group, at: new Date().toISOString(), result: 'authorized', detail,
+    id: nextId('a'), useCase, action, actorType, actor, facility, group, at: new Date().toISOString(), outcome, detail,
   };
   return [event, ...state.audit];
 }
@@ -64,45 +69,57 @@ function reducer(state: State, action: Action): State {
     case 'refresh':
       return { ...state, lastUpdated: new Date().toISOString() };
     case 'decide': {
+      // Approval is not execution (Team Decision 5): this only records the decision. "Apply change" is a separate step.
       const req = state.requests.find((r) => r.id === action.id);
-      if (!req) return state;
-      const decidedAt = new Date().toISOString();
+      if (!req || req.status !== 'pending') return state;
+      const reviewedAt = new Date().toISOString();
       const requests = state.requests.map((r) =>
-        r.id === action.id ? { ...r, status: action.decision, decidedAt, decidedBy: ACTOR.name, reason: action.reason } : r,
+        r.id === action.id ? { ...r, status: action.decision, reviewedAt, reviewedBy: ACTOR.name, reason: action.reason } : r,
       );
-      let { users, modules } = state;
-      if (action.decision === 'approved') {
-        if (req.kind === 'role' && req.userId && req.newRoleId) {
-          users = users.map((u) => (u.id === req.userId ? { ...u, roleId: req.newRoleId as string } : u));
-        }
-        if (req.kind === 'onboarding' && req.userId) {
-          users = users.map((u) => (u.id === req.userId ? { ...u, status: 'active' as const } : u));
-        }
-        if (req.kind === 'module' && req.moduleId) {
-          modules = modules.map((m) => (m.id === req.moduleId ? { ...m, state: 'on' as const, facilities: 1 } : m));
-        }
-      } else if (req.kind === 'module' && req.moduleId) {
-        modules = modules.map((m) => (m.id === req.moduleId ? { ...m, state: 'not-on' as const } : m));
-      }
-      const verb = action.decision === 'approved' ? 'Approved' : 'Rejected';
+      const verb = action.decision === 'approved' ? 'Approved' : action.decision === 'modified' ? 'Approved with changes' : 'Rejected';
+      const useCase = req.category === 'FACILITY_USER_ONBOARDING' ? 'UC-AGA-04' : req.category === 'FACILITY_USER_ACCESS_CHANGE' ? 'UC-AGA-06' : 'UC-FMG-05';
       return {
-        ...state, requests, users, modules,
-        audit: logEvent(state, `${verb} a request: ${req.title}`, req.group, req.facility, `${req.subject}. Reason: ${action.reason || 'none given'}.`),
+        ...state, requests,
+        audit: logEvent(state, useCase, `${verb}: ${req.title}`, req.group, req.facility, `${req.subject}.${action.reason ? ` Reason: ${action.reason}.` : ''} Nothing has changed yet.`),
+      };
+    }
+    case 'applyRequest': {
+      const req = state.requests.find((r) => r.id === action.id);
+      if (!req || req.applied || (req.status !== 'approved' && req.status !== 'modified')) return state;
+      let { users, modules } = state;
+      let useCase = 'UC-FMG-03';
+      if (req.category === 'FACILITY_USER_ACCESS_CHANGE' && req.userId && req.newRoleId) {
+        useCase = 'UC-AGA-02';
+        users = users.map((u) => (u.id === req.userId ? { ...u, roleId: req.newRoleId as string } : u));
+      } else if (req.category === 'FACILITY_USER_ONBOARDING' && req.newUser) {
+        useCase = 'UC-IAL-01';
+        const draft = req.newUser;
+        users = [...users, {
+          id: nextId('u'), name: draft.name, email: draft.email, recoveryEmail: null, roleId: draft.roleId,
+          facilityId: draft.facilityId, group: req.group, status: 'active' as const, lastActive: new Date().toISOString(),
+        }];
+      } else if (req.category === 'FACILITY_MODULE_CHANGE' && req.moduleId) {
+        modules = modules.map((m) => (m.id === req.moduleId ? { ...m, state: 'on' as const, facilities: m.facilities + 1 } : m));
+      }
+      const appliedAt = new Date().toISOString();
+      return {
+        ...state, users, modules,
+        requests: state.requests.map((r) => (r.id === req.id ? { ...r, applied: true, appliedAt } : r)),
+        audit: logEvent(state, useCase, `Applied: ${req.title}`, req.group, req.facility, `${req.subject}.`),
       };
     }
     case 'requestModule': {
       const mod = state.modules.find((m) => m.id === action.moduleId);
       if (!mod) return state;
       const request: ChangeRequest = {
-        id: nextId('r'), kind: 'module', title: 'Turn on a module', subject: `${mod.name} for ${mod.owner}`,
-        detail: `Reason given: ${action.reason}`, group: mod.group, facility: mod.owner,
-        requestedAt: new Date().toISOString(), dueAt: ago(-3 * 86_400_000), status: 'pending', moduleId: mod.id,
+        id: nextId('r'), category: 'FACILITY_MODULE_CHANGE', title: 'Facility module change', subject: `${mod.name} for ${mod.owner}`,
+        detail: `Reason given: ${action.reason}`, requestedBy: `${ACTOR.name} (on behalf of a facility)`, group: mod.group, facility: mod.owner,
+        requestedAt: new Date().toISOString(), dueAt: ago(-3 * 86_400_000), status: 'pending', applied: false, moduleId: mod.id,
       };
       return {
         ...state,
-        modules: state.modules.map((m) => (m.id === mod.id ? { ...m, state: 'requested' as const } : m)),
         requests: [request, ...state.requests],
-        audit: logEvent(state, `Asked to turn on ${mod.name}`, mod.group, mod.owner, `Reason: ${action.reason}`),
+        audit: logEvent(state, 'UC-FMG-04', `Asked to turn on ${mod.name}`, mod.group, mod.owner, `Reason: ${action.reason}`),
       };
     }
     case 'cancelModuleRequest': {
@@ -110,9 +127,17 @@ function reducer(state: State, action: Action): State {
       if (!mod) return state;
       return {
         ...state,
-        modules: state.modules.map((m) => (m.id === mod.id ? { ...m, state: 'not-on' as const } : m)),
-        requests: state.requests.filter((r) => !(r.kind === 'module' && r.moduleId === mod.id && r.status === 'pending')),
-        audit: logEvent(state, `Cancelled the request to turn on ${mod.name}`, mod.group, mod.owner),
+        requests: state.requests.filter((r) => !(r.category === 'FACILITY_MODULE_CHANGE' && r.moduleId === mod.id && r.status === 'pending')),
+        audit: logEvent(state, 'UC-FMG-04', `Cancelled the request to turn on ${mod.name}`, mod.group, mod.owner),
+      };
+    }
+    case 'retryModuleSetup': {
+      const mod = state.modules.find((m) => m.id === action.moduleId);
+      if (!mod) return state;
+      return {
+        ...state,
+        modules: state.modules.map((m) => (m.id === mod.id ? { ...m, state: 'on' as const, facilities: Math.max(1, m.facilities) } : m)),
+        audit: logEvent(state, 'UC-FMG-03', `Set up ${mod.name} again`, mod.group, mod.owner, 'The module is now on.'),
       };
     }
     case 'updateUser': {
@@ -121,18 +146,22 @@ function reducer(state: State, action: Action): State {
       return {
         ...state,
         users: state.users.map((u) => (u.id === user.id ? { ...u, roleId: action.roleId, facilityId: action.facilityId } : u)),
-        audit: logEvent(state, `Changed access for ${user.name}`, user.group, facilityName(action.facilityId),
+        audit: logEvent(state, 'UC-AGA-02', `Changed access for ${user.name}`, user.group, facilityName(action.facilityId),
           `Role: ${roleName(action.roleId)}. Reason: ${action.reason}`),
       };
     }
     case 'setUserStatus': {
       const user = state.users.find((u) => u.id === action.userId);
       if (!user) return state;
-      const verb = action.status === 'suspended' ? 'Suspended' : 'Restored';
+      const deactivating = action.status === 'deactivated';
+      // Deactivated denies access and invalidates active sessions; Inactive alone does not.
+      const sessions = deactivating
+        ? state.sessions.map((s) => (s.person === user.name && s.status === 'active' ? { ...s, status: 'invalidated' as const } : s))
+        : state.sessions;
       return {
-        ...state,
+        ...state, sessions,
         users: state.users.map((u) => (u.id === user.id ? { ...u, status: action.status } : u)),
-        audit: logEvent(state, `${verb} the account of ${user.name}`, user.group, facilityName(user.facilityId), `Reason: ${action.reason}`),
+        audit: logEvent(state, 'UC-IAL-02', `${deactivating ? 'Deactivated' : 'Reactivated'} the account of ${user.name}`, user.group, facilityName(user.facilityId), `Reason: ${action.reason}`),
       };
     }
     case 'endSession': {
@@ -140,15 +169,15 @@ function reducer(state: State, action: Action): State {
       if (!session) return state;
       return {
         ...state,
-        sessions: state.sessions.map((s) => (s.id === session.id ? { ...s, status: 'ended' as const } : s)),
-        audit: logEvent(state, `Ended a session for ${session.person}`, session.group, session.facility, session.device),
+        sessions: state.sessions.map((s) => (s.id === session.id ? { ...s, status: 'terminated' as const } : s)),
+        audit: logEvent(state, 'UC-ASS-04', `Ended a session for ${session.person}`, session.group, session.facility, session.device),
       };
     }
     case 'savePermissions': {
       return {
         ...state,
         permissions: { ...state.permissions, [action.roleId]: action.perms },
-        audit: logEvent(state, `Changed permissions for ${roleName(action.roleId)}`, 'wah4c', 'All facilities', `Reason: ${action.reason}`),
+        audit: logEvent(state, 'UC-AGA-01', `Changed permissions for ${roleName(action.roleId)}`, 'wah4c', 'All facilities', `Reason: ${action.reason}`),
       };
     }
     default:
