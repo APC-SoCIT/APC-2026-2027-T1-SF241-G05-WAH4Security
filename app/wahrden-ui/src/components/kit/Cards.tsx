@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '../ui/Button';
 import { Chip } from '../ui/Chip';
-import { OutcomeBadge, RiskBadge, SessionStatusBadge, SeverityBadge } from '../ui/Chip';
+import { OutcomeBadge, SessionStatusBadge, SeverityBadge } from '../ui/Chip';
 import { Textarea } from '../ui/Form';
 import { Dialog } from '../ui/Dialog';
 import { daysBetween, formatDateTime } from '../../lib/format';
@@ -19,6 +19,13 @@ const CATEGORY_LABEL: Record<RequestCategory, string> = {
   FACILITY_USER_ONBOARDING: 'New account',
   FACILITY_USER_ACCESS_CHANGE: 'Access change',
   FACILITY_MODULE_CHANGE: 'Module',
+};
+
+/** Questionnaire Section 6: the Tech Team reviews user onboarding and access changes; the Health Program Partner manages facility module availability. */
+const REVIEWER_OFFICE: Record<RequestCategory, string> = {
+  FACILITY_USER_ONBOARDING: 'Tech Team',
+  FACILITY_USER_ACCESS_CHANGE: 'Tech Team',
+  FACILITY_MODULE_CHANGE: 'Health Program Partner',
 };
 
 export type Decision = 'approved' | 'modified' | 'rejected';
@@ -58,6 +65,7 @@ export function ChangeRequestCard({ request, now, onDecide, onApply }: ChangeReq
       </div>
       <p className="wah-request__for">{request.subject}</p>
       <p className="wah-caption">{request.detail} Requested {formatDateTime(request.requestedAt)} by {request.requestedBy}.</p>
+      <p className="wah-caption">Reviewed by: {REVIEWER_OFFICE[request.category]}.</p>
       <div className="wah-request__chips">
         <Chip>{CATEGORY_LABEL[request.category]}</Chip>
         {pending ? <OverdueChip dueAt={request.dueAt} now={now} /> : null}
@@ -102,15 +110,14 @@ export function SessionRow({ session, onEnd }: { session: SessionEntry; onEnd: (
   const [confirm, setConfirm] = useState(false);
   const active = session.status === 'active';
   return (
-    <article className="wah-eventrow" aria-label={`${session.device}, ${session.person}`}>
+    <article className="wah-eventrow" aria-label={`${session.person}, ${session.device}`}>
       <div className="wah-eventrow__main">
-        <h3 className="wah-eventrow__title">{session.device}</h3>
-        <p className="wah-caption">
-          {session.person} ({session.role}) · {session.app.replace('_', ' ')} · {session.facility}
-        </p>
-        <p className="wah-caption">{session.location} · IP {session.ip} · Signed in {formatDateTime(session.signedInAt)} · {session.duration} so far · Last active {formatDateTime(session.lastActiveAt)}</p>
+        <h3 className="wah-eventrow__title">{session.person}</h3>
+        <p className="wah-caption">{session.facility} · {session.app.replace('_', ' ')}</p>
+        <p className="wah-caption">{session.device} · {session.browser} · IP {session.ip}</p>
+        <p className="wah-caption">Signed in {formatDateTime(session.signedInAt)} · Last active {formatDateTime(session.lastActiveAt)}</p>
       </div>
-      <div className="wah-eventrow__chips"><RiskBadge risk={session.risk} /><SessionStatusBadge status={session.status} /></div>
+      <div className="wah-eventrow__chips"><SessionStatusBadge status={session.status} /></div>
       {active ? (
         <div className="wah-eventrow__actions">
           <Button variant="danger" block onClick={() => setConfirm(true)}>End session</Button>

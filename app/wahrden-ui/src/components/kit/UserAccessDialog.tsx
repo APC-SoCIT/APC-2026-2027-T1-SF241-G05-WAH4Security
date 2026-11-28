@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FACILITIES, ROLES, facilityName, groupName, roleName } from '../../lib/data';
+import { FACILITIES, ROLES, ROLE_ACCESS, facilityName, groupName, roleName } from '../../lib/data';
 import { formatDateTime } from '../../lib/format';
 import type { UserAccount } from '../../lib/types';
 import { Button } from '../ui/Button';
@@ -72,8 +72,8 @@ function UserAccessForm({ user, onClose, onSave, onSetStatus }: Omit<Props, 'use
         { label: 'Recovery email', value: user.recoveryEmail ?? 'Not registered' },
         { label: 'User ID', value: user.id.toUpperCase() },
         { label: 'WAH group', value: groupName(user.group) },
-        { label: 'Assigned modules', value: user.modules.join(', ') },
-        { label: 'Two-step sign-in', value: user.mfa ? 'On' : 'Off' },
+        { label: 'Modules for this role', value: ROLE_ACCESS[user.roleId]?.modules.join(', ') ?? 'Not set' },
+        { label: 'What the role can do', value: ROLE_ACCESS[user.roleId]?.functions.join(', ') ?? 'Not set' },
         { label: 'Current role', value: roleName(user.roleId) },
         { label: 'Last active', value: formatDateTime(user.lastActive) },
       ]} />
