@@ -83,7 +83,7 @@ export const FACILITIES: Facility[] = [
 const facilitiesWith = (moduleId: string): number => FACILITIES.filter((f) => f.id !== 'f-central' && facilityModuleIds(f).includes(moduleId)).length;
 
 export const ROLES: Role[] = [
-  { id: 'supervisory', name: 'Super Admin', scope: 'central', summary: 'Sees all WAH groups. All modules and all functions. Owned by the client, who can have several. The client questionnaire calls this role Supervisory.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'None', wah4h: 'System Administrator (possibly)' } },
+  { id: 'supervisory', name: 'Super Admin', scope: 'central', summary: 'Sees all systems. All modules and all functions. Owned by the client, who can have several. The client questionnaire calls this role Supervisory.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'None', wah4h: 'System Administrator (possibly)' } },
   { id: 'administrator', name: 'Administrator', scope: 'facility', summary: 'The facility admin. All modules and all functions. Manages the people of their own facility, or several facilities.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'Facility Administrator', wah4h: 'Hospital Administrator' } },
   { id: 'physician', name: 'Physician', scope: 'service', summary: 'Views and edits all modules. Patient ITR is view only.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'Physician', wah4h: 'Doctor' } },
   { id: 'nurse', name: 'Nurse', scope: 'service', summary: 'Registers and profiles patients, takes vital signs, generates reports.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'Healthcare Facility User', wah4h: 'Nurse' } },

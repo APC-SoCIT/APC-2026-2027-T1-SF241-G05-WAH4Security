@@ -76,7 +76,7 @@ function UserAccessForm({ user, onClose, onSave, onSetStatus }: Omit<Props, 'use
         { label: 'Email', value: user.email },
         { label: 'Recovery email', value: user.recoveryEmail ?? 'Not registered' },
         { label: 'User ID', value: user.id.toUpperCase() },
-        { label: 'WAH group', value: groupName(user.group) },
+        { label: 'System', value: groupName(user.group) },
         { label: user.roleIds.length === 1 ? 'Current role' : 'Current roles', value: roleNames(user.roleIds) },
         { label: 'Modules', value: [...new Set(user.roleIds.flatMap((r) => ROLE_ACCESS[r]?.modules ?? []))].join(', ') || 'Not set' },
         { label: 'What they can do', value: [...new Set(user.roleIds.flatMap((r) => ROLE_ACCESS[r]?.functions ?? []))].join(', ') || 'Not set' },

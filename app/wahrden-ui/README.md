@@ -1,8 +1,8 @@
 # WAHrden (the WAH4Security system)
 
-Names: WAHrden is the system of the WAH4Security group, WAHgyu is WAH4Clinic's system and WAHter is WAH4Hospital's. Super Admins belong to the client, not to any WAH group.
+Names: WAHrden is the system of the WAH4Security group, WAHgyu is WAH4Clinic's system and WAHter is WAH4Hospital's. There is one client. Super Admins are the client's people who manage access across WAHgyu and WAHter; the clinic and hospital staff are the client's people too.
 
-Centralized identity, single sign-on, role-based access control (RBAC) and module governance for all WAH groups:
+Centralized identity, single sign-on, role-based access control (RBAC) and module governance for every WAH system (WAHgyu and WAHter):
 WAH4Clinic (WAHgyu) and WAH4Hospital (WAHter). WAH4PCE (External Interoperability Service) works through the backend only, so it has no screens or group in this UI.
 
 This repository currently holds the **initial UI/UX foundation**, built from the *WAH Batch 2 UI Guidelines* (Figma).

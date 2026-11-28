@@ -35,7 +35,7 @@ export function Modules() {
 
   return (
     <>
-      <PageHeader eyebrow="All WAH groups" title="Module governance" description={`Every healthcare service in the WAH ecosystem and whether it is on. ${modules.length} registered modules.`} />
+      <PageHeader eyebrow="All systems" title="Module governance" description={`Every healthcare service in the WAH ecosystem and whether it is on. ${modules.length} registered modules.`} />
       <Subnav label="Modules" items={MODULE_TABS} current="/modules" />
 
       <div className="wah-grid wah-grid--tiles">
@@ -127,7 +127,7 @@ export function ModuleAssignment() {
   const facilities = MATRIX_FACILITIES.map((id) => FACILITIES.find((f) => f.id === id)).filter((f): f is NonNullable<typeof f> => Boolean(f));
   return (
     <>
-      <PageHeader eyebrow="All WAH groups" title="Module assignment" description="Which module is available at which facility. Yes means it is available there." />
+      <PageHeader eyebrow="All systems" title="Module assignment" description="Which module is available at which facility. Yes means it is available there." />
       <Subnav label="Modules" items={MODULE_TABS} current="/modules/assignment" />
       <Alert tone="info" title="Changes go through approval">To change what a facility has, the facility administrator sends a module request. It is reviewed in Approvals, then applied.</Alert>
       <SectionCard title="Facility by module" description="Every sample facility. The two YAKAP facility types are still to be confirmed with the client." flush headingId="matrix">

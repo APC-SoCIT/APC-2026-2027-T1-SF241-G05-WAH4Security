@@ -26,7 +26,7 @@ const TIERS = [
  * Centralized SSO entry (Midterm Wireframe content, our design system). One step at a time in a single card:
  * 1 email and password, 2 confirm this device. The client's answer is "email and device authentication"; the exact device step is assumed.
  * Nobody picks their scope: the account's role decides it. Super Admin accounts (several, owned by the client)
- * see every WAH group; Administrators see their own; everyone else goes to the personnel portal.
+ * see every system; Administrators see their own; everyone else goes to the personnel portal.
  * PROTOTYPE: no real authentication. Any email and password works; the password "wrong" shows the error state.
  * Any 6 digits work as the code except 000000. Demo access skips straight to a role.
  */

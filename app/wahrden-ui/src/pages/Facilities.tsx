@@ -76,7 +76,7 @@ export function Facilities() {
             <TabPanel id={tab}>
               {tab === 'overview' ? (
                 <FactList facts={[
-                  { label: 'Facility type', value: open.type }, { label: 'WAH group', value: groupName(open.group) },
+                  { label: 'Facility type', value: open.type }, { label: 'System', value: groupName(open.group) },
                   { label: 'Status', value: open.active ? 'Active' : 'Inactive' },
                   { label: 'Address', value: `${open.street}, ${open.barangay}, ${open.city}` },
                   { label: 'Region or province', value: open.region }, { label: 'Postal code', value: open.postalCode },

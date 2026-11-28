@@ -22,7 +22,7 @@ export function Roles() {
 
   return (
     <>
-      <PageHeader eyebrow="All WAH groups" title="Roles and permissions" description={`${ROLES.length} roles, as the client defined them. Each role has modules it can open and functions it can do.`} />
+      <PageHeader eyebrow="All systems" title="Roles and permissions" description={`${ROLES.length} roles, as the client defined them. Each role has modules it can open and functions it can do.`} />
       <Subnav label="Access" items={ACCESS_TABS} current="/access/roles" />
       <Alert tone="info" title="Example matrix">The client gave this as an example of their role and permission matrix. It is shown here for review and cannot be edited yet.</Alert>
 
