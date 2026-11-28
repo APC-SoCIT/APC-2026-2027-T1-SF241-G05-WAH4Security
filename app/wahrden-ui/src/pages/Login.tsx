@@ -154,9 +154,9 @@ export function Login() {
           <section aria-labelledby="demo-title" className="wah-stack wah-stack--tight">
             <h2 id="demo-title" className="wah-caption">Prototype demo access (remove before handover)</h2>
             <div className="wah-pills">
-              <Button size="compact" disabled={loading !== null} onClick={() => demo('u9')}>WAH Central Administrator</Button>
-              <Button size="compact" disabled={loading !== null} onClick={() => demo('u4')}>Administrator</Button>
-              <Button size="compact" disabled={loading !== null} onClick={() => demo('u1')}>Physician</Button>
+              <Button size="compact" disabled={loading !== null} onClick={() => demo('u9')}>Super Admin (Supervisory)</Button>
+              <Button size="compact" disabled={loading !== null} onClick={() => demo('u4')}>Facility Admin (Administrator)</Button>
+              <Button size="compact" disabled={loading !== null} onClick={() => demo('u1')}>Personnel (Physician)</Button>
             </div>
           </section>
         </div>
