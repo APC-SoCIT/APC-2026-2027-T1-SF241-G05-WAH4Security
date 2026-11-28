@@ -15,7 +15,7 @@ const LOGINS = [
   { label: 'Apr', value: 11900, extra: 190 }, { label: 'May', value: 14300, extra: 340 }, { label: 'Jun', value: 16800, extra: 210 },
 ];
 const FACILITY_USE = [
-  ['QC Health Dept', 92], ['Pasig Valley Hospital', 90], ['Marikina Medical Center', 88], ['Rizal Provincial Hospital', 84],
+  ['QC Health Dept', 92], ['Pasig Valley Clinic', 90], ['Marikina Maternal Clinic', 88], ['Rizal Animal Bite Center', 84],
   ['Nueva Ecija Provincial Hospital', 81], ['San Jose RHU', 74], ['Taguig Health Center', 67],
 ] as const;
 const DEVICES = [
@@ -36,7 +36,7 @@ function heat(day: number, hour: number): number {
 
 export function Analytics() {
   const { users, modules } = useStore();
-  const roles = ROLES.map((r) => ({ label: r.name, value: users.filter((u) => u.roleId === r.id).length }));
+  const roles = ROLES.map((r) => ({ label: r.name, value: users.filter((u) => u.roleIds.includes(r.id)).length }));
   const adoption = modules.map((m) => ({ label: m.name, value: Math.round((m.facilities / (FACILITIES.length - 1)) * 100) }));
   return (
     <>

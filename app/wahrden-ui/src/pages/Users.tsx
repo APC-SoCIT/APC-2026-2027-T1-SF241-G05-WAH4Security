@@ -7,7 +7,7 @@ import { AccessStatusBadge, Chip } from '../components/ui/Chip';
 import { Select, TextInput } from '../components/ui/Form';
 import { FilterPill, Subnav } from '../components/ui/Nav';
 import { ListRow, PageHeader, SectionCard } from '../components/ui/Surface';
-import { facilityName, groupName, roleName } from '../lib/data';
+import { facilityName, groupName, roleNames } from '../lib/data';
 import { formatDate, plural } from '../lib/format';
 import { currentQuery } from '../lib/router';
 import { inScope, useStore } from '../lib/store';
@@ -50,7 +50,7 @@ export function Users() {
     const rows = scoped.filter((u) => {
       if (filter === 'no-recovery' ? u.recoveryEmail !== null : filter !== 'all' && u.status !== filter) return false;
       if (q === '') return true;
-      return [u.name, u.email, facilityName(u.facilityId), roleName(u.roleId)].some((s) => s.toLowerCase().includes(q));
+      return [u.name, u.email, facilityName(u.facilityId), roleNames(u.roleIds)].some((s) => s.toLowerCase().includes(q));
     });
     rows.sort((a, b) => {
       if (sort === 'name-desc') return b.name.localeCompare(a.name);
@@ -101,7 +101,7 @@ export function Users() {
           <div className="wah-list" aria-live="polite">
             {visible.map((u) => (
               <ListRow key={u.id} onClick={() => setOpen(u)} title={u.name}
-                detail={`${roleName(u.roleId)} · ${facilityName(u.facilityId)} · ${groupName(u.group)} · Last active ${formatDate(u.lastActive)}`}
+                detail={`${roleNames(u.roleIds)} · ${facilityName(u.facilityId)} · ${groupName(u.group)} · Last active ${formatDate(u.lastActive)}`}
                 status={<><AccessStatusBadge status={u.status} />{u.recoveryEmail === null ? <Chip tone="warning">No recovery email</Chip> : null}</>} />
             ))}
           </div>
@@ -118,9 +118,9 @@ export function Users() {
 
       <UserAccessDialog
         user={open} onClose={() => setOpen(null)}
-        onSave={(u, roleId, facilityId, reason) => {
-          dispatch({ type: 'updateUser', userId: u.id, roleId, facilityId, reason });
-          toast.show('success', 'Access saved', `${u.name} is now ${roleName(roleId)} at ${facilityName(facilityId)}. It is in the audit log.`);
+        onSave={(u, roleIds, facilityId, reason) => {
+          dispatch({ type: 'updateUser', userId: u.id, roleIds, facilityId, reason });
+          toast.show('success', 'Access saved', `${u.name} is now ${roleNames(roleIds)} at ${facilityName(facilityId)}. It is in the audit log.`);
         }}
         onSetStatus={(u, status, reason) => {
           dispatch({ type: 'setUserStatus', userId: u.id, status, reason });

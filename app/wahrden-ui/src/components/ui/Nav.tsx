@@ -1,3 +1,4 @@
+import { useCan } from '../../lib/access';
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { Icon } from '../../lib/icons';
 
@@ -62,9 +63,11 @@ export function TabPanel({ id, children }: { id: string; children: ReactNode }) 
 
 /** Switch between sibling routed views (Users / Roles). Always includes the current view as selected. */
 export function Subnav({ label, items, current }: { label: string; items: { href: string; label: string }[]; current: string }) {
+  const { open } = useCan();
+  const shown = items.filter((i) => open(i.href));
   return (
     <nav aria-label={label} className="wah-tabs">
-      {items.map((i) => (
+      {shown.map((i) => (
         <a
           key={i.href} href={`#${i.href}`} className="wah-tab" aria-current={i.href === current ? 'page' : undefined}
         >
