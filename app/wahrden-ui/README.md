@@ -54,7 +54,7 @@ phones never scroll sideways. See `docs/DESIGN-TOKENS.md` for the open items tha
 
 ## Alignment with WAHrden v10.4
 
-The demo data and behavior follow `WAHrden_v10.4_Final_Deliverables/` (schema `WAHrden_Schema_v10.4.sql`):
+The demo data and behavior follow `database/` and `diagrams/` (schema `database/mysql/WAHrden_Schema_v10.4.sql`):
 
 - Account status is Active, Inactive or Deactivated. Inactive alone does not deny access; Deactivating signs the person out everywhere.
 - Requests have three categories (user onboarding, user access change, module change) and the statuses Pending, Approved, Approved with changes and Rejected. Approving with changes or rejecting needs a reason.
