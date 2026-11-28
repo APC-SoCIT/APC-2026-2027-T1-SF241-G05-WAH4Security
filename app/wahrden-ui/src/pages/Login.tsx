@@ -1,10 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { BrandMark } from '../components/layout/BrandMark';
 import { Alert } from '../components/ui/Feedback';
 import { Button } from '../components/ui/Button';
 import { Chip } from '../components/ui/Chip';
 import { Dialog } from '../components/ui/Dialog';
-import { TextInput } from '../components/ui/Form';
+import { Checkbox, TextInput } from '../components/ui/Form';
 import { PortalCard, StepHeader } from '../components/ui/Surface';
 import { GROUPS } from '../lib/data';
 import { navigate } from '../lib/router';
@@ -12,47 +12,68 @@ import { useStore } from '../lib/store';
 import { useToast } from '../lib/toast';
 import type { Scope } from '../lib/types';
 
+type DemoRole = 'super-admin' | 'facility-admin' | 'personnel';
+type Step = 'credentials' | 'code' | 'where';
+
+const TIERS = [
+  { label: 'WAHrden core platform', sub: 'Governance and identity authority', icon: 'security' as const },
+  { label: 'WAH applications', sub: 'WAH4Clinic · WAH4Hospital · future services', icon: 'modules' as const },
+  { label: 'Healthcare facilities', sub: 'Hospitals · clinics · RHUs · LGUs', icon: 'facility' as const },
+  { label: 'Healthcare personnel', sub: 'Doctors · nurses · administrators', icon: 'people' as const },
+];
+
 /**
- * Centralized SSO entry. Follows the T5 sign-in reference: brand panel plus two numbered steps.
- * Step 1 is email and password (show password, forgot password, wrong-password error).
- * Step 2 is the two-step code (wireframe: 6-digit code). Step 3 is the portal and facility choice, which happens AFTER sign-in (guideline v1 change).
- * PROTOTYPE: no real authentication. Any email and password works; the password "wrong" shows the error state. Any 6 digits work as the code except 000000.
+ * Centralized SSO entry (Midterm Wireframe content, our design system). One step at a time in a single card:
+ * 1 credentials, 2 two-step code, 3 choose where to work (after sign-in, per the guidelines).
+ * PROTOTYPE: no real authentication. Any email and password works; the password "wrong" shows the error state.
+ * Any 6 digits work as the code except 000000. Demo access skips straight to a role.
  */
 export function Login() {
   const { dispatch } = useStore();
   const toast = useToast();
+  const [step, setStep] = useState<Step>('credentials');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [revealed, setRevealed] = useState(false);
+  const [remember, setRemember] = useState(false);
   const [errors, setErrors] = useState<{ email?: string; password?: string; form?: boolean }>({});
-  const [signedIn, setSignedIn] = useState(false);
-  const [verified, setVerified] = useState(false);
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState('');
-  const [portal, setPortal] = useState<'admin' | 'personnel'>('admin');
+  const [loading, setLoading] = useState<string | null>(null);
   const [scope, setScope] = useState<Scope>('all');
+  const [portal, setPortal] = useState<'admin' | 'personnel'>('admin');
   const [forgotOpen, setForgotOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
   const [resetError, setResetError] = useState('');
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+
+  const later = (what: string, fn: () => void) => { setLoading(what); timer.current = window.setTimeout(() => { setLoading(null); fn(); }, 700); };
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     const next: typeof errors = {};
-    if (email.trim() === '') next.email = 'Enter your email or username.';
+    if (email.trim() === '') next.email = 'Enter your email address.';
     if (password === '') next.password = 'Enter your password.';
     if (Object.keys(next).length === 0 && password === 'wrong') next.form = true;
     setErrors(next);
-    if (Object.keys(next).length === 0) setSignedIn(true);
+    if (Object.keys(next).length === 0) later('credentials', () => setStep('code'));
   };
 
   const verify = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     if (!/^\d{6}$/.test(code)) { setCodeError('Enter the 6-digit code from your authenticator app.'); return; }
     if (code === '000000') { setCodeError('That code is not right. Check the app and try again.'); return; }
-    setVerified(true);
+    later('code', () => setStep('where'));
   };
 
   const enter = () => { dispatch({ type: 'signIn', scope }); navigate(portal === 'personnel' ? '/portal' : '/'); };
+
+  const demo = (role: DemoRole) => later(role, () => {
+    const target: Scope = role === 'facility-admin' ? 'wah4h' : 'all';
+    dispatch({ type: 'signIn', scope: target });
+    navigate(role === 'personnel' ? '/portal' : '/');
+  });
 
   const sendReset = () => {
     if (resetEmail.trim() === '') { setResetError('Enter the email you use to sign in.'); return; }
@@ -68,70 +89,82 @@ export function Login() {
     })),
   ];
 
+  const stepNo = step === 'credentials' ? 1 : step === 'code' ? 2 : 3;
+
   return (
     <div className="wah-login">
       <section className="wah-login__brand" aria-label="About WAHrden">
         <div className="wah-login__brand-head"><BrandMark size={56} />WAHrden</div>
-        <p className="wah-login__lede">One sign-in, the right access, for every WAH system.</p>
-        <p>WAHrden confirms who you are, what your role can open, and which modules your facility has turned on.</p>
-        <p className="wah-caption">Every sign-in is checked, recorded and protected with a two-step code.</p>
+        <p className="wah-caption">Enterprise governance platform</p>
+        <p className="wah-login__lede">Secure access gateway for the entire WAH ecosystem.</p>
+        <p>WAHrden is the central place for identity, roles and module access. It controls who can open what, where and when across every healthcare facility.</p>
+        <ul className="wah-stack wah-stack--tight" style={{ listStyle: 'none', margin: 0, padding: 0 }} aria-label="How WAH fits together">
+          {TIERS.map((t) => (
+            <li key={t.label} className="wah-hierarchy__node">
+              <strong>{t.label}</strong><br /><span className="wah-caption">{t.sub}</span>
+            </li>
+          ))}
+        </ul>
         <div><Chip tone="info" icon="info">Prototype · no real sign-in happens here</Chip></div>
       </section>
 
       <main className="wah-login__main" id="main">
         <div className="wah-login__panel">
-          <h1 id="page-title" tabIndex={-1}>Sign in to WAHrden</h1>
+          <Alert tone="warning" title="Authorized access only">This system is monitored and every session is logged. Unauthorized access attempts are recorded and reported.</Alert>
 
-          <form className="wah-login__step" onSubmit={submit} noValidate aria-labelledby="step1">
-            <div id="step1"><StepHeader step={1} title="Sign in" /></div>
-            {errors.form ? (
-              <Alert tone="danger" title="That email or password is not right">Check them and try again, or reset your password.</Alert>
-            ) : null}
-            <div className="wah-login__form">
-              <TextInput label="Email or username" requirement="required" value={email} autoComplete="username" error={errors.email}
-                onChange={(v) => { setEmail(v); setErrors({}); }} disabled={signedIn} />
-              <TextInput label="Password" requirement="required" value={password} type="password" autoComplete="current-password" error={errors.password}
-                revealable revealed={revealed} onToggleReveal={() => setRevealed((r) => !r)} onChange={(v) => { setPassword(v); setErrors({}); }} disabled={signedIn} />
-              {signedIn ? (
-                <Alert tone="success" title="You are signed in">Now choose where to work.</Alert>
-              ) : (
-                <>
-                  <Button type="submit" variant="primary" block>Sign in</Button>
-                  <Button variant="link" onClick={() => { setResetEmail(email); setResetError(''); setForgotOpen(true); }}>Forgot password?</Button>
-                </>
-              )}
-            </div>
-          </form>
-
-          <form className={`wah-login__step${signedIn ? '' : ' wah-login__step--locked'}`} onSubmit={verify} noValidate aria-labelledby="step2">
-            <div id="step2"><StepHeader step={2} title="Check it is you" /></div>
-            {signedIn ? (
+          {step === 'credentials' ? (
+            <form className="wah-login__step" onSubmit={submit} noValidate aria-labelledby="page-title">
+              <h1 id="page-title" tabIndex={-1}>Sign in to WAHrden</h1>
+              <StepHeader step={1} title="Enter your credentials" />
+              {errors.form ? <Alert tone="danger" title="That email or password is not right">Check them and try again, or reset your password.</Alert> : null}
               <div className="wah-login__form">
-                <TextInput label="6-digit code" requirement="required" value={code} autoComplete="one-time-code" error={codeError}
-                  hint="Open your authenticator app and type the code shown for WAHrden." disabled={verified}
-                  onChange={(v) => { setCode(v.replace(/\D/g, '').slice(0, 6)); setCodeError(''); }} />
-                {verified ? <Alert tone="success" title="Code accepted">Now choose where to work.</Alert> : <Button type="submit" variant="primary" block>Verify</Button>}
+                <TextInput label="Email address" requirement="required" type="email" value={email} autoComplete="username" placeholder="you@wah.gov.ph" error={errors.email}
+                  onChange={(v) => { setEmail(v); setErrors({}); }} />
+                <TextInput label="Password" requirement="required" value={password} type="password" autoComplete="current-password" error={errors.password}
+                  revealable revealed={revealed} onToggleReveal={() => setRevealed((r) => !r)} onChange={(v) => { setPassword(v); setErrors({}); }} />
+                <Checkbox label="Remember this device" checked={remember} onChange={setRemember} />
+                <Button type="submit" variant="primary" block disabled={loading !== null}>{loading === 'credentials' ? 'Signing in...' : 'Sign in'}</Button>
+                <Button variant="link" onClick={() => { setResetEmail(email); setResetError(''); setForgotOpen(true); }}>Forgot password?</Button>
               </div>
-            ) : (
-              <p className="wah-caption">You enter a code from your authenticator app after you sign in.</p>
-            )}
-          </form>
+            </form>
+          ) : null}
 
-          <section className={`wah-login__step${verified ? '' : ' wah-login__step--locked'}`} aria-labelledby="step3">
-            <div id="step3"><StepHeader step={3} title="Choose where to work" /></div>
-            {verified ? (
-              <>
-                <div className="wah-stack wah-stack--tight" role="radiogroup" aria-label="Where to work">
-                  {portals.map((p) => (
-                    <PortalCard key={p.id} icon={p.icon} title={p.title} description={p.description} selected={portal === 'admin' && scope === p.id} onSelect={() => { setPortal('admin'); setScope(p.id); }} />
-                  ))}
-                  <PortalCard icon="person" title="Personnel portal" description="Healthcare personnel · open your assigned apps" selected={portal === 'personnel'} onSelect={() => setPortal('personnel')} />
-                </div>
-                <Button variant="primary" block onClick={enter}>Open WAHrden</Button>
-              </>
-            ) : (
-              <p className="wah-caption">You choose your WAH group after you sign in.</p>
-            )}
+          {step === 'code' ? (
+            <form className="wah-login__step" onSubmit={verify} noValidate aria-labelledby="page-title">
+              <h1 id="page-title" tabIndex={-1}>Two-step verification</h1>
+              <StepHeader step={2} title="Enter your code" />
+              <div className="wah-login__form">
+                <TextInput label="6-digit code" requirement="required" value={code} autoComplete="one-time-code" error={codeError} placeholder="000000"
+                  hint="Open your authenticator app and type the code shown for WAHrden."
+                  onChange={(v) => { setCode(v.replace(/\D/g, '').slice(0, 6)); setCodeError(''); }} />
+                <Button type="submit" variant="primary" block disabled={loading !== null}>{loading === 'code' ? 'Verifying...' : 'Verify and continue'}</Button>
+                <Button variant="link" onClick={() => { setStep('credentials'); setCode(''); setCodeError(''); }}>Back to sign in</Button>
+              </div>
+            </form>
+          ) : null}
+
+          {step === 'where' ? (
+            <section className="wah-login__step" aria-labelledby="page-title">
+              <h1 id="page-title" tabIndex={-1}>Choose where to work</h1>
+              <StepHeader step={3} title="Where to work" />
+              <div className="wah-stack wah-stack--tight" role="radiogroup" aria-label="Where to work">
+                {portals.map((p) => (
+                  <PortalCard key={p.id} icon={p.icon} title={p.title} description={p.description} selected={portal === 'admin' && scope === p.id} onSelect={() => { setPortal('admin'); setScope(p.id); }} />
+                ))}
+                <PortalCard icon="person" title="Personnel portal" description="Healthcare personnel · open your assigned apps" selected={portal === 'personnel'} onSelect={() => setPortal('personnel')} />
+              </div>
+              <Button variant="primary" block onClick={enter}>Open WAHrden</Button>
+            </section>
+          ) : null}
+          <p className="wah-caption" aria-live="polite">Step {stepNo} of 3</p>
+
+          <section aria-labelledby="demo-title" className="wah-stack wah-stack--tight">
+            <h2 id="demo-title" className="wah-caption">Demo access (skips sign-in)</h2>
+            <div className="wah-pills">
+              <Button size="compact" disabled={loading !== null} onClick={() => demo('super-admin')}>Super Admin</Button>
+              <Button size="compact" disabled={loading !== null} onClick={() => demo('facility-admin')}>Facility Admin</Button>
+              <Button size="compact" disabled={loading !== null} onClick={() => demo('personnel')}>Personnel</Button>
+            </div>
           </section>
         </div>
       </main>
