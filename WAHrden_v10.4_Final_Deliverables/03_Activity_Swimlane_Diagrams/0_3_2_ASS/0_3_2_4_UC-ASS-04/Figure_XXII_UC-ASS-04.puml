@@ -1,0 +1,121 @@
+@startuml UC-ASS-04
+' =====================================================================
+' UC-ASS-04 — Terminate Active Session | Activity Swimlane | WAHrden v10.4
+' Source: WAHrden_UCDFD_v10.4 Table 7; Questionnaire Section 8
+' Stack: Next.js Admin Portal -> NestJS API -> MySQL 8.0 / MongoDB (audit)
+' =====================================================================
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam conditionStyle inside
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #2F5B8C
+skinparam ActivityDiamondBackgroundColor #FFF4D6
+skinparam ActivityDiamondBorderColor #B08900
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #FFF9DB
+skinparam NoteBorderColor #D6B656
+
+title UC-ASS-04 — Terminate Active Session (Module 2: Authentication & Session Security)
+
+|WAH Central Administrator|
+|WAHrden System (NestJS API)|
+|Database / Audit (MySQL / MongoDB)|
+
+|WAH Central Administrator|
+start
+:1.0 Access the active-session management
+function and initiate session review;
+
+|WAHrden System (NestJS API)|
+:1.1 Verify authorization for the
+session-management action;
+if (WAH Central Administrator authorized?) then (No [EF-01])
+  |Database / Audit (MySQL / MongoDB)|
+  :MongoDB insertOne audit_logs
+  (outcome Denied);
+  |WAHrden System (NestJS API)|
+  :EF-01 Do not allow the termination
+  (Facility Administrators are not authorized);
+  end
+else (Yes)
+endif
+
+|Database / Audit (MySQL / MongoDB)|
+:MySQL SELECT user_sessions
+JOIN users, healthcare_facilities
+WHERE session_status = 'Active';
+|WAHrden System (NestJS API)|
+:1.2 Present active sessions with the nine
+display fields: user, facility, WAH service/app,
+login time, last activity, session status,
+device, browser, IP address
+(missing values shown as "Not available");
+
+|WAH Central Administrator|
+:2.0 Review and select the session
+to terminate;
+
+|WAHrden System (NestJS API)|
+:2.1 Validate that the selected session is
+still active and can be terminated;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL SELECT session_status FROM user_sessions
+WHERE session_id = ?;
+|WAHrden System (NestJS API)|
+if (Still Active?) then (No [EF-02])
+  :EF-02 Do not apply a termination —
+  inform the administrator of the
+  current session result;
+  end
+else (Yes)
+endif
+:2.2 Present the selected session and
+termination information for confirmation;
+
+|WAH Central Administrator|
+if (Confirm termination?) then (No [EF-03])
+  :EF-03 Cancel — session not
+  terminated, existing state retained;
+  end
+else (Yes)
+  :3.0 Confirm deliberate termination
+  of the selected session;
+endif
+
+|WAHrden System (NestJS API)|
+:3.1 Terminate the selected active session;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL UPDATE user_sessions
+SET session_status = 'Terminated',
+terminated_by_admin_id = ?, terminated_at = NOW()
+WHERE session_id = ? AND session_status = 'Active';
+if (Exactly one row updated?) then (No [EF-04])
+  :MongoDB insertOne audit_logs
+  (outcome Failure);
+  |WAHrden System (NestJS API)|
+  :EF-04 Do not present the session as terminated —
+  existing state retained where determinable;
+  end
+else (Yes)
+endif
+
+|WAHrden System (NestJS API)|
+:3.2 Record the termination action
+and resulting session state;
+|Database / Audit (MySQL / MongoDB)|
+:MongoDB insertOne audit_logs
+(UC-ASS-04, TERMINATE_SESSION, affected
+user_session, outcome Success);
+|WAHrden System (NestJS API)|
+:3.3 Present the successful
+session-termination result;
+note right
+  The terminated session is rejected on its next
+  request by the API Ingress Guard, so the user
+  cannot continue using it (Section 8). Bulk
+  invalidation on Deactivation is UC-IAL-02 4.1.
+end note
+|WAH Central Administrator|
+stop
+@enduml

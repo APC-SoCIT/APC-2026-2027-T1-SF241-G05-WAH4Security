@@ -1,0 +1,367 @@
+@startuml CodeDiagram
+' =====================================================================
+' WAHrden v10.4 — C4 Level 4: Code (UML Class) Diagram
+' Runtime Authorization (PDP) & Governance Request Engine — Appendix G
+' Stack: TypeScript / NestJS; MySQL 8.0 and MongoDB (audit) persistence ports.
+' Proposed design-level model; reconcile names and signatures with the
+' implemented codebase before final submission.
+' =====================================================================
+set separator none
+left to right direction
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam classAttributeIconSize 0
+
+skinparam nodesep 40
+skinparam ranksep 55
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #2F5B8C
+  HeaderBackgroundColor #E8EFF7
+  ArrowColor #333333
+}
+skinparam class<<separate action>> {
+  BackgroundColor #F4F4F4
+  BorderColor #9A9A9A
+  HeaderBackgroundColor #E2E2E2
+}
+skinparam package {
+  BorderColor #8A8A8A
+  FontStyle bold
+}
+skinparam note {
+  BackgroundColor #FFF9DB
+  BorderColor #D6B656
+  FontSize 10
+}
+
+title WAHrden v10.4 — Code Diagram: Runtime Authorization (PDP) & Governance Request Engine (C4 Level 4)
+
+' =====================================================================
+package "Shared types" {
+  enum AuthorizationOutcome {
+    AUTHORIZED
+    DENIED
+  }
+  enum DenialReason {
+    INVALID_REQUEST
+    CONTEXT_NOT_ESTABLISHED
+    ACCOUNT_NOT_ACTIVE
+    SESSION_INVALID
+    NO_FACILITY_ASSIGNMENT
+    NO_FACILITY_ROLE
+    PERMISSION_NOT_GRANTED
+    MODULE_NOT_ENABLED
+    EVALUATION_ERROR
+  }
+  enum ExternalService {
+    WAH4C
+    WAH4H
+    WAH4PCE
+  }
+  enum RequestStatus {
+    PENDING
+    APPROVED
+    MODIFIED_AND_APPROVED
+    REJECTED
+  }
+  enum ReviewDecision {
+    APPROVE
+    MODIFY_AND_APPROVE
+    REJECT
+  }
+  enum AuditOutcome {
+    SUCCESS
+    DENIED
+    FAILURE
+  }
+  enum ActorType {
+    USER
+    EXTERNAL_SERVICE
+    SYSTEM
+  }
+}
+
+' =====================================================================
+package "Runtime Authorization — PDP (UC-AGA-07)" {
+
+  class PolicyDecisionPointController <<NestJS Controller>> {
+    - runtimeAuthorizationService : RuntimeAuthorizationService
+    + authorize(request : AuthorizationRequestDto, caller : ServiceCredential) : AuthorizationResponseDto
+    - toResponse(decision : AuthorizationDecision) : AuthorizationResponseDto
+  }
+
+  class AuthorizationRequestDto {
+    + requestingService : ExternalService
+    + sessionToken : string
+    + facilityId : number
+    + moduleCode : string
+    + permissionCode : string
+    + correlationId : string
+  }
+
+  class RuntimeAuthorizationService <<NestJS Injectable>> {
+    - userRepository : IUserRepository
+    - sessionRepository : ISessionRepository
+    - evaluators : IAuthorizationEvaluator[1..*]
+    - auditTrail : AuditTrailService
+    + evaluate(request : AuthorizationRequestDto) : AuthorizationDecision
+    - validateRequest(request : AuthorizationRequestDto) : boolean
+    - establishContext(request : AuthorizationRequestDto) : AuthorizationContext [0..1]
+    - checkIdentityAndSession(ctx : AuthorizationContext) : EvaluationResult
+    - runEvaluators(ctx : AuthorizationContext) : EvaluationResult
+    - recordDecision(request : AuthorizationRequestDto, decision : AuthorizationDecision) : void
+  }
+
+  class AuthorizationContext <<immutable>> {
+    + requestingService : ExternalService {readOnly}
+    + userId : number {readOnly}
+    + accountStatus : string {readOnly}
+    + sessionId : number {readOnly}
+    + sessionStatus : string {readOnly}
+    + facilityId : number {readOnly}
+    + userFacilityId : number {readOnly}
+    + facilityRoleIds : Set<number> {readOnly}
+    + moduleId : number {readOnly}
+    + requestedPermissionCode : string {readOnly}
+    + isComplete() : boolean
+  }
+
+  class AuthorizationDecision <<value object>> {
+    + outcome : AuthorizationOutcome {readOnly}
+    + reason : DenialReason [0..1] {readOnly}
+    + correlationId : string {readOnly}
+    + evaluatedAt : Date {readOnly}
+    + {static} denied(reason : DenialReason, correlationId : string) : AuthorizationDecision
+    ~ {static} authorized(ctx : AuthorizationContext) : AuthorizationDecision
+    + isAuthorized() : boolean
+  }
+
+  interface IAuthorizationEvaluator {
+    + evaluate(ctx : AuthorizationContext) : EvaluationResult
+  }
+
+  class EvaluationResult <<value object>> {
+    + passed : boolean {readOnly}
+    + reason : DenialReason [0..1] {readOnly}
+    + {static} pass() : EvaluationResult
+    + {static} fail(reason : DenialReason) : EvaluationResult
+  }
+
+  class FacilityScopeEvaluator <<NestJS Injectable>> {
+    - accessModel : IAccessModelRepository
+    + evaluate(ctx : AuthorizationContext) : EvaluationResult
+    + resolveEffectivePermissions(userFacilityId : number, roleIds : Set<number>) : Set<string>
+    - hasActiveFacilityAssignment(ctx : AuthorizationContext) : boolean
+    - hasActiveFacilityRole(ctx : AuthorizationContext) : boolean
+  }
+
+  class ModuleAvailabilityEvaluator <<NestJS Injectable>> {
+    - availability : IModuleAvailabilityRepository
+    + evaluate(ctx : AuthorizationContext) : EvaluationResult
+    - isEnabled(facilityId : number, moduleId : number) : boolean
+  }
+}
+
+' =====================================================================
+package "Governance Request Engine (UC-AGA-03..06, UC-FMG-04..05)" {
+
+  class GovernanceRequestWorkflowService <<NestJS Injectable>> {
+    - requests : IGovernanceRequestRepository
+    - accessModel : IAccessModelRepository <<read-only>>
+    - availability : IModuleAvailabilityRepository <<read-only>>
+    - auditTrail : AuditTrailService
+    + submitOnboardingRequest(cmd : OnboardingRequestCmd, facilityAdminId : number) : GovernanceRequest
+    + submitAccessChangeRequest(cmd : AccessChangeRequestCmd, facilityAdminId : number) : GovernanceRequest
+    + submitModuleChangeRequest(cmd : ModuleChangeRequestCmd, facilityAdminId : number) : GovernanceRequest
+    + reviewRequest(requestId : number, decision : ReviewDecision, reviewerId : number, reason : string [0..1], modifications : Json [0..1]) : GovernanceRequest
+    - assertFacilityScope(facilityAdminId : number, facilityId : number) : void
+    - assertNotRedundant(cmd : ModuleChangeRequestCmd) : void
+    - assertReasonWhenRequired(decision : ReviewDecision, reason : string [0..1]) : void
+  }
+
+  class GovernanceRequest <<entity>> {
+    + requestId : number
+    + category : string
+    + facilityId : number
+    + requestedByUserId : number
+    + status : RequestStatus
+    + reviewedByAdminId : number [0..1]
+    + reviewDecisionReason : string [0..1]
+    + submittedAt : Date
+    + reviewedAt : Date [0..1]
+    + recordDecision(decision : ReviewDecision, reviewerId : number, reason : string [0..1]) : void
+    + isDecided() : boolean
+  }
+}
+
+' =====================================================================
+package "Separate administrator actions (outside the workflow)" {
+  class AccessAssignmentService <<separate action>> {
+    + applyAssignment(cmd : AssignmentCmd, centralAdminId : number, sourceRequestId : number [0..1]) : AssignmentResult
+  }
+  class ModuleConfigurationService <<separate action>> {
+    + configureAvailability(facilityId : number, moduleId : number, status : string, centralAdminId : number, sourceRequestId : number [0..1]) : ConfigurationResult
+  }
+}
+
+' =====================================================================
+package "Lifecycle automation (UC-IAL-02)" {
+  class AccountInactivityScheduler <<NestJS Injectable / @Cron>> {
+    - INACTIVITY_THRESHOLD_DAYS : number = 51 {readOnly}
+    - users : IUserRepository
+    - auditTrail : AuditTrailService
+    + runDailyEvaluation(asOf : Date) : InactivityRunResult
+    - findEligibleActiveAccounts(asOf : Date) : number[]
+    - markInactive(userId : number) : void
+  }
+}
+
+' =====================================================================
+package "Audit (UC-OSO-01/02; all 21 use cases)" {
+  class AuditTrailService <<NestJS Injectable>> {
+    - auditLog : IAuditLogRepository
+    + recordUserAction(actorUserId : number, entry : AuditEntry) : void
+    + recordExternalServiceAction(service : ExternalService, entry : AuditEntry) : void
+    + recordSystemAction(entry : AuditEntry) : void
+    + recordAuthorizationDecision(request : AuthorizationRequestDto, decision : AuthorizationDecision) : void
+    + query(filter : AuditQuery) : Page<AuditRecord>
+  }
+  class AuditEntry <<value object>> {
+    + actorType : ActorType
+    + useCaseCode : string
+    + actionType : string
+    + affectedResourceType : string
+    + affectedResourceId : number [0..1]
+    + facilityId : number [0..1]
+    + outcome : AuditOutcome
+    + reasonOrContext : string [0..1]
+    + previousState : Json [0..1]
+    + resultingState : Json [0..1]
+  }
+}
+
+' =====================================================================
+package "Persistence ports (MySQL 8.0: WAHrden_Schema_v10.4; MongoDB: wahrden_audit.audit_logs)" {
+  interface IUserRepository {
+    + findById(userId : number) : UserRecord [0..1]
+    + findActiveIdleSince(cutoff : Date) : number[]
+    + setAccountStatus(userId : number, status : string) : void
+  }
+  interface ISessionRepository {
+    + findByToken(token : string) : SessionRecord [0..1]
+  }
+  interface IAccessModelRepository {
+    + findActiveFacilityAssignment(userId : number, facilityId : number) : number [0..1]
+    + findActiveFacilityRoles(userFacilityId : number) : Set<number>
+    + findRolePermissionCodes(roleIds : Set<number>) : Set<string>
+    + findPermissionOverrides(userFacilityId : number) : PermissionOverride[]
+  }
+  interface IModuleAvailabilityRepository {
+    + findStatus(facilityId : number, moduleId : number) : string [0..1]
+  }
+  interface IGovernanceRequestRepository {
+    + insertPending(request : GovernanceRequest) : number
+    + findById(requestId : number) : GovernanceRequest [0..1]
+    + saveDecision(request : GovernanceRequest) : void
+  }
+  interface IAuditLogRepository {
+    + append(entry : AuditEntry) : number
+    + query(filter : AuditQuery) : Page<AuditRecord>
+  }
+}
+
+' =====================================================================
+' Relationships
+PolicyDecisionPointController --> RuntimeAuthorizationService : delegates
+PolicyDecisionPointController ..> AuthorizationRequestDto : receives
+RuntimeAuthorizationService ..> AuthorizationContext : <<creates>>
+RuntimeAuthorizationService ..> AuthorizationDecision : <<creates>>
+RuntimeAuthorizationService o-- "1..*" IAuthorizationEvaluator : evaluators
+RuntimeAuthorizationService --> AuditTrailService : records decision
+RuntimeAuthorizationService --> IUserRepository
+RuntimeAuthorizationService --> ISessionRepository
+IAuthorizationEvaluator <|.. FacilityScopeEvaluator
+IAuthorizationEvaluator <|.. ModuleAvailabilityEvaluator
+IAuthorizationEvaluator ..> EvaluationResult : returns
+FacilityScopeEvaluator --> IAccessModelRepository
+ModuleAvailabilityEvaluator --> IModuleAvailabilityRepository
+AuthorizationDecision --> AuthorizationOutcome
+AuthorizationDecision --> DenialReason
+AuthorizationContext --> ExternalService
+
+GovernanceRequestWorkflowService ..> GovernanceRequest : <<creates/updates>>
+GovernanceRequestWorkflowService --> IGovernanceRequestRepository
+GovernanceRequestWorkflowService ..> IAccessModelRepository : read-only validation
+GovernanceRequestWorkflowService ..> IModuleAvailabilityRepository : read-only validation
+GovernanceRequestWorkflowService --> AuditTrailService
+GovernanceRequest --> RequestStatus
+AccessAssignmentService ..> GovernanceRequest : may cite (sourceRequestId)
+ModuleConfigurationService ..> GovernanceRequest : may cite (sourceRequestId)
+
+AccountInactivityScheduler --> IUserRepository
+AccountInactivityScheduler --> AuditTrailService : System actor
+AuditTrailService --> IAuditLogRepository
+AuditTrailService ..> AuditEntry
+
+' =====================================================================
+note bottom of RuntimeAuthorizationService
+  <b>Fail-closed guarantee (UC-AGA-07)</b>
+  1. The default outcome is DENIED.
+  2. validateRequest fails -> denied(INVALID_REQUEST) (EF-01).
+  3. establishContext returns nothing, or ctx.isComplete()
+     is false -> denied(CONTEXT_NOT_ESTABLISHED) (EF-02).
+  4. Order: identity and session -> FacilityScopeEvaluator
+     -> ModuleAvailabilityEvaluator; first failure -> DENIED (AF-01).
+  5. Any exception -> denied(EVALUATION_ERROR) (EF-03).
+  6. AUTHORIZED only via AuthorizationDecision.authorized(ctx)
+     (package-private) after every check passes and the decision
+     is recorded; an audit write failure returns DENIED.
+end note
+
+note bottom of PolicyDecisionPointController
+  Catches every error and returns DENIED;
+  never surfaces a partial or default AUTHORIZED.
+  The calling service (WAH4C / WAH4H / WAH4PCE)
+  enforces the decision in its own domain.
+end note
+
+note bottom of FacilityScopeEvaluator
+  Effective permissions =
+  role_permissions of active facility roles
+  + Grant overrides - Revoke overrides.
+  The requested permission must be in this set.
+end note
+
+note bottom of ModuleAvailabilityEvaluator
+  Passes only for availability_status = Enabled.
+  Disabled, Config_Failed or no row -> MODULE_NOT_ENABLED.
+end note
+
+note bottom of GovernanceRequestWorkflowService
+  <b>Approval is not execution</b>
+  reviewRequest() only sets status, reviewer, reason and reviewedAt.
+  The workflow has no reference to AccessAssignmentService,
+  ModuleConfigurationService or any account-creation service, so an
+  approval cannot create an account, change access or change module
+  availability. A WAH Central Administrator performs those actions
+  separately (UC-IAL-01, UC-AGA-02, UC-FMG-03).
+  Reason required for MODIFY_AND_APPROVE and REJECT.
+end note
+
+note bottom of AccountInactivityScheduler
+  Active -> Inactive when
+  COALESCE(last_successful_login_at, created_at)
+  <= asOf - 51 days. Does not invalidate sessions or
+  remove roles, assignments or permissions.
+  Audited with ActorType.SYSTEM.
+end note
+
+note bottom of IAuditLogRepository
+  MongoDB wahrden_audit.audit_logs.
+  Append-only: no update or delete methods;
+  the database role allows insert and find only.
+end note
+
+@enduml

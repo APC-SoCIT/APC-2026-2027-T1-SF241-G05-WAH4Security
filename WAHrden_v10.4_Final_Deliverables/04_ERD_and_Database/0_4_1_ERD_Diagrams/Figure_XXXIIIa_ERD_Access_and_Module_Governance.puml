@@ -1,0 +1,207 @@
+@startuml Figure_XXXIIIa_ERD_Access_and_Module_Governance
+' =====================================================================
+' Figure_XXXIIIa_ERD_Access_and_Module_Governance.puml — WAHrden v10.4
+' Generated from the same definitions as WAHrden_Schema_v10.4.sql
+' and WAHrden_Audit_MongoDB_v10.4.js
+' =====================================================================
+hide circle
+hide empty members
+skinparam linetype ortho
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam titleFontSize 16
+skinparam titleFontStyle bold
+skinparam nodesep 55
+skinparam ranksep 65
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #2F5B8C
+  HeaderBackgroundColor #E8EFF7
+  ArrowColor #333333
+  FontStyle bold
+  AttributeFontSize 10
+}
+skinparam class<<MongoDB collection>> {
+  BackgroundColor #F3FAF4
+  BorderColor #3A7D44
+  HeaderBackgroundColor #DCEFE0
+}
+skinparam class<<reference>> {
+  BackgroundColor #F4F4F4
+  BorderColor #9A9A9A
+  HeaderBackgroundColor #E2E2E2
+}
+skinparam package {
+  BorderColor #8A8A8A
+  FontSize 12
+  FontStyle bold
+}
+skinparam note {
+  BackgroundColor #FFF9DB
+  BorderColor #D6B656
+  FontSize 10
+}
+skinparam legend {
+  BackgroundColor #FFFFFF
+  BorderColor #8A8A8A
+  FontSize 10
+}
+
+title Figure XXXIIIa. Entity-Relationship View: Access and Module Governance
+
+legend top left
+<b>Key</b>
+* = mandatory (NOT NULL)      PK = primary key      FK = foreign key      UK = unique
+<<editable>> = user-editable in UC-IAL-03 via WAH4C, WAH4H or WAH4PCE
+<<governed>> = centrally governed; protected from UC-IAL-03
+<<reference>> (grey) = shown for FK context only; full definition in WAHrden_ERD_Master
+<<MongoDB collection>> (green) = stored in MongoDB; dashed lines = logical references (no FK)
+Definitions are identical to WAHrden_Schema_v10.4.sql and WAHrden_Audit_MongoDB_v10.4.js
+Excluded: patient/clinical data, other_wah_identifier, employment_information subfields, "Retired" status
+endlegend
+
+entity "healthcare_facilities" as healthcare_facilities {
+  * facility_id : BIGINT <<PK>>
+  --
+  * facility_name : VARCHAR(200)
+  * facility_code : VARCHAR(50) <<UK>>
+  * facility_type : VARCHAR(50)
+  * lgu_municipality : VARCHAR(100)
+  * province : VARCHAR(100)
+  * region : VARCHAR(100)
+  contact_info : VARCHAR(255)
+  * facility_status : VARCHAR(30)
+  * onboarded_at : DATETIME
+  * updated_at : DATETIME
+}
+
+entity "service_modules" as service_modules {
+  * module_id : BIGINT <<PK>>
+  --
+  * module_code : VARCHAR(50) <<UK>>
+  * module_name : VARCHAR(100) <<UK>>
+  wah_service_domain : ENUM('WAH4C','WAH4H','WAH4PCE')
+  * is_active : BOOLEAN
+}
+
+entity "roles" as roles {
+  * role_id : BIGINT <<PK>>
+  --
+  * role_name : VARCHAR(100) <<UK>>
+  * role_scope : ENUM('Central_Admin','Facility_Admin','Service_User')
+  description : VARCHAR(255)
+  * is_active : BOOLEAN
+}
+
+entity "permissions" as permissions {
+  * permission_id : BIGINT <<PK>>
+  --
+  * permission_code : VARCHAR(100) <<UK>>
+  * permission_name : VARCHAR(150)
+  module_id : BIGINT <<FK>>
+  * action_type : VARCHAR(50)
+}
+
+entity "role_permissions" as role_permissions {
+  * role_permission_id : BIGINT <<PK>>
+  --
+  * role_id : BIGINT <<FK>>
+  * permission_id : BIGINT <<FK>>
+  ..
+  UK (role_id, permission_id)
+}
+
+entity "facility_module_availabilities" as facility_module_availabilities {
+  * facility_module_id : BIGINT <<PK>>
+  --
+  * facility_id : BIGINT <<FK>>
+  * module_id : BIGINT <<FK>>
+  * availability_status : ENUM('Enabled','Disabled','Config_Failed')
+  * configured_by_admin_id : BIGINT <<FK>>
+  * configured_at : DATETIME
+  ..
+  UK (facility_id, module_id)
+}
+
+entity "user_facility_assignments" as user_facility_assignments {
+  * user_facility_id : BIGINT <<PK>>
+  --
+  * user_id : BIGINT <<FK>>
+  * facility_id : BIGINT <<FK>>
+  * assignment_status : ENUM('Active','Removed')
+  * assigned_by_admin_id : BIGINT <<FK>>
+  * assigned_at : DATETIME
+  * updated_at : DATETIME
+  ..
+  UK (user_id, facility_id)
+}
+
+entity "user_access_assignments" as user_access_assignments {
+  * assignment_id : BIGINT <<PK>>
+  --
+  * user_facility_id : BIGINT <<FK>>
+  * role_id : BIGINT <<FK>>
+  * assignment_status : ENUM('Active','Revoked')
+  * assigned_by_admin_id : BIGINT <<FK>>
+  source_request_id : BIGINT <<FK>>
+  * assigned_at : DATETIME
+  * updated_at : DATETIME
+  ..
+  UK (user_facility_id, role_id)
+}
+
+entity "user_assignment_permissions" as user_assignment_permissions {
+  * assignment_permission_id : BIGINT <<PK>>
+  --
+  * assignment_id : BIGINT <<FK>>
+  * permission_id : BIGINT <<FK>>
+  * override_type : ENUM('Grant','Revoke')
+  * set_by_admin_id : BIGINT <<FK>>
+  * set_at : DATETIME
+  ..
+  UK (assignment_id, permission_id)
+}
+
+entity "users" as users <<reference>> {
+  * user_id : BIGINT <<PK>>
+  * account_status : ENUM('Active','Inactive','Deactivated') <<governed>>
+}
+
+entity "governance_requests" as governance_requests <<reference>> {
+  * request_id : BIGINT <<PK>>
+  * request_category : ENUM('FACILITY_USER_ONBOARDING','FACILITY_USER_ACCESS_CHANGE','FACILITY_MODULE_CHANGE')
+  * request_status : ENUM('Pending','Approved','Modified_and_Approved','Rejected')
+}
+
+' --- Relationships (crow's foot; derived from the DDL foreign keys)
+service_modules |o--o{ permissions : "scopes"
+roles ||--o{ role_permissions : "grants"
+permissions ||--o{ role_permissions : "granted via"
+healthcare_facilities ||--o{ facility_module_availabilities : "has availability"
+service_modules ||--o{ facility_module_availabilities : "made available as"
+users ||--o{ facility_module_availabilities : "configures (configured_by_admin_id)"
+users ||--o{ user_facility_assignments : "assigned to"
+healthcare_facilities ||--o{ user_facility_assignments : "has members"
+users ||--o{ user_facility_assignments : "assigns (assigned_by_admin_id)"
+user_facility_assignments ||--o{ user_access_assignments : "holds role in"
+roles ||--o{ user_access_assignments : "assigned as"
+users ||--o{ user_access_assignments : "assigns (assigned_by_admin_id)"
+governance_requests |o--o{ user_access_assignments : "traced to (source_request_id)"
+user_access_assignments ||--o{ user_assignment_permissions : "overrides"
+permissions ||--o{ user_assignment_permissions : "overridden in"
+users ||--o{ user_assignment_permissions : "sets (set_by_admin_id)"
+
+note as N_access
+<b>Access model (Section 7): User -> Facility -> Role -> Module -> Permission</b>
+user_facility_assignments: user-to-facility (many facilities per user).
+user_access_assignments: roles held within a facility (many roles).
+Effective permissions = role_permissions + Grant - Revoke overrides
+(user_assignment_permissions), so a module's permissions can differ
+by facility. Facility module availability is a separate table;
+UC-AGA-07 evaluates both.
+end note
+N_access .. user_access_assignments
+
+@enduml

@@ -1,0 +1,127 @@
+@startuml UC-IAL-01
+' =====================================================================
+' UC-IAL-01 — Create User Account | Activity Swimlane | WAHrden v10.4
+' Source: WAHrden_UCDFD_v10.4 Table 1; Questionnaire Sections 3, 7, 8
+' Stack: Next.js portal -> NestJS API -> MySQL 8.0 / MongoDB (audit)
+' =====================================================================
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam conditionStyle inside
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #2F5B8C
+skinparam ActivityDiamondBackgroundColor #FFF4D6
+skinparam ActivityDiamondBorderColor #B08900
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #FFF9DB
+skinparam NoteBorderColor #D6B656
+
+title UC-IAL-01 — Create User Account (Module 1: Identity & Account Lifecycle)
+
+|WAH Central Administrator|
+|WAHrden System (NestJS API)|
+|Database / Audit (MySQL / MongoDB)|
+
+|WAH Central Administrator|
+start
+:1.0 Access the centralized
+account-creation function;
+
+|WAHrden System (NestJS API)|
+:1.1 Verify administrator authority
+to create centralized accounts;
+if (Authorized?) then (No [EF-01])
+  |Database / Audit (MySQL / MongoDB)|
+  :MongoDB insertOne audit_logs
+  (actor_type User, outcome Denied);
+  |WAHrden System (NestJS API)|
+  :EF-01 Deny access to the function —
+  no account is created;
+  end
+else (Yes)
+endif
+:1.2 Present account-creation function
+and required account information;
+
+repeat
+  |WAH Central Administrator|
+  :2.0 Enter required account information
+  (first, middle, last name, suffix, email,
+  contact number, position/job title,
+  facility/facilities, sex, birthday —
+  optional: personnel ID, preferred name,
+  professional role, employment status);
+  :2.1 Submit account information
+  for validation;
+  |WAHrden System (NestJS API)|
+  :2.2 Validate completeness and
+  applicable requirements
+  (PH email / contact-number format);
+  backward:EF-02 Identify the missing or
+  invalid fields for correction;
+repeat while (Complete and valid?) is (No [EF-02]) not (Yes)
+
+|Database / Audit (MySQL / MongoDB)|
+:MySQL SELECT users
+WHERE email_address = ?;
+|WAHrden System (NestJS API)|
+:2.3 Check for a duplicate or
+conflicting centralized identity;
+if (Duplicate or conflict?) then (Yes [EF-03])
+  :EF-03 Prevent creation and present
+  the conflict for administrative review;
+  end
+else (No)
+endif
+:3.0 Present validated account
+information for review;
+
+|WAH Central Administrator|
+if (Confirm creation?) then (No [EF-04])
+  :EF-04 Cancel account creation —
+  no account is created;
+  end
+else (Yes)
+  :3.1 Review and confirm creation;
+endif
+
+|WAHrden System (NestJS API)|
+:4.0 Create the centralized identity/account
+and set the initial account state;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL transaction:
+INSERT users (account_status default Active)
+INSERT user_facility_assignments
+(facility affiliation only; no roles
+or permissions — assigned via UC-AGA-02);
+if (Committed?) then (No [EF-05])
+  :Rollback — no account exists;
+  :MongoDB insertOne audit_logs
+  (outcome Failure);
+  |WAHrden System (NestJS API)|
+  :EF-05 Inform administrator that
+  account creation was not completed;
+  end
+else (Yes)
+endif
+|WAHrden System (NestJS API)|
+:4.1 Record the account-creation action
+and resulting account state;
+|Database / Audit (MySQL / MongoDB)|
+:MongoDB insertOne audit_logs
+(UC-IAL-01, CREATE_ACCOUNT, outcome Success,
+resulting_state_json);
+|WAHrden System (NestJS API)|
+:4.2 Present the resulting account
+and successful creation result;
+
+|WAH Central Administrator|
+stop
+
+note right
+  Account creation does not equal
+  facility-specific access assignment.
+  Roles and permissions are applied
+  separately through UC-AGA-02.
+end note
+@enduml

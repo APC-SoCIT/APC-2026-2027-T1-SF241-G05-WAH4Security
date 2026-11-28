@@ -1,0 +1,143 @@
+@startuml UC-FMG-03
+' =====================================================================
+' UC-FMG-03 — Configure Facility Module Availability | Activity Swimlane | WAHrden v10.4
+' Source: WAHrden_UCDFD_v10.4 Table 17
+' Stack: Next.js Admin Portal -> NestJS API -> MySQL 8.0 / MongoDB (audit)
+' =====================================================================
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam conditionStyle inside
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #2F5B8C
+skinparam ActivityDiamondBackgroundColor #FFF4D6
+skinparam ActivityDiamondBorderColor #B08900
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #FFF9DB
+skinparam NoteBorderColor #D6B656
+
+title UC-FMG-03 — Configure Facility Module Availability (Module 4, Submodule 4.2 Module Availability Governance)
+
+|WAH Central Administrator|
+|WAHrden System (NestJS API)|
+|Database / Audit (MySQL / MongoDB)|
+
+|WAH Central Administrator|
+start
+:1.0 Access the facility/module
+administration function;
+
+|WAHrden System (NestJS API)|
+:1.1 Verify authority to configure
+facility-specific module availability;
+if (Authorized?) then (No [EF-01])
+  |Database / Audit (MySQL / MongoDB)|
+  :MongoDB insertOne audit_logs
+  (outcome Denied);
+  |WAHrden System (NestJS API)|
+  :EF-01 Deny the action — module
+  configuration not modified;
+  end
+else (Yes)
+endif
+:1.2 Present the healthcare-facility
+search or selection function;
+
+repeat
+  |WAH Central Administrator|
+  :2.0 Locate and select the healthcare facility
+  whose module availability is to be configured;
+  |Database / Audit (MySQL / MongoDB)|
+  :MySQL SELECT healthcare_facilities
+  WHERE search criteria;
+  |WAHrden System (NestJS API)|
+  if (Facility found?) then (No [EF-02])
+    |WAH Central Administrator|
+    if (Search again or cancel?) then (Cancel)
+      :EF-02 Cancel the action;
+      end
+    else (Search again)
+    endif
+  else (Yes)
+  endif
+  |WAHrden System (NestJS API)|
+  backward:EF-02 Facility not found — search
+  for or select another facility;
+repeat while (Facility not found?) is (Yes [EF-02]) not (No)
+
+|Database / Audit (MySQL / MongoDB)|
+:MySQL SELECT facility_module_availabilities
+JOIN service_modules WHERE facility_id = ?;
+|WAHrden System (NestJS API)|
+:2.1 Present the selected facility's current
+facility-specific module availability;
+
+repeat
+  |WAH Central Administrator|
+  :3.0 Select the module and specify the configuration
+  action (add, remove, enable or disable);
+  |WAHrden System (NestJS API)|
+  :3.1 Present the proposed resulting
+  facility-specific module configuration;
+  :3.2 Validate against module and
+  facility-governance constraints;
+  backward:EF-03 Module or action unavailable / EF-04
+  conflicting configuration — identify the issue,
+  administrator revises the proposed configuration;
+repeat while (Unavailable or conflicting?) is (Yes [EF-03 / EF-04]) not (No)
+
+|WAH Central Administrator|
+if (Confirm configuration?) then (No [EF-05])
+  :EF-05 Cancel — proposed module
+  change not applied;
+  end
+else (Yes)
+  :3.3 Review the validated configuration
+  and confirm the change;
+endif
+
+|WAHrden System (NestJS API)|
+:4.0 Apply the confirmed module configuration
+to the selected healthcare facility only;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL transaction:
+INSERT ... ON DUPLICATE KEY UPDATE
+facility_module_availabilities
+(availability_status 'Enabled' or 'Disabled',
+configured_by_admin_id, configured_at)
+WHERE facility_id = selected facility;
+if (Committed?) then (No [EF-06])
+  :Rollback — existing module
+  availability unchanged;
+  :MongoDB insertOne audit_logs
+  (outcome Failure);
+  |WAHrden System (NestJS API)|
+  :EF-06 Inform the administrator that
+  the action was not completed;
+  end
+else (Yes)
+endif
+
+|WAHrden System (NestJS API)|
+:4.1 Record the module-configuration
+action and resulting state;
+|Database / Audit (MySQL / MongoDB)|
+:MongoDB insertOne audit_logs
+(UC-FMG-03, CONFIGURE_FACILITY_MODULE, facility_id,
+module_code, previous/resulting status,
+related request_id if any, outcome Success);
+|WAHrden System (NestJS API)|
+:4.2 Present the resulting facility-specific
+module availability;
+note right
+  <b>The only module-execution path</b>
+  This is the deliberate central action that changes
+  facility_module_availabilities, including when it
+  carries out a request approved in UC-FMG-05.
+  Only the selected facility_id is written; the
+  module configurations of other facilities are
+  unchanged.
+end note
+|WAH Central Administrator|
+stop
+@enduml

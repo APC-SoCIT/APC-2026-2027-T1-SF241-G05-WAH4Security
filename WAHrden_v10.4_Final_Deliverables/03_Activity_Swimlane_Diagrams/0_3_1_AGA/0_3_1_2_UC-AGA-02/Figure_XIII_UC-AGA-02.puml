@@ -1,0 +1,147 @@
+@startuml UC-AGA-02
+' =====================================================================
+' UC-AGA-02 — Assign User Access | Activity Swimlane | WAHrden v10.4
+' Source: WAHrden_UCDFD_v10.4 Table 9; Questionnaire Section 7
+' Stack: Next.js Admin Portal -> NestJS API -> MySQL 8.0 / MongoDB (audit)
+' =====================================================================
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam conditionStyle inside
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #2F5B8C
+skinparam ActivityDiamondBackgroundColor #FFF4D6
+skinparam ActivityDiamondBorderColor #B08900
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #FFF9DB
+skinparam NoteBorderColor #D6B656
+
+title UC-AGA-02 — Assign User Access (Module 3, Submodule 3.1 AMA)
+
+|WAH Central Administrator|
+|WAHrden System (NestJS API)|
+|Database / Audit (MySQL / MongoDB)|
+
+|WAH Central Administrator|
+start
+:1.0 Access facility-scoped user access
+administration and initiate an action;
+
+|WAHrden System (NestJS API)|
+:1.1 Verify authorization to administer
+facility-scoped user access;
+if (Authorized?) then (No [EF-01])
+  |Database / Audit (MySQL / MongoDB)|
+  :MongoDB insertOne audit_logs
+  (outcome Denied);
+  |WAHrden System (NestJS API)|
+  :EF-01 Do not allow the access
+  change to proceed;
+  end
+else (Yes)
+endif
+:1.2 Present the user and facility context
+available for access assignment;
+
+|WAH Central Administrator|
+:2.0 Select the centralized user;
+
+|WAHrden System (NestJS API)|
+if (User available?) then (No [EF-02])
+  :EF-02 User context unavailable —
+  no access change applied;
+  end
+else (Yes)
+endif
+|Database / Audit (MySQL / MongoDB)|
+:MySQL SELECT user_facility_assignments,
+user_access_assignments, user_assignment_permissions
+WHERE user_id = ? (grouped per facility);
+|WAHrden System (NestJS API)|
+:2.1 Present the user's existing facility-specific
+access, facility by facility;
+
+repeat
+  |WAH Central Administrator|
+  :2.2 Select the healthcare facility and
+  specify the access action;
+  if (Access action?) then (Establish [AF-01])
+    :AF-01 Specify the new facility
+    role and any permission overrides;
+  elseif (Modify [AF-02]) then
+    :AF-02 Select existing access in this
+    facility and specify permitted changes;
+  else (Revoke [AF-03])
+    :AF-03 Select existing access in this
+    facility for revocation;
+  endif
+  |WAHrden System (NestJS API)|
+  if (Facility available?) then (No [EF-02])
+    :EF-02 Facility context unavailable —
+    no access change applied;
+    end
+  else (Yes)
+  endif
+  :3.0 Validate the proposed change against
+  the access model and the selected facility
+  (role active, permissions exist, change limited
+  to this user and this facility);
+  backward:EF-03 Do not apply — revise
+  where applicable;
+repeat while (Invalid or out of scope?) is (Yes [EF-03]) not (No)
+
+|WAH Central Administrator|
+if (Confirm access change?) then (No [EF-04])
+  :EF-04 Cancel — existing facility-specific
+  access retained;
+  end
+else (Yes)
+  :3.1 Review and confirm the
+  access change;
+endif
+
+|WAHrden System (NestJS API)|
+:4.0 Apply the confirmed assignment,
+modification or revocation;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL transaction scoped to (user_id, facility_id):
+AF-01 INSERT user_facility_assignments if absent,
+  INSERT user_access_assignments (role_id,
+  source_request_id optional), INSERT overrides
+AF-02 UPDATE user_access_assignments and
+  user_assignment_permissions for that assignment
+AF-03 UPDATE user_access_assignments
+  SET assignment_status = 'Revoked';
+if (Committed?) then (No [EF-05])
+  :Rollback — existing access retained;
+  :MongoDB insertOne audit_logs
+  (outcome Failure);
+  |WAHrden System (NestJS API)|
+  :EF-05 Do not present the change
+  as applied;
+  end
+else (Yes)
+endif
+
+|WAHrden System (NestJS API)|
+:4.1 Record the access-management action
+and resulting facility-specific access;
+|Database / Audit (MySQL / MongoDB)|
+:MongoDB insertOne audit_logs
+(UC-AGA-02, ASSIGN_ACCESS, facility_id,
+previous/resulting state, outcome Success);
+|WAHrden System (NestJS API)|
+:4.2 Present the resulting
+facility-specific access;
+note right
+  <b>Facility scoping</b>
+  Every write is keyed by the selected
+  (user_id, facility_id). Access in Facility A
+  never creates, changes or implies access in
+  Facility B. An approved request (UC-AGA-04/06)
+  may be cited via source_request_id, but this
+  deliberate administrator action is what applies it.
+end note
+|WAH Central Administrator|
+stop
+@enduml

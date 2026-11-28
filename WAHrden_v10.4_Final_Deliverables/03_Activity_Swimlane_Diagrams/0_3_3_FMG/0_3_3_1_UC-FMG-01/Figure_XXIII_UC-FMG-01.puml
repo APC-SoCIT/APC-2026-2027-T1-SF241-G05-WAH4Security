@@ -1,0 +1,179 @@
+@startuml UC-FMG-01
+' =====================================================================
+' UC-FMG-01 — Onboard Healthcare Facility | Activity Swimlane | WAHrden v10.4
+' Source: WAHrden_UCDFD_v10.4 Table 15
+' Stack: Next.js Admin Portal -> NestJS API -> MySQL 8.0 / MongoDB (audit)
+' =====================================================================
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam conditionStyle inside
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #2F5B8C
+skinparam ActivityDiamondBackgroundColor #FFF4D6
+skinparam ActivityDiamondBorderColor #B08900
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #FFF9DB
+skinparam NoteBorderColor #D6B656
+
+title UC-FMG-01 — Onboard Healthcare Facility (Module 4, Submodule 4.1 Facility Administration)
+
+|WAH Central Administrator|
+|WAHrden System (NestJS API)|
+|Database / Audit (MySQL / MongoDB)|
+
+|WAH Central Administrator|
+start
+:1.0 Access the healthcare-facility
+administration function;
+
+|WAHrden System (NestJS API)|
+:1.1 Verify authority to administer
+healthcare facilities;
+if (Authorized?) then (No [EF-01])
+  |Database / Audit (MySQL / MongoDB)|
+  :MongoDB insertOne audit_logs
+  (outcome Denied);
+  |WAHrden System (NestJS API)|
+  :EF-01 Deny the requested action —
+  onboarding does not proceed;
+  end
+else (Yes)
+endif
+
+|WAH Central Administrator|
+:1.2 Select the function to onboard
+a healthcare facility;
+|WAHrden System (NestJS API)|
+:2.0 Present the required
+facility-information requirements;
+
+repeat
+  |WAH Central Administrator|
+  :2.1 Provide the required facility information
+  (facility_name, facility_code, facility_type,
+  lgu_municipality, province, region, contact_info);
+  |WAHrden System (NestJS API)|
+  :2.2 Validate the facility information and check
+  duplicate or conflicting facility conditions;
+  |Database / Audit (MySQL / MongoDB)|
+  :MySQL SELECT healthcare_facilities
+  WHERE facility_code = ? (uk_healthcare_facilities_facility_code);
+  |WAHrden System (NestJS API)|
+  if (Duplicate or conflicting facility?) then (Yes [EF-03])
+    |WAH Central Administrator|
+    if (Revise or cancel?) then (Cancel)
+      :EF-03 Cancel onboarding —
+      facility not registered;
+      end
+    else (Revise)
+    endif
+  else (No)
+  endif
+  |WAHrden System (NestJS API)|
+  backward:EF-02 / EF-03 Identify the issue —
+  administrator revises the information;
+repeat while (Incomplete, invalid, duplicate or conflicting?) is (Yes [EF-02 / EF-03]) not (No)
+
+|WAH Central Administrator|
+if (Initial module configuration applicable?) then (Yes)
+  repeat
+    |WAH Central Administrator|
+    :3.0 Define the approved initial facility-specific
+    module availability (module_code, Enabled or Disabled);
+    |WAHrden System (NestJS API)|
+    :3.1 Validate the proposed initial configuration
+    against facility/module-governance constraints
+    (service_modules exist and is_active);
+    backward:EF-04 Identify the issue — revise the
+    configuration (or proceed without it where
+    permitted, per AF-01);
+  repeat while (Configuration invalid or conflicting?) is (Yes [EF-04]) not (No)
+else (No [AF-01])
+  |WAH Central Administrator|
+  :AF-01 Proceed without an initial module
+  configuration — continue at Step 3.2
+  with facility information only;
+endif
+
+|WAHrden System (NestJS API)|
+:3.2 Present the proposed facility information
+and, where applicable, the validated initial
+module configuration for review;
+
+|WAH Central Administrator|
+if (Confirm onboarding?) then (No [EF-05])
+  :EF-05 Cancel — WAHrden does not register
+  the proposed healthcare facility;
+  end
+else (Yes)
+  :3.3 Review the proposed facility
+  configuration and confirm onboarding;
+endif
+
+|WAHrden System (NestJS API)|
+:4.0 Register the healthcare facility using
+the validated facility information;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL transaction 1:
+INSERT healthcare_facilities
+(facility_status 'Active', onboarded_at);
+if (Committed?) then (No [EF-07])
+  :Rollback — facility not registered;
+  :MongoDB insertOne audit_logs
+  (outcome Failure);
+  |WAHrden System (NestJS API)|
+  :EF-07 Facility not presented as
+  successfully registered;
+  end
+else (Yes)
+endif
+
+|WAHrden System (NestJS API)|
+if (Initial module configuration provided?) then (Yes)
+  :4.1 Establish the validated and approved
+  initial facility-specific module availability;
+  |Database / Audit (MySQL / MongoDB)|
+  :MySQL transaction 2:
+  INSERT facility_module_availabilities
+  (facility_id, module_id, availability_status,
+  configured_by_admin_id);
+  if (Committed?) then (No [EF-06])
+    :Rollback transaction 2 only —
+    registered facility retained;
+    :Where recordable, INSERT
+    facility_module_availabilities
+    availability_status 'Config_Failed';
+    |WAHrden System (NestJS API)|
+    :EF-06 Do not present the initial module
+    configuration as established — retain the
+    facility state without representing the
+    failed configuration as active;
+  else (Yes)
+  endif
+else (No [AF-01])
+endif
+
+|WAHrden System (NestJS API)|
+:4.2 Record the onboarding action and resulting
+facility/configuration state;
+|Database / Audit (MySQL / MongoDB)|
+:MongoDB insertOne audit_logs
+(UC-FMG-01, ONBOARD_FACILITY, facility_id,
+resulting module state, outcome Success,
+or Failure for the EF-06 module portion);
+|WAHrden System (NestJS API)|
+:4.3 Present the resulting facility profile and,
+where applicable, its initial module availability
+(EF-06 shown as not established);
+note right
+  Facility registration (transaction 1) and initial
+  module configuration (transaction 2) commit
+  separately, so an EF-06 failure never rolls back
+  the registered facility and never leaves a
+  module marked Enabled. Config_Failed is denied
+  by UC-AGA-07 runtime authorization.
+end note
+|WAH Central Administrator|
+stop
+@enduml
