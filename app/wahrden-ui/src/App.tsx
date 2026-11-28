@@ -6,21 +6,30 @@ import { navigate, usePath } from './lib/router';
 import { useStore } from './lib/store';
 import { Approvals } from './pages/Approvals';
 import { Dashboard } from './pages/Dashboard';
+import { Facilities } from './pages/Facilities';
+import { Analytics, Reports, Settings } from './pages/Insights';
+import { Portal } from './pages/Portal';
 import { Login, SignedOut } from './pages/Login';
-import { Modules } from './pages/Modules';
+import { ModuleAssignment, Modules } from './pages/Modules';
 import { AuditLog, More, Sessions } from './pages/More';
 import { Roles } from './pages/Roles';
 import { Users } from './pages/Users';
 
 const TITLES: Record<string, string> = {
-  '/': 'Governance overview', '/modules': 'Module registry', '/access/users': 'Users and access', '/access/roles': 'Roles and permissions',
-  '/approvals': 'Access review', '/more': 'More', '/sessions': 'Sessions', '/audit': 'Audit log', '/login': 'Sign in', '/signed-out': 'Signed out',
+  '/': 'Command center', '/modules': 'Module governance', '/modules/assignment': 'Module assignment', '/access/facilities': 'Facility governance', '/analytics': 'Analytics', '/reports': 'Reports', '/settings': 'System settings', '/portal': 'Personnel portal', '/access/users': 'Identity governance', '/access/roles': 'Roles and permissions',
+  '/approvals': 'Access review', '/more': 'More', '/sessions': 'Session monitoring', '/audit': 'Audit log explorer', '/login': 'Sign in', '/signed-out': 'Signed out',
 };
 
 function Page({ path }: { path: string }): ReactNode {
   switch (path) {
     case '/': return <Dashboard />;
     case '/modules': return <Modules />;
+    case '/modules/assignment': return <ModuleAssignment />;
+    case '/access/facilities': return <Facilities />;
+    case '/analytics': return <Analytics />;
+    case '/reports': return <Reports />;
+    case '/settings': return <Settings />;
+    case '/portal': return <Portal />;
     case '/access':
     case '/access/users': return <Users />;
     case '/access/roles': return <Roles />;

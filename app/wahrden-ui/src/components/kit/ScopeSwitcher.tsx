@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { GROUPS } from '../../lib/data';
-import { useStore } from '../../lib/store';
+import { ACTOR, useStore } from '../../lib/store';
 import type { Scope } from '../../lib/types';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
@@ -38,7 +38,7 @@ export function ScopeSwitcher({ hasUnsavedWork = false }: { hasUnsavedWork?: boo
       <div className="wah-scope">
         <div className="wah-scope__text">
           <span className="wah-scope__name">WAHrden · {scopeLabel(scope)}</span>
-          <span className="wah-caption">Signed in as Lara Mendoza</span>
+          <span className="wah-caption">Signed in as {ACTOR.name}</span>
         </div>
         <Button size="compact" onClick={openDialog}>Switch</Button>
       </div>

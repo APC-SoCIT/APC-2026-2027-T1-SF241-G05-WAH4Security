@@ -17,6 +17,7 @@ import type { UserAccount } from '../lib/types';
 export const ACCESS_TABS = [
   { href: '/access/users', label: 'Users' },
   { href: '/access/roles', label: 'Roles' },
+  { href: '/access/facilities', label: 'Facilities' },
 ];
 
 type Filter = 'all' | 'active' | 'inactive' | 'deactivated' | 'no-recovery';
@@ -68,7 +69,7 @@ export function Users() {
 
   return (
     <>
-      <PageHeader eyebrow={scopeLabel(scope)} title="Users and access" description="Everyone with a WAH account, their role, and where they can work." />
+      <PageHeader eyebrow={scopeLabel(scope)} title="Identity governance" description="Everyone with a WAH account across the ecosystem: role, facility, modules and whether two-step sign-in is on." />
       <Subnav label="Access" items={ACCESS_TABS} current="/access/users" />
       <ScopeSwitcher />
 
@@ -100,7 +101,7 @@ export function Users() {
           <div className="wah-list" aria-live="polite">
             {visible.map((u) => (
               <ListRow key={u.id} onClick={() => setOpen(u)} title={u.name}
-                detail={`${roleName(u.roleId)} · ${facilityName(u.facilityId)} · ${groupName(u.group)} · Last active ${formatDate(u.lastActive)}`}
+                detail={`${roleName(u.roleId)} · ${facilityName(u.facilityId)} · ${groupName(u.group)} · ${u.modules.join(', ')} · Two-step sign-in ${u.mfa ? 'on' : 'off'} · Last active ${formatDate(u.lastActive)}`}
                 status={<><AccessStatusBadge status={u.status} />{u.recoveryEmail === null ? <Chip tone="warning">No recovery email</Chip> : null}</>} />
             ))}
           </div>

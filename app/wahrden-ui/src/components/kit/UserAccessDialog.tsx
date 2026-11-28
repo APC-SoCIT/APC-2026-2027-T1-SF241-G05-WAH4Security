@@ -70,7 +70,10 @@ function UserAccessForm({ user, onClose, onSave, onSetStatus }: Omit<Props, 'use
       <FactList facts={[
         { label: 'Email', value: user.email },
         { label: 'Recovery email', value: user.recoveryEmail ?? 'Not registered' },
+        { label: 'User ID', value: user.id.toUpperCase() },
         { label: 'WAH group', value: groupName(user.group) },
+        { label: 'Assigned modules', value: user.modules.join(', ') },
+        { label: 'Two-step sign-in', value: user.mfa ? 'On' : 'Off' },
         { label: 'Current role', value: roleName(user.roleId) },
         { label: 'Last active', value: formatDateTime(user.lastActive) },
       ]} />

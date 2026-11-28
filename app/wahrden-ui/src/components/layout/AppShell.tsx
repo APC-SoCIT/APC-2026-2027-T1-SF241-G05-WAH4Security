@@ -22,7 +22,7 @@ const NAV: NavDef[] = [
 
 function isActive(path: string, item: NavDef): boolean {
   if (item.match === '/') return path === '/';
-  if (item.match === '/more') return path === '/more' || path === '/sessions' || path === '/audit';
+  if (item.match === '/more') return ['/more', '/sessions', '/audit', '/analytics', '/reports', '/settings', '/portal'].includes(path);
   return path === item.match || path.startsWith(`${item.match}/`);
 }
 
