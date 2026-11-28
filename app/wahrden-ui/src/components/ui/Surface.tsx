@@ -152,8 +152,9 @@ export function SaveBar({ text, saveLabel, onSave, onCancel, disabledReason }: {
 }
 
 /** Every bar carries its number and label in text. A table view of the same data is one tap away. */
-export function ChartCard({ title, description, data, tableLabel }: {
-  title: string; description: string; data: { label: string; value: number }[]; tableLabel: string;
+export function ChartCard({ title, description, data, tableLabel, labelHead = 'Group', valueHead = 'Requests', extraHead }: {
+  title: string; description: string; data: { label: string; value: number; extra?: number }[]; tableLabel: string;
+  labelHead?: string; valueHead?: string; extraHead?: string;
 }) {
   const [table, setTable] = useState(false);
   const max = Math.max(1, ...data.map((d) => d.value));
@@ -165,14 +166,14 @@ export function ChartCard({ title, description, data, tableLabel }: {
       {table ? (
         <table className="wah-table">
           <caption className="wah-sr-only">{tableLabel}</caption>
-          <thead><tr><th scope="col">Group</th><th scope="col">Requests</th></tr></thead>
-          <tbody>{data.map((d) => <tr key={d.label}><th scope="row">{d.label}</th><td>{d.value}</td></tr>)}</tbody>
+          <thead><tr><th scope="col">{labelHead}</th><th scope="col">{valueHead}</th>{extraHead ? <th scope="col">{extraHead}</th> : null}</tr></thead>
+          <tbody>{data.map((d) => <tr key={d.label}><th scope="row">{d.label}</th><td>{d.value.toLocaleString()}</td>{extraHead ? <td>{(d.extra ?? 0).toLocaleString()}</td> : null}</tr>)}</tbody>
         </table>
       ) : (
         <div className="wah-bars" role="img" aria-label={`${tableLabel}: ${data.map((d) => `${d.label} ${d.value}`).join(', ')}`}>
           {data.map((d) => (
             <div key={d.label} className="wah-bar">
-              <span className="wah-bar__value">{d.value}</span>
+              <span className="wah-bar__value">{d.value.toLocaleString()}</span>
               <span className="wah-bar__fill" style={{ height: `${(d.value / max) * 100}%` }} />
               <span className="wah-bar__label">{d.label}</span>
             </div>
@@ -180,5 +181,20 @@ export function ChartCard({ title, description, data, tableLabel }: {
         </div>
       )}
     </SectionCard>
+  );
+}
+
+/** A labelled list of meters. The number is always printed, so the bar is never the only signal. */
+export function MeterList({ items, unit = '%' }: { items: { label: string; value: number; note?: string }[]; unit?: string }) {
+  return (
+    <ul className="wah-meters">
+      {items.map((m) => (
+        <li key={m.label} className="wah-meter">
+          <div className="wah-meter__top"><span>{m.label}</span><strong>{m.value}{unit}</strong></div>
+          <div className="wah-meter__track" role="img" aria-label={`${m.label}: ${m.value}${unit}`}><span className="wah-meter__fill" style={{ width: `${Math.min(100, Math.max(0, m.value))}%` }} /></div>
+          {m.note ? <span className="wah-caption">{m.note}</span> : null}
+        </li>
+      ))}
+    </ul>
   );
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button } from '../ui/Button';
 import { Chip } from '../ui/Chip';
-import { OutcomeBadge, SessionStatusBadge } from '../ui/Chip';
+import { OutcomeBadge, RiskBadge, SessionStatusBadge, SeverityBadge } from '../ui/Chip';
 import { Textarea } from '../ui/Form';
 import { Dialog } from '../ui/Dialog';
 import { daysBetween, formatDateTime } from '../../lib/format';
@@ -105,10 +105,11 @@ export function SessionRow({ session, onEnd }: { session: SessionEntry; onEnd: (
       <div className="wah-eventrow__main">
         <h3 className="wah-eventrow__title">{session.device}</h3>
         <p className="wah-caption">
-          {session.person} · {session.app.replace('_', ' ')} · {session.facility} · Signed in {formatDateTime(session.signedInAt)} · Last active {formatDateTime(session.lastActiveAt)}
+          {session.person} ({session.role}) · {session.app.replace('_', ' ')} · {session.facility}
         </p>
+        <p className="wah-caption">{session.location} · IP {session.ip} · Signed in {formatDateTime(session.signedInAt)} · {session.duration} so far · Last active {formatDateTime(session.lastActiveAt)}</p>
       </div>
-      <SessionStatusBadge status={session.status} />
+      <div className="wah-eventrow__chips"><RiskBadge risk={session.risk} /><SessionStatusBadge status={session.status} /></div>
       {active ? (
         <div className="wah-eventrow__actions">
           <Button variant="danger" block onClick={() => setConfirm(true)}>End session</Button>
@@ -133,8 +134,9 @@ export function AuditEventRow({ event }: { event: AuditEvent }) {
         <h3 className="wah-eventrow__title">{event.action}</h3>
         <p className="wah-caption">{event.useCase} · {actorKind}: {event.actor} · {event.facility} · {formatDateTime(event.at)}</p>
         {event.detail ? <p className="wah-caption">{event.detail}</p> : null}
+        <p className="wah-caption">IP {event.ip} · {event.device}</p>
       </div>
-      <OutcomeBadge outcome={event.outcome} />
+      <div className="wah-eventrow__chips"><SeverityBadge severity={event.severity} /><OutcomeBadge outcome={event.outcome} /></div>
     </article>
   );
 }

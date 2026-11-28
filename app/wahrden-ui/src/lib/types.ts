@@ -16,10 +16,23 @@ export interface Group {
 /** users.account_status. Inactive alone does not deny access; Deactivated does and invalidates sessions (Team Decision 7). */
 export type AccountStatus = 'active' | 'inactive' | 'deactivated';
 
+/** Facilities that belong to one WAH group; ecosystem-wide records use 'all'. */
+export type EventGroup = GroupId | 'all';
+
 export interface Facility {
   id: string;
+  /** Wireframe registry code, for example FAC-001. */
+  code: string;
   name: string;
   group: GroupId;
+  type: string;
+  region: string;
+  admin: string;
+  users: number;
+  modules: number;
+  active: boolean;
+  /** Wireframe compliance score, 0 to 100. Sample data. */
+  compliance: number;
 }
 
 /** roles.role_scope: Central_Admin, Facility_Admin, Service_User. */
@@ -31,6 +44,10 @@ export interface Role {
   scope: RoleScope;
   summary: string;
   groups: GroupId[];
+  /** Hierarchy level in the wireframe: 1 is the top. */
+  level: number;
+  /** Number of people holding this role across WAH (sample figure from the wireframe). */
+  population: number;
 }
 
 export interface UserAccount {
@@ -44,19 +61,31 @@ export interface UserAccount {
   group: GroupId;
   status: AccountStatus;
   lastActive: string;
+  mfa: boolean;
+  modules: string[];
 }
 
 /** facility_module_availabilities.availability_status: Enabled, Disabled, Config_Failed. */
 export type ModuleState = 'on' | 'not-on' | 'config-failed';
 
+export type ModuleHealth = 'operational' | 'degraded';
+export type ModuleCategory = 'clinical' | 'operational' | 'analytics' | 'infrastructure';
+
 export interface ModuleEntry {
   id: string;
-  group: GroupId;
   name: string;
   summary: string;
   state: ModuleState;
+  health: ModuleHealth;
+  category: ModuleCategory;
+  /** Critical modules cannot be turned off. */
+  critical: boolean;
+  version: string;
+  updated: string;
+  /** Facilities that have it on (sample figure). */
   facilities: number;
-  owner: string;
+  /** Share of facilities using it, 0 to 100 (sample figure). */
+  usage: number;
 }
 
 /** governance_requests.request_category. */
@@ -78,7 +107,7 @@ export interface ChangeRequest {
   subject: string;
   detail: string;
   requestedBy: string;
-  group: GroupId;
+  group: EventGroup;
   facility: string;
   /** governance_requests.submitted_at */
   requestedAt: string;
@@ -103,12 +132,19 @@ export type ServiceApp = 'WAH4C' | 'WAH4H' | 'WAH4PCE' | 'WAHrden_Portal';
 /** user_sessions.session_status: Active, Terminated, Expired, Invalidated_By_Deactivation. */
 export type SessionStatus = 'active' | 'terminated' | 'expired' | 'invalidated';
 
+export type RiskLevel = 'low' | 'medium' | 'high' | 'critical';
+
 export interface SessionEntry {
   id: string;
   device: string;
   person: string;
+  role: string;
   facility: string;
-  group: GroupId;
+  group: EventGroup;
+  location: string;
+  ip: string;
+  risk: RiskLevel;
+  duration: string;
   app: ServiceApp;
   signedInAt: string;
   lastActiveAt: string;
@@ -119,8 +155,13 @@ export type AuditActorType = 'User' | 'External_Service' | 'System';
 /** audit_logs.outcome: Success, Denied, Failure. */
 export type AuditOutcome = 'success' | 'denied' | 'failure';
 
+export type AuditSeverity = 'critical' | 'high' | 'medium' | 'low' | 'info';
+
 export interface AuditEvent {
   id: string;
+  severity: AuditSeverity;
+  ip: string;
+  device: string;
   /** audit_logs.use_case_code, for example UC-AGA-02. */
   useCase: string;
   action: string;
@@ -128,15 +169,9 @@ export interface AuditEvent {
   /** Display name of the actor (a user, a WAH service, or WAHrden itself). */
   actor: string;
   facility: string;
-  group: GroupId;
+  group: EventGroup;
   at: string;
   outcome: AuditOutcome;
   detail?: string;
 }
 
-export interface PermissionGroup {
-  id: string;
-  name: string;
-  group: GroupId;
-  actions: { id: string; label: string }[];
-}

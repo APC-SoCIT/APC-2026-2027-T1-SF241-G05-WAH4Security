@@ -1,10 +1,10 @@
 import { createContext, useContext, useMemo, useReducer, type ReactNode } from 'react';
-import { AUDIT, MODULES, REQUESTS, ROLE_PERMISSIONS, SESSIONS, USERS, ago, facilityName, roleName } from './data';
+import { AUDIT, FACILITIES, MODULES, REQUESTS, ROLE_PERMISSIONS, SESSIONS, USERS, ago, facilityName, roleName } from './data';
 import type {
-  AuditActorType, AuditEvent, ChangeRequest, GroupId, ModuleEntry, Scope, SessionEntry, UserAccount,
+  AuditActorType, AuditEvent, AuditSeverity, ChangeRequest, EventGroup, ModuleEntry, Scope, SessionEntry, UserAccount,
 } from './types';
 
-export const ACTOR = { name: 'Lara Mendoza', role: 'WAH Central Administrator' };
+export const ACTOR = { name: 'Super Administrator', role: 'WAH Super Admin', email: 'admin@wah.gov.ph', code: 'WAH-SA-001' };
 
 interface State {
   signedIn: boolean;
@@ -31,6 +31,8 @@ type Action =
   | { type: 'updateUser'; userId: string; roleId: string; facilityId: string; reason: string }
   | { type: 'setUserStatus'; userId: string; status: 'active' | 'deactivated'; reason: string }
   | { type: 'endSession'; id: string }
+  | { type: 'endSessions'; ids: string[] }
+  | { type: 'turnModuleOff'; moduleId: string; reason: string }
   | { type: 'savePermissions'; roleId: string; perms: string[]; reason: string };
 
 const initial: State = {
@@ -49,11 +51,13 @@ let counter = 100;
 const nextId = (prefix: string): string => `${prefix}${++counter}`;
 
 function logEvent(
-  state: State, useCase: string, action: string, group: GroupId, facility: string,
+  state: State, useCase: string, action: string, group: EventGroup, facility: string,
   detail?: string, outcome: AuditEvent['outcome'] = 'success', actorType: AuditActorType = 'User', actor: string = ACTOR.name,
+  severity: AuditSeverity = 'info',
 ): AuditEvent[] {
   const event: AuditEvent = {
     id: nextId('a'), useCase, action, actorType, actor, facility, group, at: new Date().toISOString(), outcome, detail,
+    severity, ip: '10.0.1.1', device: 'This browser',
   };
   return [event, ...state.audit];
 }
@@ -96,7 +100,7 @@ function reducer(state: State, action: Action): State {
         const draft = req.newUser;
         users = [...users, {
           id: nextId('u'), name: draft.name, email: draft.email, recoveryEmail: null, roleId: draft.roleId,
-          facilityId: draft.facilityId, group: req.group, status: 'active' as const, lastActive: new Date().toISOString(),
+          facilityId: draft.facilityId, group: FACILITIES.find((f) => f.id === draft.facilityId)?.group ?? 'wah4c', status: 'active' as const, lastActive: new Date().toISOString(), mfa: false, modules: [],
         }];
       } else if (req.category === 'FACILITY_MODULE_CHANGE' && req.moduleId) {
         modules = modules.map((m) => (m.id === req.moduleId ? { ...m, state: 'on' as const, facilities: m.facilities + 1 } : m));
@@ -112,14 +116,14 @@ function reducer(state: State, action: Action): State {
       const mod = state.modules.find((m) => m.id === action.moduleId);
       if (!mod) return state;
       const request: ChangeRequest = {
-        id: nextId('r'), category: 'FACILITY_MODULE_CHANGE', title: 'Facility module change', subject: `${mod.name} for ${mod.owner}`,
-        detail: `Reason given: ${action.reason}`, requestedBy: `${ACTOR.name} (on behalf of a facility)`, group: mod.group, facility: mod.owner,
+        id: nextId('r'), category: 'FACILITY_MODULE_CHANGE', title: 'Facility module change', subject: `${mod.name} for all facilities`,
+        detail: `Reason given: ${action.reason}`, requestedBy: `${ACTOR.name} (on behalf of a facility)`, group: 'all', facility: 'All facilities',
         requestedAt: new Date().toISOString(), dueAt: ago(-3 * 86_400_000), status: 'pending', applied: false, moduleId: mod.id,
       };
       return {
         ...state,
         requests: [request, ...state.requests],
-        audit: logEvent(state, 'UC-FMG-04', `Asked to turn on ${mod.name}`, mod.group, mod.owner, `Reason: ${action.reason}`),
+        audit: logEvent(state, 'UC-FMG-04', `Asked to turn on ${mod.name}`, 'all', 'All facilities', `Reason: ${action.reason}`),
       };
     }
     case 'cancelModuleRequest': {
@@ -128,7 +132,7 @@ function reducer(state: State, action: Action): State {
       return {
         ...state,
         requests: state.requests.filter((r) => !(r.category === 'FACILITY_MODULE_CHANGE' && r.moduleId === mod.id && r.status === 'pending')),
-        audit: logEvent(state, 'UC-FMG-04', `Cancelled the request to turn on ${mod.name}`, mod.group, mod.owner),
+        audit: logEvent(state, 'UC-FMG-04', `Cancelled the request to turn on ${mod.name}`, 'all', 'All facilities'),
       };
     }
     case 'retryModuleSetup': {
@@ -137,7 +141,7 @@ function reducer(state: State, action: Action): State {
       return {
         ...state,
         modules: state.modules.map((m) => (m.id === mod.id ? { ...m, state: 'on' as const, facilities: Math.max(1, m.facilities) } : m)),
-        audit: logEvent(state, 'UC-FMG-03', `Set up ${mod.name} again`, mod.group, mod.owner, 'The module is now on.'),
+        audit: logEvent(state, 'UC-FMG-03', `Set up ${mod.name} again`, 'all', 'All facilities', 'The module is now on.'),
       };
     }
     case 'updateUser': {
@@ -177,7 +181,25 @@ function reducer(state: State, action: Action): State {
       return {
         ...state,
         permissions: { ...state.permissions, [action.roleId]: action.perms },
-        audit: logEvent(state, 'UC-AGA-01', `Changed permissions for ${roleName(action.roleId)}`, 'wah4c', 'All facilities', `Reason: ${action.reason}`),
+        audit: logEvent(state, 'UC-AGA-01', `Changed permissions for ${roleName(action.roleId)}`, 'all', 'WAHrden System', `Reason: ${action.reason}`, 'success', 'User', ACTOR.name, 'high'),
+      };
+    }
+    case 'endSessions': {
+      const ending = state.sessions.filter((s) => action.ids.includes(s.id) && s.status === 'active');
+      if (ending.length === 0) return state;
+      return {
+        ...state,
+        sessions: state.sessions.map((s) => (ending.some((e) => e.id === s.id) ? { ...s, status: 'terminated' as const } : s)),
+        audit: logEvent(state, 'UC-ASS-04', `Ended ${ending.length} high-risk ${ending.length === 1 ? 'session' : 'sessions'}`, 'all', 'WAHrden System', ending.map((e) => e.person).join(', '), 'success', 'User', ACTOR.name, 'high'),
+      };
+    }
+    case 'turnModuleOff': {
+      const mod = state.modules.find((m) => m.id === action.moduleId);
+      if (!mod || mod.critical) return state;
+      return {
+        ...state,
+        modules: state.modules.map((m) => (m.id === mod.id ? { ...m, state: 'not-on' as const } : m)),
+        audit: logEvent(state, 'UC-FMG-03', `Turned off ${mod.name}`, 'all', 'All facilities', `Reason: ${action.reason}`, 'success', 'User', ACTOR.name, 'medium'),
       };
     }
     default:
@@ -203,6 +225,7 @@ export function useStore(): Store {
   return ctx;
 }
 
-export function inScope<T extends { group: GroupId }>(items: T[], scope: Scope): T[] {
-  return scope === 'all' ? items : items.filter((i) => i.group === scope);
+/** Records tagged 'all' (ecosystem-wide) show in every scope. */
+export function inScope<T extends { group: EventGroup }>(items: T[], scope: Scope): T[] {
+  return scope === 'all' ? items : items.filter((i) => i.group === scope || i.group === 'all');
 }

@@ -1,15 +1,25 @@
-import { PageHeader, SectionCard, ChartCard, StatTile, ListRow } from '../components/ui/Surface';
+import { PageHeader, SectionCard, ChartCard, StatTile, ListRow, MeterList } from '../components/ui/Surface';
 import { Alert, EmptyState } from '../components/ui/Feedback';
 import { Chip } from '../components/ui/Chip';
 import { LinkButton } from '../components/ui/Button';
 import { AuditEventRow, OverdueChip } from '../components/kit/Cards';
 import { ScopeSwitcher, scopeLabel } from '../components/kit/ScopeSwitcher';
 import { UpdatedNotice } from '../components/kit/UpdatedNotice';
-import { GROUPS, groupName } from '../lib/data';
+import { FACILITIES, GROUPS } from '../lib/data';
 import { formatDate, plural } from '../lib/format';
 import { inScope, useStore } from '../lib/store';
 
-/** Main governance and system overview. Home dashboard: role greeting, stat tiles, today's queue, needs attention. */
+const HEALTH = [
+  { name: 'Authentication service', uptime: '99.98%', latency: '12 ms', ok: true },
+  { name: 'Identity service', uptime: '99.99%', latency: '8 ms', ok: true },
+  { name: 'Audit engine', uptime: '100%', latency: '5 ms', ok: true },
+  { name: 'Module registry', uptime: '98.1%', latency: '142 ms', ok: false },
+  { name: 'Notification service', uptime: '99.7%', latency: '23 ms', ok: true },
+];
+/** Wireframe gives only the first and last month (28 to 63); months between are an even sample. */
+const GROWTH = [{ label: 'Jan', value: 28 }, { label: 'Feb', value: 35 }, { label: 'Mar', value: 42 }, { label: 'Apr', value: 49 }, { label: 'May', value: 56 }, { label: 'Jun', value: 63 }];
+
+/** Command center: governance and system overview. Home dashboard: role greeting, stat tiles, today's queue, needs attention. */
 export function Dashboard() {
   const { scope, requests, sessions, audit, modules, users } = useStore();
   const now = new Date();
@@ -17,21 +27,20 @@ export function Dashboard() {
   const pending = inScope(requests.filter((r) => r.status === 'pending'), scope);
   const activeSessions = inScope(sessions.filter((s) => s.status === 'active'), scope);
   const denied = inScope(audit.filter((a) => a.outcome === 'denied'), scope);
-  const scopedModules = inScope(modules, scope);
+  const scopedModules = modules;
   const modulesOn = scopedModules.filter((m) => m.state === 'on').length;
   const noRecovery = inScope(users.filter((u) => u.recoveryEmail === null && u.status !== 'deactivated'), scope);
   const failedModules = scopedModules.filter((m) => m.state === 'config-failed');
   const recent = [...inScope(audit, scope)].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 4);
 
-  const chart = GROUPS.map((g) => ({ label: g.name, value: requests.filter((r) => r.group === g.id && r.status === 'pending').length }));
-  const chartData = scope === 'all' ? chart : chart.filter((c) => c.label === groupName(scope));
+  const usage = modules.map((m) => ({ label: m.name, value: m.usage }));
 
   return (
     <>
       <PageHeader
         eyebrow={`${scopeLabel(scope)} · ${formatDate(now.toISOString())}`}
-        title="Governance overview"
-        description="What needs a decision, who is signed in, and how modules are doing across WAH."
+        title="Command center"
+        description="Everything about the WAH ecosystem in one place: what needs a decision, who is signed in, and how services are doing."
       />
       <ScopeSwitcher />
       <UpdatedNotice />
@@ -58,6 +67,10 @@ export function Dashboard() {
         <StatTile icon="person" value={String(activeSessions.length)} label="People signed in now" href="/sessions" />
         <StatTile icon="lock" value={String(denied.length)} label="Denied attempts" href="/audit" />
         <StatTile icon="modules" value={`${modulesOn} of ${scopedModules.length}`} label="Modules turned on" href="/modules" />
+        <StatTile icon="facility" value="61 of 63" label="Facilities active" href="/access/facilities" />
+        <StatTile icon="people" value="4,405" label="People across WAH" href="/access/users" />
+        <StatTile icon="success" value="98.7%" label="Sign-in success this month" href="/analytics" />
+        <StatTile icon="security" value="82.4%" label="Two-step sign-in adoption" href="/analytics" />
       </div>
 
       <div className="wah-grid wah-grid--two">
@@ -79,17 +92,29 @@ export function Dashboard() {
           )}
         </SectionCard>
 
-        <ChartCard title="Open requests by group" description="Static sample drawn from this prototype's demo records." data={chartData} tableLabel="Open requests by group" />
+        <SectionCard title="System health" description="Core WAH services. Sample figures." flush headingId="health">
+          <div className="wah-list">
+            {HEALTH.map((h) => (
+              <ListRow key={h.name} title={h.name} detail={`${h.uptime} uptime · ${h.latency} response`}
+                status={h.ok ? <Chip tone="success">Healthy</Chip> : <Chip tone="warning" icon="warning">Degraded</Chip>} />
+            ))}
+          </div>
+        </SectionCard>
       </div>
 
-      <SectionCard title="WAH groups" description="Modules turned on in each group." flush headingId="groups">
+      <div className="wah-grid wah-grid--two">
+        <SectionCard title="Module use" description="Share of facilities using each module." headingId="usage"><MeterList items={usage} /></SectionCard>
+        <ChartCard title="Facility growth" description="Facilities registered by month. Sample figures." data={GROWTH} tableLabel="Facilities by month" labelHead="Month" valueHead="Facilities" />
+      </div>
+
+      <SectionCard title="WAH groups" description="Facilities and people in each group." flush headingId="groups">
         <div className="wah-list">
           {GROUPS.filter((g) => scope === 'all' || g.id === scope).map((g) => {
-            const mods = modules.filter((m) => m.group === g.id);
-            const on = mods.filter((m) => m.state === 'on').length;
+            const facs = FACILITIES.filter((f) => f.group === g.id && f.id !== 'f-central');
+            const people = facs.reduce((a, f) => a + f.users, 0);
             return (
-              <ListRow key={g.id} href="/modules" title={`${g.name} (${g.system})`} detail={g.summary}
-                status={<Chip tone={on === mods.length ? 'success' : 'neutral'}>{`${on} of ${mods.length} modules on`}</Chip>} />
+              <ListRow key={g.id} href="/access/facilities" title={`${g.name} (${g.system})`} detail={`${g.summary} · ${plural(people, 'person', 'people')}`}
+                status={<Chip tone="success">{plural(facs.filter((f) => f.active).length, 'facility', 'facilities')} active</Chip>} />
             );
           })}
         </div>

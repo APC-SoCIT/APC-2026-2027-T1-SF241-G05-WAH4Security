@@ -22,13 +22,16 @@ router (`src/lib/router.tsx`) keeps it deployable on any static host.
 
 | Route | View |
 |---|---|
-| `#/login` | SSO entry. Step 1 sign-in, step 2 choose WAH group (after sign-in, per the guidelines) |
-| `#/` | Governance overview: stat tiles, needs-attention queue, requests chart, groups, data exchange |
-| `#/modules` | Module registry for every WAH group, with Not on / Request sent / On states |
-| `#/access/users` | User access: search, filter, sort, change role or facility with a reason, suspend or restore |
-| `#/access/roles` | RBAC: pick a role, edit permissions per module, save as one batch with a reason |
+| `#/login` | SSO entry. Step 1 sign-in, step 2 six-digit code, step 3 choose where to work (admin scope or Personnel portal) |
+| `#/` | Command center: stat tiles, needs-attention queue, system health, module use, facility growth, recent events |
+| `#/modules`, `#/modules/assignment` | Module governance (health, version, use, turn off with a reason, ask to turn on) and the facility by module grid |
+| `#/access/users` | Identity governance: search, filter, change role or facility with a reason, deactivate or reactivate |
+| `#/access/roles` | Roles and permissions: 6 roles, 8 actions, all-roles grid, inheritance; save with a reason |
+| `#/access/facilities` | Facility governance: registry with detail tabs (read-only) |
 | `#/approvals` | Approval queue ("Access review"): approve or reject, reason needed to reject |
-| `#/sessions`, `#/audit` | Active sessions (end with confirmation) and the audit log |
+| `#/sessions`, `#/audit` | Session monitoring with risk (end one or all high-risk) and the audit log explorer with severity |
+| `#/analytics`, `#/reports`, `#/settings` | Analytics, reports and system settings (sample data; settings are preview only) |
+| `#/portal` | Personnel portal preview |
 | `#/signed-out` | Session timeout pattern |
 
 The group switcher sits at the top of every page and scopes lists, counts and approvals to All groups or one group.
@@ -63,3 +66,8 @@ The demo data and behavior follow `database/` and `diagrams/` (schema `database/
 - Sessions carry the WAH app and the statuses Active, Ended, Expired and Signed out by deactivation.
 - Audit events show the use case code (for example UC-AGA-06), the actor type (User, WAH service, System) and an outcome of Success, Denied or Failure.
 - WAH4PCE has no frontend. It appears only as a backend service in the audit log (for example UC-AGA-07 service requests). WAH4Clinic and WAH4Hospital share almost the same roles. Demo data is invented; the UI does not call a backend yet.
+
+
+## Content source
+
+Screen content (facilities, people, roles, modules, sessions, audit rows, analytics, reports, settings, portal) comes from the Figma Make "Midterm Wireframe". It is sample data. Account statuses and request rules still follow WAHrden v10.4.

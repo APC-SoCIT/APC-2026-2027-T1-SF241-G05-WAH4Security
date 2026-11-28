@@ -58,9 +58,31 @@
 /* ---------- Roles and permissions ---------- */
 .wah-perm { display: grid; gap: var(--space-2) var(--space-5); grid-template-columns: 1fr; align-items: start; }
 .wah-perm + .wah-perm { border-top: 1px solid var(--color-border-subtle); padding-top: var(--space-3); margin-top: var(--space-2); }
-@media (min-width: 768px) { .wah-perm { grid-template-columns: minmax(11rem, 1fr) 2fr; } .wah-perm__choices { display: grid; grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 768px) { .wah-perm { grid-template-columns: minmax(11rem, 1fr) 2fr; } .wah-perm__choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr)); } }
 .wah-perm__name { font-weight: var(--weight-bold); padding-top: var(--space-3); }
 .wah-rolelist { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); }
 
 .wah-twocol { display: grid; gap: var(--space-5); grid-template-columns: 1fr; align-items: start; }
 @media (min-width: 1100px) { .wah-twocol { grid-template-columns: minmax(18rem, 22rem) 1fr; } }
+
+/* Wireframe content additions: chips on event rows, meters, matrix grids, heatmap, hierarchy. */
+.wah-eventrow__chips { display: flex; gap: var(--space-2); flex-wrap: wrap; }
+.wah-meters { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-3); }
+.wah-meter { display: flex; flex-direction: column; gap: var(--space-1); }
+.wah-meter__top { display: flex; justify-content: space-between; gap: var(--space-3); }
+.wah-meter__track { height: 0.75rem; background: var(--color-bg-subtle); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-sm); overflow: hidden; }
+.wah-meter__fill { display: block; height: 100%; background: var(--color-action-primary); }
+.wah-scroll { overflow-x: auto; }
+.wah-matrix { width: 100%; border-collapse: collapse; min-width: 34rem; }
+.wah-matrix th, .wah-matrix td { padding: var(--space-3); border-bottom: 1px solid var(--color-border-subtle); text-align: center; }
+.wah-matrix th:first-child, .wah-matrix td:first-child { text-align: left; }
+.wah-matrix thead th { background: var(--color-bg-subtle); }
+.wah-cell { display: inline-flex; align-items: center; gap: var(--space-1); }
+.wah-heat { display: grid; grid-template-columns: auto repeat(24, minmax(0.6rem, 1fr)); gap: 2px; align-items: center; }
+.wah-heat__day { padding-right: var(--space-2); }
+.wah-heat__cell { aspect-ratio: 1; border-radius: 2px; background: var(--color-action-primary); }
+.wah-hierarchy { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+.wah-hierarchy__node { padding: var(--space-3) var(--space-4); border: 1px solid var(--color-border-default); border-radius: var(--radius-md); background: var(--color-bg-surface); }
+.wah-hierarchy__node--2 { margin-left: var(--space-5); }
+.wah-hierarchy__node--3 { margin-left: calc(var(--space-5) * 2); }
+.wah-hierarchy__node--4 { margin-left: calc(var(--space-5) * 3); }
