@@ -22,7 +22,7 @@ router (`src/lib/router.tsx`) keeps it deployable on any static host.
 
 | Route | View |
 |---|---|
-| `#/login` | SSO entry. Step 1 sign-in, step 2 six-digit code, step 3 choose where to work (admin scope or Personnel portal) |
+| `#/login` | SSO entry. Step 1 sign-in, step 2 six-digit code. Scope follows the account role: Super Admins and Auditors see every group, group and facility admins see their own, personnel go to the portal |
 | `#/` | Command center: stat tiles, needs-attention queue, system health, module use, facility growth, recent events |
 | `#/modules`, `#/modules/assignment` | Module governance (health, version, use, turn off with a reason, ask to turn on) and the facility by module grid |
 | `#/access/users` | Identity governance: search, filter, change role or facility with a reason, deactivate or reactivate |

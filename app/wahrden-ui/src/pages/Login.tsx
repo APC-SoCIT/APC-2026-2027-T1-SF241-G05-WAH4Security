@@ -5,15 +5,14 @@ import { Button } from '../components/ui/Button';
 import { Chip } from '../components/ui/Chip';
 import { Dialog } from '../components/ui/Dialog';
 import { Checkbox, TextInput } from '../components/ui/Form';
-import { PortalCard, StepHeader } from '../components/ui/Surface';
-import { GROUPS } from '../lib/data';
+import { StepHeader } from '../components/ui/Surface';
+import { ROLES, USERS } from '../lib/data';
 import { navigate } from '../lib/router';
-import { useStore } from '../lib/store';
+import { DEFAULT_ME, useStore, type Me } from '../lib/store';
 import { useToast } from '../lib/toast';
-import type { Scope } from '../lib/types';
+import type { Scope, UserAccount } from '../lib/types';
 
-type DemoRole = 'super-admin' | 'facility-admin' | 'personnel';
-type Step = 'credentials' | 'code' | 'where';
+type Step = 'credentials' | 'code';
 
 const TIERS = [
   { label: 'WAHrden core platform', sub: 'Governance and identity authority', icon: 'security' as const },
@@ -24,10 +23,22 @@ const TIERS = [
 
 /**
  * Centralized SSO entry (Midterm Wireframe content, our design system). One step at a time in a single card:
- * 1 credentials, 2 two-step code, 3 choose where to work (after sign-in, per the guidelines).
+ * 1 credentials, 2 two-step code. Nobody picks their scope: the account's role decides it.
+ * Super Admins (several, owned by the client) and Auditors see every WAH group; group and facility admins see their own;
+ * clinical staff go to the Personnel portal.
  * PROTOTYPE: no real authentication. Any email and password works; the password "wrong" shows the error state.
  * Any 6 digits work as the code except 000000. Demo access skips straight to a role.
  */
+/** Prototype lookup: a known demo email gets that account. Otherwise the wireframe's rule: "admin" is a Super Admin, "facility" a facility admin. */
+function accountFor(email: string): UserAccount | null {
+  const e = email.trim().toLowerCase();
+  const known = USERS.find((u) => u.email.toLowerCase() === e);
+  if (known) return known;
+  if (e.includes('admin')) return USERS.find((u) => u.roleId === 'super-admin') ?? null;
+  if (e.includes('facility')) return USERS.find((u) => u.roleId === 'facility-admin') ?? null;
+  return null;
+}
+
 export function Login() {
   const { dispatch } = useStore();
   const toast = useToast();
@@ -40,8 +51,6 @@ export function Login() {
   const [code, setCode] = useState('');
   const [codeError, setCodeError] = useState('');
   const [loading, setLoading] = useState<string | null>(null);
-  const [scope, setScope] = useState<Scope>('all');
-  const [portal, setPortal] = useState<'admin' | 'personnel'>('admin');
   const [forgotOpen, setForgotOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
   const [resetError, setResetError] = useState('');
@@ -64,16 +73,21 @@ export function Login() {
     e.preventDefault();
     if (!/^\d{6}$/.test(code)) { setCodeError('Enter the 6-digit code from your authenticator app.'); return; }
     if (code === '000000') { setCodeError('That code is not right. Check the app and try again.'); return; }
-    later('code', () => setStep('where'));
+    later('code', () => finish(accountFor(email)));
   };
 
-  const enter = () => { dispatch({ type: 'signIn', scope }); navigate(portal === 'personnel' ? '/portal' : '/'); };
+  const finish = (user: UserAccount | null) => {
+    const role = user?.roleId ?? 'personnel';
+    const central = role === 'super-admin' || role === 'auditor';
+    const me: Me = user
+      ? { name: user.name, role: ROLES.find((r) => r.id === user.roleId)?.name ?? 'Personnel', roleId: user.roleId, email: user.email, canSwitchScope: central }
+      : { ...DEFAULT_ME, name: email.trim() || 'Healthcare personnel', role: 'Personnel', roleId: 'doctor', email: email.trim(), canSwitchScope: false };
+    const scope: Scope = central ? 'all' : user?.group ?? 'wah4h';
+    dispatch({ type: 'signIn', scope, me });
+    navigate(role === 'super-admin' || role === 'auditor' || role === 'facility-admin' ? '/' : '/portal');
+  };
 
-  const demo = (role: DemoRole) => later(role, () => {
-    const target: Scope = role === 'facility-admin' ? 'wah4h' : 'all';
-    dispatch({ type: 'signIn', scope: target });
-    navigate(role === 'personnel' ? '/portal' : '/');
-  });
+  const demo = (id: string) => later(id, () => finish(USERS.find((u) => u.id === id) ?? null));
 
   const sendReset = () => {
     if (resetEmail.trim() === '') { setResetError('Enter the email you use to sign in.'); return; }
@@ -81,15 +95,7 @@ export function Login() {
     toast.show('success', 'Check your email', 'If that email has an account, we sent a link to set a new password.');
   };
 
-  const portals: { id: Scope; icon: 'security' | 'home' | 'facility'; title: string; description: string }[] = [
-    { id: 'all', icon: 'security', title: 'All WAH groups', description: 'WAH Super Admin · governance across every group' },
-    ...GROUPS.map((g) => ({
-      id: g.id as Scope, icon: (g.id === 'wah4c' ? 'home' : 'facility') as 'home' | 'facility',
-      title: g.name, description: `Group administrator · ${g.system}`,
-    })),
-  ];
-
-  const stepNo = step === 'credentials' ? 1 : step === 'code' ? 2 : 3;
+  const stepNo = step === 'credentials' ? 1 : 2;
 
   return (
     <div className="wah-login">
@@ -143,27 +149,14 @@ export function Login() {
             </form>
           ) : null}
 
-          {step === 'where' ? (
-            <section className="wah-login__step" aria-labelledby="page-title">
-              <h1 id="page-title" tabIndex={-1}>Choose where to work</h1>
-              <StepHeader step={3} title="Where to work" />
-              <div className="wah-stack wah-stack--tight" role="radiogroup" aria-label="Where to work">
-                {portals.map((p) => (
-                  <PortalCard key={p.id} icon={p.icon} title={p.title} description={p.description} selected={portal === 'admin' && scope === p.id} onSelect={() => { setPortal('admin'); setScope(p.id); }} />
-                ))}
-                <PortalCard icon="person" title="Personnel portal" description="Healthcare personnel · open your assigned apps" selected={portal === 'personnel'} onSelect={() => setPortal('personnel')} />
-              </div>
-              <Button variant="primary" block onClick={enter}>Open WAHrden</Button>
-            </section>
-          ) : null}
-          <p className="wah-caption" aria-live="polite">Step {stepNo} of 3</p>
+          <p className="wah-caption" aria-live="polite">Step {stepNo} of 2</p>
 
           <section aria-labelledby="demo-title" className="wah-stack wah-stack--tight">
-            <h2 id="demo-title" className="wah-caption">Demo access (skips sign-in)</h2>
+            <h2 id="demo-title" className="wah-caption">Prototype demo access (remove before handover)</h2>
             <div className="wah-pills">
-              <Button size="compact" disabled={loading !== null} onClick={() => demo('super-admin')}>Super Admin</Button>
-              <Button size="compact" disabled={loading !== null} onClick={() => demo('facility-admin')}>Facility Admin</Button>
-              <Button size="compact" disabled={loading !== null} onClick={() => demo('personnel')}>Personnel</Button>
+              <Button size="compact" disabled={loading !== null} onClick={() => demo('u9')}>Super Admin</Button>
+              <Button size="compact" disabled={loading !== null} onClick={() => demo('u4')}>Facility Admin</Button>
+              <Button size="compact" disabled={loading !== null} onClick={() => demo('u1')}>Personnel</Button>
             </div>
           </section>
         </div>
