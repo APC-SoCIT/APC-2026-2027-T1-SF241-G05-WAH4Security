@@ -11,7 +11,7 @@ import { ACCESS_TABS } from './Users';
  * Roles and permissions, from the client's answers (questionnaire Sections 6 and 7). Display-only: the client called the matrix an
  * example, so nothing here is edited or saved until they confirm the real one.
  */
-const SCOPE_LABEL = { central: 'WAH-wide', facility: 'Facility', service: 'Service user' } as const;
+const SCOPE_LABEL = { central: 'All groups', facility: 'Facility', service: 'Service user' } as const;
 
 export function Roles() {
   const { users } = useStore();
@@ -53,7 +53,7 @@ export function Roles() {
           </SectionCard>
           {role ? (
             <SectionCard title="In the other WAH apps" description="The closest role name in each app. To be confirmed with those teams." headingId="role-apps">
-              <FactList facts={[{ label: 'WAH4C', value: role.appRoles.wah4c }, { label: 'WAH4H', value: role.appRoles.wah4h }]} />
+              <FactList facts={[{ label: 'WAHgyu (WAH4Clinic)', value: role.appRoles.wah4c }, { label: 'WAHter (WAH4Hospital)', value: role.appRoles.wah4h }]} />
             </SectionCard>
           ) : null}
         </div>
@@ -63,7 +63,7 @@ export function Roles() {
         <div className="wah-scroll">
           <table className="wah-matrix">
             <caption className="wah-sr-only">Modules and functions for each role</caption>
-            <thead><tr><th scope="col">Role</th><th scope="col">Modules</th><th scope="col">Functions</th><th scope="col">In WAH4C</th><th scope="col">In WAH4H</th></tr></thead>
+            <thead><tr><th scope="col">Role</th><th scope="col">Modules</th><th scope="col">Functions</th><th scope="col">In WAHgyu</th><th scope="col">In WAHter</th></tr></thead>
             <tbody>
               {ROLES.map((r) => (
                 <tr key={r.id}>
