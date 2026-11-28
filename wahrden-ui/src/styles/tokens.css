@@ -1,0 +1,134 @@
+/*
+ * WAH Batch 2 design tokens, as used by WAHrden (WAH4Security).
+ *
+ * SOURCE: WAH Batch 2 UI Guidelines (Figma), "Foundations" pages, draft v0 (Nov 16 2026, lead: Gelo / WAHgyu).
+ * Rule from the guidelines: "Must: use these tokens exactly as defined. Do not add a new token before asking Gelo."
+ *
+ * HOW THE VALUES WERE OBTAINED: the official tokens.css / tokens.json were not available to us, so the hex
+ * values below were sampled from screenshots of the Figma file and cross-checked against the contrast
+ * ratios the guidelines publish. Each line is tagged:
+ *   [verified]  reproduces a published contrast ratio exactly
+ *   [sampled]   read from the screenshots, not checked against a published ratio
+ *   [derived]   not visible in the screenshots; chosen by us to meet the stated rule. REPLACE with tokens.css values.
+ */
+
+:root {
+  /* ---- Color (Standard) ---- */
+  --color-bg-page: #f5f5f5;            /* [sampled] page canvas */
+  --color-bg-surface: #ffffff;         /* [sampled] cards, panels */
+  --color-bg-subtle: #eeeaf5;          /* [sampled] disabled input, tiles, read-only fields */
+  --color-bg-tint: #f5f3ff;            /* [sampled] lavender panels, selected nav tint */
+  --color-bg-brand-panel: #fbf3e4;     /* [derived] "cream" sign-in brand panel; becomes white in High contrast */
+
+  --color-text-primary: #1a1523;       /* [verified] 17.87:1 on surface */
+  --color-text-secondary: #4b4458;     /* [sampled] guideline says 8.41:1 on page; this is 8.50:1 */
+  --color-text-on-action: #ffffff;     /* [verified] 7.10:1 on action/primary */
+
+  --color-action-primary: #6d28d9;     /* [verified] purple action colour */
+  --color-action-primary-hover: #5b21b6; /* [derived] */
+  --color-action-primary-active: #4c1d95; /* [sampled] equals the High contrast action */
+
+  --color-border-default: #6b6477;     /* [verified] 5.65:1 on surface */
+  --color-border-subtle: #e2e2e3;      /* [sampled] decorative separators only; never carries meaning */
+  --color-focus-ring: #1d4ed8;         /* [sampled] 3px blue outline, 3:1 against both sides */
+
+  --color-status-success-fg: #166534;  /* [verified] 6.49:1 on its bg */
+  --color-status-success-bg: #dcfce7;  /* [verified] */
+  --color-status-warning-fg: #92400e;  /* [verified] 6.37:1 on its bg */
+  --color-status-warning-bg: #fef3c7;  /* [verified] */
+  --color-status-danger-fg: #b91c1c;   /* [verified] 5.30:1 on its bg */
+  --color-status-danger-bg: #fee2e2;   /* [verified] */
+  --color-status-info-fg: #1e3a8a;     /* [derived] the guidelines add info-fg / info-bg in v1 but we could not read the fg */
+  --color-status-info-bg: #dbeafe;     /* [sampled] */
+  --color-status-info-border: #1d4ed8; /* [sampled] */
+
+  --color-overlay: rgb(26 21 35 / 0.5); /* [derived] dialog backdrop */
+
+  /* ---- Type ---- (Text and controls mode scales the root: 100% / 125% / 150%) */
+  --font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  --letter-spacing: 0;                 /* "Easier to read" typeface uses 0.06em; line-height is never changed by a mode */
+  --text-caption: 0.875rem;            /* 14 / 18 / 21 px at 100 / 125 / 150% */
+  --text-body: 1rem;                   /* 16 / 20 / 24 px */
+  --text-title: 1.25rem;               /* [derived] */
+  --text-heading: 1.75rem;             /* [derived] */
+  --text-display: 2.25rem;             /* [derived] sign-in hero */
+  --leading-caption: 1.5;
+  --leading-body: 1.5;
+  --leading-heading: 1.25;
+  --weight-regular: 400;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* ---- Sizes ---- (control height 48 / 56 / 64 px, icon 24 / 30 / 36 px at 100 / 125 / 150%) */
+  --control-height: 3rem;              /* 48px: the minimum tap target */
+  --control-height-compact: 2.5rem;    /* 40px: dense laptop rows only */
+  --icon-size: 1.5rem;
+  --icon-size-small: 1.25rem;          /* [derived] icons inside chips */
+
+  /* ---- Density ---- (Roomy = 1, Compact = 0.75; rows never go below 48px) */
+  --density: 1;
+  --space-1: calc(0.25rem * var(--density));
+  --space-2: calc(0.5rem * var(--density));
+  --space-3: calc(0.75rem * var(--density));
+  --space-4: calc(1rem * var(--density));
+  --space-5: calc(1.5rem * var(--density));
+  --space-6: calc(2rem * var(--density));
+  --space-7: calc(3rem * var(--density));
+
+  /* ---- Shape ---- [derived from screenshots] */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --radius-pill: 999px;
+  --border-width: 1.5px;
+  --border-width-strong: 2px;
+  --shadow-card: 0 1px 2px rgb(26 21 35 / 0.08), 0 1px 3px rgb(26 21 35 / 0.06);
+  --shadow-overlay: 0 12px 32px rgb(26 21 35 / 0.24);
+
+  /* ---- Layout ---- (shell checked at phone 375px and laptop 1366px; sidebar replaces bottom nav at 768px) */
+  --sidebar-width: 19rem;
+  --content-max: 72rem;
+}
+
+/* Text and controls: Default / Large / Largest */
+[data-text-size='large'] { font-size: 125%; }
+[data-text-size='largest'] { font-size: 150%; }
+
+/* Font: Standard = Inter, Easier to read = Lexend, Dyslexia-friendly = OpenDyslexic.
+   The app is meant to ship the font files itself; until public/fonts is filled we only use fonts already on the device. */
+[data-font='easier'] {
+  --font-sans: 'Lexend', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --letter-spacing: 0.06em;
+}
+[data-font='dyslexia'] {
+  --font-sans: 'OpenDyslexic', 'Atkinson Hyperlegible Next', 'Atkinson Hyperlegible', 'Lexend', 'Inter', ui-sans-serif, system-ui, sans-serif;
+  --letter-spacing: 0.04em;
+}
+
+/* Density */
+[data-density='compact'] { --density: 0.75; }
+
+/* High contrast: darker text, stronger outlines, no tinted backgrounds */
+[data-contrast='high'] {
+  --color-bg-page: #ffffff;
+  --color-bg-subtle: #ffffff;
+  --color-bg-tint: #ffffff;
+  --color-bg-brand-panel: #ffffff;
+  --color-text-secondary: #1a1523;
+  --color-action-primary: #4c1d95;     /* [verified] 10.95:1 white on action */
+  --color-action-primary-hover: #3b1573;
+  --color-action-primary-active: #2e1065;
+  --color-border-default: #1a1523;     /* [verified] 17.87:1 */
+  --color-border-subtle: #1a1523;
+  --color-status-success-fg: #14532d;  /* [derived] */
+  --color-status-success-bg: #ffffff;
+  --color-status-warning-fg: #7c2d12;  /* [derived] */
+  --color-status-warning-bg: #ffffff;
+  --color-status-danger-fg: #7f1d1d;   /* [derived] */
+  --color-status-danger-bg: #ffffff;
+  --color-status-info-fg: #1e3a8a;
+  --color-status-info-bg: #ffffff;
+  --border-width: 2px;
+  --border-width-strong: 3px;
+  --shadow-card: none;
+}

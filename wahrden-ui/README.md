@@ -1,0 +1,53 @@
+# WAH4Security (WAHrden)
+
+Centralized identity, single sign-on, role-based access control (RBAC) and module governance for all WAH groups:
+WAH4Clinic (WAHgyu), WAH4Hospital (WAHter) and WAH4PCE (WAH4Interoperability).
+
+This repository currently holds the **initial UI/UX foundation**, built from the *WAH Batch 2 UI Guidelines* (Figma).
+It is a front-end prototype: all data is demo data in `src/lib/data.ts` and no real authentication happens.
+
+## Run it
+
+```bash
+npm install
+npm run dev        # http://localhost:5173
+npm run build      # production bundle in dist/
+npm run typecheck  # tsc --noEmit (strict, no unused code)
+```
+
+Stack: React 19, TypeScript (strict), esbuild, plain CSS driven by design tokens. No router or UI library: a small hash
+router (`src/lib/router.tsx`) keeps it deployable on any static host.
+
+## Screens
+
+| Route | View |
+|---|---|
+| `#/login` | SSO entry. Step 1 sign-in, step 2 choose WAH group (after sign-in, per the guidelines) |
+| `#/` | Governance overview: stat tiles, needs-attention queue, requests chart, groups, data exchange |
+| `#/modules` | Module registry for every WAH group, with Not on / Request sent / On states |
+| `#/access/users` | User access: search, filter, sort, change role or facility with a reason, suspend or restore |
+| `#/access/roles` | RBAC: pick a role, edit permissions per module, save as one batch with a reason |
+| `#/approvals` | Approval queue ("Access review"): approve or reject, reason needed to reject |
+| `#/sessions`, `#/audit` | Active sessions (end with confirmation) and the audit log |
+| `#/signed-out` | Session timeout pattern |
+
+The group switcher sits at the top of every page and scopes lists, counts and approvals to All groups or one group.
+"Display and comfort" (text size, typeface, contrast, spacing, scrollbars) is reachable from every screen.
+
+## Folder map
+
+```
+src/styles/      tokens.css (design tokens), base.css, components.css (Core components), kit.css (WAH4Security kit + pages)
+src/components/ui/      Core components: Button, Chip, Form, Feedback, Dialog, Menu, Nav, Surface
+src/components/layout/  AppShell (sidebar on laptop, top bar + bottom nav on phone), BrandMark, ErrorBoundary
+src/components/kit/     WAH4Security kit: ChangeRequestCard, SessionRow, AuditEventRow, ScopeSwitcher, ComfortPanel, dialogs
+src/pages/       one file per view
+src/lib/         data, store, router, comfort settings, icons, formatting
+docs/DESIGN-TOKENS.md   extracted tokens and where each value came from
+```
+
+## Design rules this UI follows
+
+Taken from the guidelines page: status is always a word plus an icon (never colour alone); 48px tap targets; every input
+keeps a visible label; one Primary button per area; buttons start with a verb; reasons are required before access changes;
+phones never scroll sideways. See `docs/DESIGN-TOKENS.md` for the open items that still need confirmation.

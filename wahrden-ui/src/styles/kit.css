@@ -1,0 +1,66 @@
+/* WAH4Security (WAHrden) kit and page-level layout. Built from Core tokens only. */
+
+/* ---------- Sign-in (T5 reference: brand panel + two numbered steps) ---------- */
+.wah-login { min-height: 100vh; display: flex; flex-direction: column; background: var(--color-bg-page); }
+.wah-login__brand {
+  display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5) var(--space-4);
+  background: var(--color-bg-brand-panel); color: var(--color-text-primary); border-bottom: 1px solid var(--color-border-default);
+}
+.wah-login__brand-head { display: flex; align-items: center; gap: var(--space-3); font-size: var(--text-title); font-weight: var(--weight-bold); }
+.wah-login__lede { font-size: var(--text-title); line-height: 1.35; font-weight: var(--weight-semibold); max-width: 28rem; }
+.wah-login__main { flex: 1; display: flex; justify-content: center; padding: var(--space-5) var(--space-4); }
+.wah-login__panel { width: 100%; max-width: 28rem; display: flex; flex-direction: column; gap: var(--space-5); }
+.wah-login__form { display: flex; flex-direction: column; gap: var(--space-4); }
+.wah-login__step { background: var(--color-bg-surface); border: 1px solid var(--color-border-default); border-radius: var(--radius-md); padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-4); box-shadow: var(--shadow-card); }
+.wah-login__step--locked { background: var(--color-bg-subtle); box-shadow: none; }
+@media (min-width: 768px) {
+  .wah-login { flex-direction: row; }
+  .wah-login__brand { flex: 1 1 45%; justify-content: center; padding: var(--space-7); border-bottom: 0; border-right: 1px solid var(--color-border-default); }
+  .wah-login__lede { font-size: var(--text-heading); }
+  .wah-login__main { flex: 1 1 55%; align-items: center; padding: var(--space-6); }
+}
+
+/* ---------- Pattern panel (Module not enabled, Sync status, Error, Missing info, Out of date) ---------- */
+.wah-pattern { background: var(--color-bg-subtle); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); padding: var(--space-4); display: flex; flex-direction: column; gap: var(--space-3); align-items: flex-start; }
+.wah-pattern__kicker { font-size: var(--text-caption); font-weight: var(--weight-bold); }
+.wah-updated { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-3); color: var(--color-text-secondary); font-size: var(--text-caption); }
+
+/* ---------- Scope switcher (pattern 2: system and facility identity, with "Switch" next to the name) ---------- */
+.wah-scope { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); background: var(--color-bg-tint); border: 1px solid var(--color-border-subtle); border-radius: var(--radius-md); }
+[data-contrast='high'] .wah-scope { border-color: var(--color-border-default); }
+.wah-scope__text { min-width: 0; display: flex; flex-direction: column; }
+.wah-scope__name { font-weight: var(--weight-bold); overflow-wrap: anywhere; }
+.wah-scope--bar { background: var(--color-bg-surface); border: var(--border-width) solid var(--color-border-default); }
+
+.wah-groupmark { display: grid; place-items: center; flex: none; width: 2.5rem; height: 2.5rem; border-radius: 25%; background: var(--color-bg-subtle); border: var(--border-width) solid var(--color-border-default); font-size: var(--text-caption); font-weight: var(--weight-bold); }
+
+/* ---------- Module registry ---------- */
+.wah-module { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); background: var(--color-bg-surface); border: 1px solid var(--color-border-default); border-radius: var(--radius-md); box-shadow: var(--shadow-card); }
+.wah-module__head { display: flex; align-items: flex-start; gap: var(--space-3); }
+.wah-module__title { font-weight: var(--weight-bold); }
+.wah-module__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.wah-module__foot { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-top: auto; }
+.wah-module__meta { font-size: var(--text-caption); color: var(--color-text-secondary); }
+
+/* ---------- Approval queue, sessions, audit ---------- */
+.wah-request { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); background: var(--color-bg-surface); border: 1px solid var(--color-border-default); border-radius: var(--radius-md); box-shadow: var(--shadow-card); }
+.wah-request__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; }
+.wah-request__title { font-weight: var(--weight-bold); font-size: var(--text-title); line-height: 1.25; }
+.wah-request__for { font-weight: var(--weight-bold); }
+.wah-request__chips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.wah-request__actions { display: flex; flex-direction: column; gap: var(--space-2); margin-top: auto; }
+@media (min-width: 768px) { .wah-request__actions { flex-direction: row; } .wah-request__actions .wah-btn { flex: 1; } }
+.wah-eventrow { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); flex-wrap: wrap; padding: var(--space-4); background: var(--color-bg-surface); border: 1px solid var(--color-border-default); border-radius: var(--radius-md); box-shadow: var(--shadow-card); }
+.wah-eventrow__main { flex: 1 1 18rem; min-width: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.wah-eventrow__title { font-weight: var(--weight-bold); font-size: var(--text-title); line-height: 1.25; }
+.wah-eventrow__actions { flex: 1 1 100%; }
+
+/* ---------- Roles and permissions ---------- */
+.wah-perm { display: grid; gap: var(--space-2) var(--space-5); grid-template-columns: 1fr; align-items: start; }
+.wah-perm + .wah-perm { border-top: 1px solid var(--color-border-subtle); padding-top: var(--space-3); margin-top: var(--space-2); }
+@media (min-width: 768px) { .wah-perm { grid-template-columns: minmax(11rem, 1fr) 2fr; } .wah-perm__choices { display: grid; grid-template-columns: repeat(3, 1fr); } }
+.wah-perm__name { font-weight: var(--weight-bold); padding-top: var(--space-3); }
+.wah-rolelist { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3); }
+
+.wah-twocol { display: grid; gap: var(--space-5); grid-template-columns: 1fr; align-items: start; }
+@media (min-width: 1100px) { .wah-twocol { grid-template-columns: minmax(18rem, 22rem) 1fr; } }
