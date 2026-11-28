@@ -1,7 +1,8 @@
 // Vocabulary follows WAHrden v10.4: WAHrden_Schema_v10.4.sql and WAHrden_Audit_MongoDB_v10.4.js
 // (see WAHrden_v10.4_Final_Deliverables/04_ERD_and_Database). Values are lower-cased ids; labels live in the components.
 
-export type GroupId = 'wah4c' | 'wah4h' | 'wah4pce';
+/** Groups with a user-facing portal. WAH4PCE works through the backend only, so it is not a group here. */
+export type GroupId = 'wah4c' | 'wah4h';
 export type Scope = 'all' | GroupId;
 
 export interface Group {

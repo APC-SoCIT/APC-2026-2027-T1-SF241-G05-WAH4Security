@@ -1,7 +1,7 @@
 # WAH4Security (WAHrden)
 
 Centralized identity, single sign-on, role-based access control (RBAC) and module governance for all WAH groups:
-WAH4Clinic (WAHgyu), WAH4Hospital (WAHter) and WAH4PCE (WAH4Interoperability).
+WAH4Clinic (WAHgyu) and WAH4Hospital (WAHter). WAH4PCE (External Interoperability Service) works through the backend only, so it has no screens or group in this UI.
 
 This repository currently holds the **initial UI/UX foundation**, built from the *WAH Batch 2 UI Guidelines* (Figma).
 It is a front-end prototype: all data is demo data in `src/lib/data.ts` and no real authentication happens.
@@ -62,4 +62,4 @@ The demo data and behavior follow `database/` and `diagrams/` (schema `database/
 - Modules can be On, Not on, Request sent or Setup failed (Config_Failed, with a Retry setup action).
 - Sessions carry the WAH app and the statuses Active, Ended, Expired and Signed out by deactivation.
 - Audit events show the use case code (for example UC-AGA-06), the actor type (User, WAH service, System) and an outcome of Success, Denied or Failure.
-- WAH4PCE is described as the External Interoperability Service. Demo data is still invented; the UI does not call a backend yet.
+- WAH4PCE has no frontend. It appears only as a backend service in the audit log (for example UC-AGA-07 service requests). WAH4Clinic and WAH4Hospital share almost the same roles. Demo data is invented; the UI does not call a backend yet.

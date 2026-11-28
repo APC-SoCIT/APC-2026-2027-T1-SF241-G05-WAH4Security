@@ -11,7 +11,7 @@ import { useToast } from '../lib/toast';
 import type { ModuleEntry } from '../lib/types';
 
 /**
- * Multi-group switcher plus WAH module registry (WAH4Clinic, WAH4Hospital, WAH4PCE).
+ * Multi-group switcher plus WAH module registry (WAH4Clinic and WAH4Hospital). WAH4PCE has no screens here; it works through the backend.
  * Module availability follows Core pattern 1: show the feature, say it is not on, and say who can turn it on.
  * States: Not on, Request sent, On, Setup failed. Never hide it or show a blank page.
  */

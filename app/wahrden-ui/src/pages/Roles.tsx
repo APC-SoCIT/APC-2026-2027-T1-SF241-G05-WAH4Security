@@ -49,7 +49,7 @@ export function Roles() {
 
   return (
     <>
-      <PageHeader eyebrow={scopeLabel(scope)} title="Roles and permissions" description="Choose a role, then decide what it can view, change and approve." />
+      <PageHeader eyebrow={scopeLabel(scope)} title="Roles and permissions" description="Choose a role, then decide what it can view, change and approve. Most roles are shared by WAH4Clinic and WAH4Hospital." />
       <Subnav label="Access" items={ACCESS_TABS} current="/access/roles" />
       <ScopeSwitcher hasUnsavedWork={dirty} />
 

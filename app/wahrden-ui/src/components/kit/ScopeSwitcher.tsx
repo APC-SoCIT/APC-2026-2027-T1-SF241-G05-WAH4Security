@@ -50,7 +50,7 @@ export function ScopeSwitcher({ hasUnsavedWork = false }: { hasUnsavedWork?: boo
         <div className="wah-stack wah-stack--tight" role="radiogroup" aria-label="WAH group">
           {options.map((o) => (
             <PortalCard
-              key={o.id} icon={o.id === 'all' ? 'security' : o.id === 'wah4pce' ? 'link' : o.id === 'wah4h' ? 'facility' : 'home'}
+              key={o.id} icon={o.id === 'all' ? 'security' : o.id === 'wah4h' ? 'facility' : 'home'}
               title={o.title} description={o.description} selected={choice === o.id} onSelect={() => setChoice(o.id)}
             />
           ))}

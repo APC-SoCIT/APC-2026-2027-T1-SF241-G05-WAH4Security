@@ -59,7 +59,7 @@ Core: Button (5 styles, 2 sizes), IconButton, Chip (6 tones), Field, Input, Text
 TabItem/Tabs, Subnav, Alert, Toast, Tooltip, Dialog (phone sheet, laptop modal, drawer), MenuItem/DropdownMenu, Avatar,
 SectionCard, EmptyState, PageHeader, StatTile, ListRow, PortalCard, StepHeader, ReadOnlyField, ChartCard, SaveBar, NavItem,
 SideNavItem, Sidebar, TopBar, BottomNav, SegmentedOption, FontChoiceCard, Display and comfort panel.
-WAH4Security kit: AccessStatusBadge, ChangeRequestCard, SessionRow, AuditEventRow. WAH4PCE kit: TxnStatusBadge, TransactionCard.
+WAH4Security kit: AccessStatusBadge, ChangeRequestCard, SessionRow, AuditEventRow.
 Patterns: 1 module not enabled, 2 system and facility switching, 4 approval before sharing, 5 session timeout, 6 reason-required
 actions, 7 sync status, 8 server error, 9 missing information (unverified emails), 10 out-of-date data.
 
