@@ -4,10 +4,13 @@ import type {
   AuditActorType, AuditEvent, AuditSeverity, ChangeRequest, EventGroup, ModuleEntry, Scope, SessionEntry, UserAccount,
 } from './types';
 
-export const ACTOR = { name: 'Super Administrator', role: 'WAH Super Admin', email: 'admin@wah.gov.ph', code: 'WAH-SA-001' };
+/** The signed-in person. Scope follows the account: Super Admins and Auditors see every WAH group, group and facility admins see their own. */
+export interface Me { name: string; role: string; roleId: string; email: string; canSwitchScope: boolean }
+export const DEFAULT_ME: Me = { name: 'Super Administrator', role: 'WAH Super Admin', roleId: 'super-admin', email: 'admin@wah.gov.ph', canSwitchScope: true };
 
 interface State {
   signedIn: boolean;
+  me: Me;
   scope: Scope;
   users: UserAccount[];
   modules: ModuleEntry[];
@@ -19,7 +22,7 @@ interface State {
 }
 
 type Action =
-  | { type: 'signIn'; scope: Scope }
+  | { type: 'signIn'; scope: Scope; me: Me }
   | { type: 'signOut' }
   | { type: 'setScope'; scope: Scope }
   | { type: 'refresh' }
@@ -37,6 +40,7 @@ type Action =
 
 const initial: State = {
   signedIn: false,
+  me: DEFAULT_ME,
   scope: 'all',
   users: USERS,
   modules: MODULES,
@@ -52,7 +56,7 @@ const nextId = (prefix: string): string => `${prefix}${++counter}`;
 
 function logEvent(
   state: State, useCase: string, action: string, group: EventGroup, facility: string,
-  detail?: string, outcome: AuditEvent['outcome'] = 'success', actorType: AuditActorType = 'User', actor: string = ACTOR.name,
+  detail?: string, outcome: AuditEvent['outcome'] = 'success', actorType: AuditActorType = 'User', actor: string = state.me.name,
   severity: AuditSeverity = 'info',
 ): AuditEvent[] {
   const event: AuditEvent = {
@@ -65,7 +69,7 @@ function logEvent(
 function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'signIn':
-      return { ...state, signedIn: true, scope: action.scope, lastUpdated: new Date().toISOString() };
+      return { ...state, signedIn: true, me: action.me, scope: action.scope, lastUpdated: new Date().toISOString() };
     case 'signOut':
       return { ...state, signedIn: false };
     case 'setScope':
@@ -78,7 +82,7 @@ function reducer(state: State, action: Action): State {
       if (!req || req.status !== 'pending') return state;
       const reviewedAt = new Date().toISOString();
       const requests = state.requests.map((r) =>
-        r.id === action.id ? { ...r, status: action.decision, reviewedAt, reviewedBy: ACTOR.name, reason: action.reason } : r,
+        r.id === action.id ? { ...r, status: action.decision, reviewedAt, reviewedBy: state.me.name, reason: action.reason } : r,
       );
       const verb = action.decision === 'approved' ? 'Approved' : action.decision === 'modified' ? 'Approved with changes' : 'Rejected';
       const useCase = req.category === 'FACILITY_USER_ONBOARDING' ? 'UC-AGA-04' : req.category === 'FACILITY_USER_ACCESS_CHANGE' ? 'UC-AGA-06' : 'UC-FMG-05';
@@ -117,7 +121,7 @@ function reducer(state: State, action: Action): State {
       if (!mod) return state;
       const request: ChangeRequest = {
         id: nextId('r'), category: 'FACILITY_MODULE_CHANGE', title: 'Facility module change', subject: `${mod.name} for all facilities`,
-        detail: `Reason given: ${action.reason}`, requestedBy: `${ACTOR.name} (on behalf of a facility)`, group: 'all', facility: 'All facilities',
+        detail: `Reason given: ${action.reason}`, requestedBy: `${state.me.name} (on behalf of a facility)`, group: 'all', facility: 'All facilities',
         requestedAt: new Date().toISOString(), dueAt: ago(-3 * 86_400_000), status: 'pending', applied: false, moduleId: mod.id,
       };
       return {
@@ -181,7 +185,7 @@ function reducer(state: State, action: Action): State {
       return {
         ...state,
         permissions: { ...state.permissions, [action.roleId]: action.perms },
-        audit: logEvent(state, 'UC-AGA-01', `Changed permissions for ${roleName(action.roleId)}`, 'all', 'WAHrden System', `Reason: ${action.reason}`, 'success', 'User', ACTOR.name, 'high'),
+        audit: logEvent(state, 'UC-AGA-01', `Changed permissions for ${roleName(action.roleId)}`, 'all', 'WAHrden System', `Reason: ${action.reason}`, 'success', 'User', state.me.name, 'high'),
       };
     }
     case 'endSessions': {
@@ -190,7 +194,7 @@ function reducer(state: State, action: Action): State {
       return {
         ...state,
         sessions: state.sessions.map((s) => (ending.some((e) => e.id === s.id) ? { ...s, status: 'terminated' as const } : s)),
-        audit: logEvent(state, 'UC-ASS-04', `Ended ${ending.length} high-risk ${ending.length === 1 ? 'session' : 'sessions'}`, 'all', 'WAHrden System', ending.map((e) => e.person).join(', '), 'success', 'User', ACTOR.name, 'high'),
+        audit: logEvent(state, 'UC-ASS-04', `Ended ${ending.length} high-risk ${ending.length === 1 ? 'session' : 'sessions'}`, 'all', 'WAHrden System', ending.map((e) => e.person).join(', '), 'success', 'User', state.me.name, 'high'),
       };
     }
     case 'turnModuleOff': {
@@ -199,7 +203,7 @@ function reducer(state: State, action: Action): State {
       return {
         ...state,
         modules: state.modules.map((m) => (m.id === mod.id ? { ...m, state: 'not-on' as const } : m)),
-        audit: logEvent(state, 'UC-FMG-03', `Turned off ${mod.name}`, 'all', 'All facilities', `Reason: ${action.reason}`, 'success', 'User', ACTOR.name, 'medium'),
+        audit: logEvent(state, 'UC-FMG-03', `Turned off ${mod.name}`, 'all', 'All facilities', `Reason: ${action.reason}`, 'success', 'User', state.me.name, 'medium'),
       };
     }
     default:

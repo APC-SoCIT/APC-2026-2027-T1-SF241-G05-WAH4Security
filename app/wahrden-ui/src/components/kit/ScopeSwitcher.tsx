@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { GROUPS } from '../../lib/data';
-import { ACTOR, useStore } from '../../lib/store';
+import { useStore } from '../../lib/store';
 import type { Scope } from '../../lib/types';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
@@ -16,7 +16,7 @@ export function scopeLabel(scope: Scope): string {
  * Asks before switching if there is unsaved work (pass hasUnsavedWork).
  */
 export function ScopeSwitcher({ hasUnsavedWork = false }: { hasUnsavedWork?: boolean }) {
-  const { scope, dispatch } = useStore();
+  const { scope, dispatch, me } = useStore();
   const [open, setOpen] = useState(false);
   const [choice, setChoice] = useState<Scope>(scope);
   const [confirming, setConfirming] = useState(false);
@@ -38,9 +38,9 @@ export function ScopeSwitcher({ hasUnsavedWork = false }: { hasUnsavedWork?: boo
       <div className="wah-scope">
         <div className="wah-scope__text">
           <span className="wah-scope__name">WAHrden · {scopeLabel(scope)}</span>
-          <span className="wah-caption">Signed in as {ACTOR.name}</span>
+          <span className="wah-caption">Signed in as {me.name}, {me.role}{me.canSwitchScope ? '' : '. You manage this group only.'}</span>
         </div>
-        <Button size="compact" onClick={openDialog}>Switch</Button>
+        {me.canSwitchScope ? <Button size="compact" onClick={openDialog}>Switch</Button> : null}
       </div>
       <Dialog
         open={open} onClose={() => setOpen(false)} title="Switch WAH group"
