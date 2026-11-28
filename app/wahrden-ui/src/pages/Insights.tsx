@@ -36,7 +36,7 @@ function heat(day: number, hour: number): number {
 
 export function Analytics() {
   const { users, modules } = useStore();
-  const roles = ROLES.map((r) => ({ label: r.name, value: users.filter((u) => u.roleId === r.id).length }));
+  const roles = ROLES.map((r) => ({ label: r.name, value: users.filter((u) => u.roleIds.includes(r.id)).length }));
   const adoption = modules.map((m) => ({ label: m.name, value: Math.round((m.facilities / (FACILITIES.length - 1)) * 100) }));
   return (
     <>

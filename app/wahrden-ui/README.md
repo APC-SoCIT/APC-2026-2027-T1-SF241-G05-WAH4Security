@@ -71,3 +71,7 @@ The demo data and behavior follow `database/` and `diagrams/` (schema `database/
 ## Content source
 
 Roles, the 13 modules, facility types and fields, facility-module availability, session fields, the sign-in method and the responsibility list follow the client's answers to the requirements questionnaire. Facilities, people, requests, sessions and audit rows are sample data, and analytics, reports and settings are still wireframe placeholders. Items the client has not answered (MFA and lockout rules, request forms, notifications, real permission matrix) are not built. Account statuses and request rules still follow WAHrden v10.4.
+
+## Who can open what
+
+`src/lib/access.ts` holds the rule. Supervisory (WAH Central Administrator) opens everything. Administrator (facility administrator) opens the people, facilities, sessions and audit log of their own group, and can see but not change access. Every other role signs in and goes to the personnel portal. A person can hold several roles; the rule asks if any of them allows the page. The Administrator limits are an assumption to confirm, and the real check must also run on the server.

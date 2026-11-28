@@ -6,7 +6,8 @@ import { Chip } from '../components/ui/Chip';
 import { Dialog } from '../components/ui/Dialog';
 import { Checkbox, TextInput } from '../components/ui/Form';
 import { StepHeader } from '../components/ui/Surface';
-import { ROLES, USERS } from '../lib/data';
+import { isAdminRole, isCentral } from '../lib/access';
+import { USERS, roleNames } from '../lib/data';
 import { navigate } from '../lib/router';
 import { DEFAULT_ME, useStore, type Me } from '../lib/store';
 import { useToast } from '../lib/toast';
@@ -34,8 +35,8 @@ function accountFor(email: string): UserAccount | null {
   const e = email.trim().toLowerCase();
   const known = USERS.find((u) => u.email.toLowerCase() === e);
   if (known) return known;
-  if (e.includes('admin')) return USERS.find((u) => u.roleId === 'supervisory') ?? null;
-  if (e.includes('facility')) return USERS.find((u) => u.roleId === 'administrator') ?? null;
+  if (e.includes('admin')) return USERS.find((u) => u.roleIds.includes('supervisory')) ?? null;
+  if (e.includes('facility')) return USERS.find((u) => u.roleIds.includes('administrator')) ?? null;
   return null;
 }
 
@@ -77,14 +78,13 @@ export function Login() {
   };
 
   const finish = (user: UserAccount | null) => {
-    const role = user?.roleId ?? 'personnel';
-    const central = role === 'supervisory';
+    const central = user ? isCentral(user.roleIds) : false;
     const me: Me = user
-      ? { name: user.name, role: ROLES.find((r) => r.id === user.roleId)?.name ?? 'Personnel', roleId: user.roleId, email: user.email, canSwitchScope: central }
-      : { ...DEFAULT_ME, name: email.trim() || 'Healthcare personnel', role: 'Personnel', roleId: 'physician', email: email.trim(), canSwitchScope: false };
+      ? { name: user.name, role: roleNames(user.roleIds), roleIds: user.roleIds, email: user.email, canSwitchScope: central }
+      : { ...DEFAULT_ME, name: email.trim() || 'Healthcare personnel', role: 'Personnel', roleIds: ['physician'], email: email.trim(), canSwitchScope: false };
     const scope: Scope = central ? 'all' : user?.group ?? 'wah4h';
     dispatch({ type: 'signIn', scope, me });
-    navigate(role === 'supervisory' || role === 'administrator' ? '/' : '/portal');
+    navigate(user && isAdminRole(user.roleIds) ? '/' : '/portal');
   };
 
   const demo = (id: string) => later(id, () => finish(USERS.find((u) => u.id === id) ?? null));

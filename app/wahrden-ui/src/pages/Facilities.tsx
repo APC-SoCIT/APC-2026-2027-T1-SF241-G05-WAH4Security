@@ -8,7 +8,7 @@ import { EmptyState } from '../components/ui/Feedback';
 import { TextInput } from '../components/ui/Form';
 import { Subnav, TabPanel, Tabs } from '../components/ui/Nav';
 import { FactList, ListRow, PageHeader, SectionCard, StatTile } from '../components/ui/Surface';
-import { FACILITIES, facilityModuleIds, groupName, roleName } from '../lib/data';
+import { FACILITIES, facilityModuleIds, groupName, roleNames } from '../lib/data';
 import { plural } from '../lib/format';
 import { useStore } from '../lib/store';
 import type { Facility } from '../lib/types';
@@ -96,7 +96,7 @@ export function Facilities() {
               {tab === 'users' ? (
                 peopleAt(open.id).length === 0
                   ? <EmptyState title="No accounts yet">People appear here after their onboarding request is approved and applied.</EmptyState>
-                  : <div className="wah-list">{peopleAt(open.id).map((u) => <ListRow key={u.id} title={u.name} detail={roleName(u.roleId)} status={<AccessStatusBadge status={u.status} />} />)}</div>
+                  : <div className="wah-list">{peopleAt(open.id).map((u) => <ListRow key={u.id} title={u.name} detail={roleNames(u.roleIds)} status={<AccessStatusBadge status={u.status} />} />)}</div>
               ) : null}
               {tab === 'modules' ? (
                 <div className="wah-list">

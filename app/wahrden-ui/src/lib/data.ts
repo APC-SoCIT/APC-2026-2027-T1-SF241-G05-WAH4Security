@@ -83,14 +83,14 @@ export const FACILITIES: Facility[] = [
 const facilitiesWith = (moduleId: string): number => FACILITIES.filter((f) => f.id !== 'f-central' && facilityModuleIds(f).includes(moduleId)).length;
 
 export const ROLES: Role[] = [
-  { id: 'supervisory', name: 'Supervisory', scope: 'central', summary: 'WAH-wide. All modules and all functions. Treated as the WAH Central Administrator.', groups: ['wah4c', 'wah4h'] },
-  { id: 'administrator', name: 'Administrator', scope: 'facility', summary: 'All modules and all functions. Manages the people of their own facility, or several facilities.', groups: ['wah4c', 'wah4h'] },
-  { id: 'physician', name: 'Physician', scope: 'service', summary: 'Views and edits all modules. Patient ITR is view only.', groups: ['wah4c', 'wah4h'] },
-  { id: 'nurse', name: 'Nurse', scope: 'service', summary: 'Registers and profiles patients, takes vital signs, generates reports.', groups: ['wah4c', 'wah4h'] },
-  { id: 'encoder', name: 'Encoder', scope: 'service', summary: 'Registers patients and submits PhilHealth claims.', groups: ['wah4c', 'wah4h'] },
-  { id: 'dentist', name: 'Dentist', scope: 'service', summary: 'Full access to the oral health module.', groups: ['wah4c', 'wah4h'] },
-  { id: 'medical-technologist', name: 'Medical Technologist', scope: 'service', summary: 'Encodes laboratory results and views consultations.', groups: ['wah4c', 'wah4h'] },
-  { id: 'pharmacy', name: 'Pharmacy', scope: 'service', summary: 'Dispenses medicine and views consultations.', groups: ['wah4c', 'wah4h'] },
+  { id: 'supervisory', name: 'Supervisory', scope: 'central', summary: 'WAH-wide. All modules and all functions. Treated as the WAH Central Administrator.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'None', wah4h: 'System Administrator (possibly)' } },
+  { id: 'administrator', name: 'Administrator', scope: 'facility', summary: 'All modules and all functions. Manages the people of their own facility, or several facilities.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'Facility Administrator', wah4h: 'Hospital Administrator' } },
+  { id: 'physician', name: 'Physician', scope: 'service', summary: 'Views and edits all modules. Patient ITR is view only.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'Physician', wah4h: 'Doctor' } },
+  { id: 'nurse', name: 'Nurse', scope: 'service', summary: 'Registers and profiles patients, takes vital signs, generates reports.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'Healthcare Facility User', wah4h: 'Nurse' } },
+  { id: 'encoder', name: 'Encoder', scope: 'service', summary: 'Registers patients and submits PhilHealth claims.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'Healthcare Facility User', wah4h: 'Patient Registrar or Billing Staff' } },
+  { id: 'dentist', name: 'Dentist', scope: 'service', summary: 'Full access to the oral health module.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'Dentist', wah4h: 'None' } },
+  { id: 'medical-technologist', name: 'Medical Technologist', scope: 'service', summary: 'Encodes laboratory results and views consultations.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'Ancillary Staff', wah4h: 'Ancillary Staff' } },
+  { id: 'pharmacy', name: 'Pharmacy', scope: 'service', summary: 'Dispenses medicine and views consultations.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'Pharmacist', wah4h: 'Pharmacist' } },
 ];
 
 /**
@@ -126,16 +126,16 @@ export const RESPONSIBILITIES: { task: string; office: string }[] = [
 ];
 
 export const USERS: UserAccount[] = [
-  { id: 'u1', name: 'Dr. Maria Santos', email: 'm.santos@qdh.gov.ph', recoveryEmail: 'maria.santos@personal.example', roleId: 'physician', facilityId: 'f-qc', group: 'wah4h', status: 'active', lastActive: ago(10 * MIN) },
-  { id: 'u2', name: 'Nurse Ana Reyes', email: 'a.reyes@mmc.gov.ph', recoveryEmail: 'ana.reyes@personal.example', roleId: 'nurse', facilityId: 'f-marikina', group: 'wah4c', status: 'active', lastActive: ago(2 * HOUR) },
-  { id: 'u3', name: 'Dr. Jose Cruz', email: 'j.cruz@rhu-sanjose.ph', recoveryEmail: null, roleId: 'physician', facilityId: 'f-sanjose', group: 'wah4c', status: 'active', lastActive: ago(20 * HOUR) },
-  { id: 'u4', name: 'Admin Luz Dela Cruz', email: 'l.delacruz@qdh.gov.ph', recoveryEmail: 'luz.delacruz@personal.example', roleId: 'administrator', facilityId: 'f-qc', group: 'wah4h', status: 'active', lastActive: ago(5 * HOUR) },
-  { id: 'u5', name: 'Daniel Santos', email: 'd.santos@rizal.doh.gov.ph', recoveryEmail: null, roleId: 'encoder', facilityId: 'f-rizal', group: 'wah4c', status: 'deactivated', lastActive: ago(2 * DAY) },
-  { id: 'u6', name: 'Dr. Carmen Villanueva', email: 'c.villanueva@pvh.gov.ph', recoveryEmail: 'carmen.v@personal.example', roleId: 'physician', facilityId: 'f-pasig', group: 'wah4c', status: 'inactive', lastActive: ago((INACTIVE_AFTER_DAYS + 3) * DAY) },
-  { id: 'u7', name: 'Nurse Pedro Bautista', email: 'p.bautista@mmc.gov.ph', recoveryEmail: 'pedro.b@personal.example', roleId: 'nurse', facilityId: 'f-marikina', group: 'wah4c', status: 'active', lastActive: ago(35 * MIN) },
-  { id: 'u8', name: 'Dr. Ramon Garcia', email: 'r.garcia@taguig.doh.ph', recoveryEmail: 'ramon.garcia@personal.example', roleId: 'physician', facilityId: 'f-taguig', group: 'wah4c', status: 'active', lastActive: ago(3 * HOUR) },
-  { id: 'u9', name: 'WAH Central Administrator', email: 'admin@wah.gov.ph', recoveryEmail: 'admin.recovery@wah.gov.ph', roleId: 'supervisory', facilityId: 'f-central', group: 'wah4c', status: 'active', lastActive: ago(1 * MIN) },
-  { id: 'u10', name: 'Rafael Mendoza', email: 'r.mendoza@wah.gov.ph', recoveryEmail: 'rafael.m@personal.example', roleId: 'supervisory', facilityId: 'f-central', group: 'wah4c', status: 'active', lastActive: ago(3 * HOUR) },
+  { id: 'u1', name: 'Dr. Maria Santos', email: 'm.santos@qdh.gov.ph', recoveryEmail: 'maria.santos@personal.example', roleIds: ['physician'], facilityId: 'f-qc', group: 'wah4h', status: 'active', lastActive: ago(10 * MIN) },
+  { id: 'u2', name: 'Nurse Ana Reyes', email: 'a.reyes@mmc.gov.ph', recoveryEmail: 'ana.reyes@personal.example', roleIds: ['nurse'], facilityId: 'f-marikina', group: 'wah4c', status: 'active', lastActive: ago(2 * HOUR) },
+  { id: 'u3', name: 'Dr. Jose Cruz', email: 'j.cruz@rhu-sanjose.ph', recoveryEmail: null, roleIds: ['physician'], facilityId: 'f-sanjose', group: 'wah4c', status: 'active', lastActive: ago(20 * HOUR) },
+  { id: 'u4', name: 'Admin Luz Dela Cruz', email: 'l.delacruz@qdh.gov.ph', recoveryEmail: 'luz.delacruz@personal.example', roleIds: ['administrator'], facilityId: 'f-qc', group: 'wah4h', status: 'active', lastActive: ago(5 * HOUR) },
+  { id: 'u5', name: 'Daniel Santos', email: 'd.santos@rizal.doh.gov.ph', recoveryEmail: null, roleIds: ['encoder'], facilityId: 'f-rizal', group: 'wah4c', status: 'deactivated', lastActive: ago(2 * DAY) },
+  { id: 'u6', name: 'Dr. Carmen Villanueva', email: 'c.villanueva@pvh.gov.ph', recoveryEmail: 'carmen.v@personal.example', roleIds: ['physician'], facilityId: 'f-pasig', group: 'wah4c', status: 'inactive', lastActive: ago((INACTIVE_AFTER_DAYS + 3) * DAY) },
+  { id: 'u7', name: 'Nurse Pedro Bautista', email: 'p.bautista@mmc.gov.ph', recoveryEmail: 'pedro.b@personal.example', roleIds: ['nurse', 'encoder'], facilityId: 'f-marikina', group: 'wah4c', status: 'active', lastActive: ago(35 * MIN) },
+  { id: 'u8', name: 'Dr. Ramon Garcia', email: 'r.garcia@taguig.doh.ph', recoveryEmail: 'ramon.garcia@personal.example', roleIds: ['physician'], facilityId: 'f-taguig', group: 'wah4c', status: 'active', lastActive: ago(3 * HOUR) },
+  { id: 'u9', name: 'WAH Central Administrator', email: 'admin@wah.gov.ph', recoveryEmail: 'admin.recovery@wah.gov.ph', roleIds: ['supervisory'], facilityId: 'f-central', group: 'wah4c', status: 'active', lastActive: ago(1 * MIN) },
+  { id: 'u10', name: 'Rafael Mendoza', email: 'r.mendoza@wah.gov.ph', recoveryEmail: 'rafael.m@personal.example', roleIds: ['supervisory'], facilityId: 'f-central', group: 'wah4c', status: 'active', lastActive: ago(3 * HOUR) },
 ];
 
 export const MODULES: ModuleEntry[] = MODULE_LIST.map((m) => ({ ...m, state: 'on' as const, facilities: facilitiesWith(m.id) }));
@@ -196,4 +196,7 @@ export function facilityName(id: string): string {
 }
 export function roleName(id: string): string {
   return ROLES.find((r) => r.id === id)?.name ?? id;
+}
+export function roleNames(ids: string[]): string {
+  return ids.map(roleName).join(', ');
 }

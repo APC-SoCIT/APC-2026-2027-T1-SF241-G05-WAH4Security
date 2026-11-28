@@ -1,17 +1,18 @@
 import { useState } from 'react';
-import { FACILITIES, ROLES, ROLE_ACCESS, facilityName, groupName, roleName } from '../../lib/data';
+import { useCan } from '../../lib/access';
+import { FACILITIES, ROLES, ROLE_ACCESS, facilityName, groupName, roleNames } from '../../lib/data';
 import { formatDateTime } from '../../lib/format';
 import type { UserAccount } from '../../lib/types';
 import { Button } from '../ui/Button';
 import { AccessStatusBadge } from '../ui/Chip';
 import { Dialog } from '../ui/Dialog';
-import { Select, Textarea } from '../ui/Form';
+import { Checkbox, Select, Textarea } from '../ui/Form';
 import { FactList } from '../ui/Surface';
 
 interface Props {
   user: UserAccount | null;
   onClose: () => void;
-  onSave: (user: UserAccount, roleId: string, facilityId: string, reason: string) => void;
+  onSave: (user: UserAccount, roleIds: string[], facilityId: string, reason: string) => void;
   onSetStatus: (user: UserAccount, status: 'deactivated' | 'active', reason: string) => void;
 }
 
@@ -30,7 +31,8 @@ export function UserAccessDialog({ user, onClose, onSave, onSetStatus }: Props) 
 
 function UserAccessForm({ user, onClose, onSave, onSetStatus }: Omit<Props, 'user'> & { user: UserAccount }) {
   const [mode, setMode] = useState<'edit' | 'status'>('edit');
-  const [roleId, setRoleId] = useState(user.roleId);
+  const can = useCan();
+  const [roleIds, setRoleIds] = useState<string[]>(user.roleIds);
   const [facilityId, setFacilityId] = useState(user.facilityId);
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
@@ -38,7 +40,10 @@ function UserAccessForm({ user, onClose, onSave, onSetStatus }: Omit<Props, 'use
   const roles = ROLES.filter((r) => r.groups.includes(user.group));
   const facilities = FACILITIES.filter((f) => f.group === user.group && (f.id !== 'f-central' || user.facilityId === 'f-central'));
   const suspending = user.status !== 'deactivated';
-  const unchanged = roleId === user.roleId && facilityId === user.facilityId;
+  const sameRoles = [...roleIds].sort().join('|') === [...user.roleIds].sort().join('|');
+  const unchanged = sameRoles && facilityId === user.facilityId;
+  const noRole = roleIds.length === 0;
+  const toggleRole = (id: string, on: boolean) => setRoleIds(on ? [...roleIds, id] : roleIds.filter((r) => r !== id));
 
   const requireReason = (): boolean => {
     if (reason.trim() === '') { setError('Tell us why. This is kept in the audit log and cannot be undone.'); return false; }
@@ -72,29 +77,45 @@ function UserAccessForm({ user, onClose, onSave, onSetStatus }: Omit<Props, 'use
         { label: 'Recovery email', value: user.recoveryEmail ?? 'Not registered' },
         { label: 'User ID', value: user.id.toUpperCase() },
         { label: 'WAH group', value: groupName(user.group) },
-        { label: 'Modules for this role', value: ROLE_ACCESS[user.roleId]?.modules.join(', ') ?? 'Not set' },
-        { label: 'What the role can do', value: ROLE_ACCESS[user.roleId]?.functions.join(', ') ?? 'Not set' },
-        { label: 'Current role', value: roleName(user.roleId) },
+        { label: user.roleIds.length === 1 ? 'Current role' : 'Current roles', value: roleNames(user.roleIds) },
+        { label: 'Modules', value: [...new Set(user.roleIds.flatMap((r) => ROLE_ACCESS[r]?.modules ?? []))].join(', ') || 'Not set' },
+        { label: 'What they can do', value: [...new Set(user.roleIds.flatMap((r) => ROLE_ACCESS[r]?.functions ?? []))].join(', ') || 'Not set' },
         { label: 'Last active', value: formatDateTime(user.lastActive) },
       ]} />
       <div><AccessStatusBadge status={user.status} /></div>
-      <Select label="Role" value={roleId} options={roles.map((r) => ({ value: r.id, label: r.name }))} onChange={setRoleId}
-        hint={roles.find((r) => r.id === roleId)?.summary} />
-      <Select label="Facility" value={facilityId} options={facilities.map((f) => ({ value: f.id, label: f.name }))} onChange={setFacilityId}
-        hint={`Currently ${facilityName(user.facilityId)}.`} />
-      <Textarea label="Reason for the change" requirement="required" value={reason} error={error} placeholder="Add a short reason"
-        hint="Saved with the history: who changed it, when and why." onChange={(v) => { setReason(v); setError(''); }} />
-      {unchanged ? <p id="why-save" className="wah-caption">Save is off until you change the role or facility.</p> : null}
-      <div className="wah-dialog__actions">
-        <Button variant="primary" disabled={unchanged} describedBy="why-save"
-          onClick={() => { if (requireReason()) { onSave(user, roleId, facilityId, reason.trim()); onClose(); } }}>
-          Save access
-        </Button>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button variant={suspending ? 'danger' : 'secondary'} onClick={() => { setMode('status'); setReason(''); setError(''); }}>
-          {suspending ? 'Deactivate account' : 'Reactivate account'}
-        </Button>
-      </div>
+      {can.changeAccess ? (
+        <fieldset className="wah-choice-group wah-perm">
+          <legend className="wah-perm__name">Roles (a person can have more than one)</legend>
+          <div className="wah-perm__choices">
+            {roles.map((r) => <Checkbox key={r.id} label={r.name} checked={roleIds.includes(r.id)} onChange={(on) => toggleRole(r.id, on)} />)}
+          </div>
+          {noRole ? <p className="wah-caption">Pick at least one role, or deactivate the account instead.</p> : null}
+        </fieldset>
+      ) : null}
+      {can.changeAccess ? <Select label="Facility" value={facilityId} options={facilities.map((f) => ({ value: f.id, label: f.name }))} onChange={setFacilityId}
+        hint={`Currently ${facilityName(user.facilityId)}.`} /> : null}
+      {can.changeAccess ? (
+        <>
+        <Textarea label="Reason for the change" requirement="required" value={reason} error={error} placeholder="Add a short reason"
+          hint="Saved with the history: who changed it, when and why." onChange={(v) => { setReason(v); setError(''); }} />
+        {unchanged ? <p id="why-save" className="wah-caption">Save is off until you change the roles or facility.</p> : null}
+        <div className="wah-dialog__actions">
+          <Button variant="primary" disabled={unchanged || noRole} describedBy="why-save"
+            onClick={() => { if (requireReason()) { onSave(user, roleIds, facilityId, reason.trim()); onClose(); } }}>
+            Save access
+          </Button>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button variant={suspending ? 'danger' : 'secondary'} onClick={() => { setMode('status'); setReason(''); setError(''); }}>
+            {suspending ? 'Deactivate account' : 'Reactivate account'}
+          </Button>
+        </div>
+        </>
+      ) : (
+        <>
+          <p id="why-readonly" className="wah-caption">You can see this person's access but not change it. The Tech Team reviews access changes. Ask them to make this one.</p>
+          <div className="wah-dialog__actions"><Button variant="primary" onClick={onClose}>Close</Button></div>
+        </>
+      )}
     </>
   );
 }

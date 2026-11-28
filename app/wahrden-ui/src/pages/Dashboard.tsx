@@ -5,6 +5,7 @@ import { LinkButton } from '../components/ui/Button';
 import { AuditEventRow, OverdueChip } from '../components/kit/Cards';
 import { ScopeSwitcher, scopeLabel } from '../components/kit/ScopeSwitcher';
 import { UpdatedNotice } from '../components/kit/UpdatedNotice';
+import { useCan } from '../lib/access';
 import { FACILITIES, GROUPS } from '../lib/data';
 import { formatDate, plural } from '../lib/format';
 import { inScope, useStore } from '../lib/store';
@@ -23,6 +24,7 @@ const GROWTH = [{ label: 'Jan', value: 28 }, { label: 'Feb', value: 35 }, { labe
 export function Dashboard() {
   const { scope, requests, sessions, audit, modules, users } = useStore();
   const now = new Date();
+  const can = useCan();
 
   const pending = inScope(requests.filter((r) => r.status === 'pending'), scope);
   const activeSessions = inScope(sessions.filter((s) => s.status === 'active'), scope);
@@ -48,7 +50,7 @@ export function Dashboard() {
       <ScopeSwitcher />
       <UpdatedNotice />
 
-      {failedModules.length > 0 ? (
+      {failedModules.length > 0 && can.open('/modules') ? (
         <Alert
           tone="danger" title={`${plural(failedModules.length, 'module', 'modules')} could not be set up`}
           action={<LinkButton href="#/modules">Review modules</LinkButton>}
@@ -66,10 +68,10 @@ export function Dashboard() {
       ) : null}
 
       <div className="wah-grid wah-grid--tiles">
-        <StatTile icon="approvals" value={String(pending.length)} label="Waiting for approval" href="/approvals" />
+        <StatTile icon="approvals" value={String(pending.length)} label="Waiting for approval" href={can.link('/approvals')} />
         <StatTile icon="person" value={String(activeSessions.length)} label="People signed in now" href="/sessions" />
         <StatTile icon="lock" value={String(denied.length)} label="Denied attempts" href="/audit" />
-        <StatTile icon="modules" value={`${modulesOn} of ${scopedModules.length}`} label="Modules turned on" href="/modules" />
+        <StatTile icon="modules" value={`${modulesOn} of ${scopedModules.length}`} label="Modules turned on" href={can.link('/modules')} />
         <StatTile icon="facility" value={`${activeFacilities} of ${registered.length}`} label="Facilities active" href="/access/facilities" />
         <StatTile icon="people" value={String(users.length)} label="Accounts across WAH" href="/access/users" />
         <StatTile icon="success" value={`${withRecovery} of ${users.length}`} label="Accounts with a recovery email" href="/access/users" />
@@ -87,7 +89,7 @@ export function Dashboard() {
           ) : (
             <div className="wah-list">
               {[...pending].sort((a, b) => a.requestedAt.localeCompare(b.requestedAt)).slice(0, 4).map((r) => (
-                <ListRow key={r.id} href="/approvals" title={r.title} detail={r.subject}
+                <ListRow key={r.id} href={can.link('/approvals')} title={r.title} detail={r.subject}
                   status={<OverdueChip dueAt={r.dueAt} now={now} />} />
               ))}
             </div>

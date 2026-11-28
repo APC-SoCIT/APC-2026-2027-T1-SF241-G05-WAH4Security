@@ -1,12 +1,12 @@
 import { createContext, useContext, useMemo, useReducer, type ReactNode } from 'react';
-import { AUDIT, FACILITIES, MODULES, REQUESTS, SESSIONS, USERS, ago, facilityName, roleName } from './data';
+import { AUDIT, FACILITIES, MODULES, REQUESTS, SESSIONS, USERS, ago, facilityName, roleNames } from './data';
 import type {
   AuditActorType, AuditEvent, AuditSeverity, ChangeRequest, EventGroup, ModuleEntry, Scope, SessionEntry, UserAccount,
 } from './types';
 
 /** The signed-in person. Scope follows the account: the Supervisory role (WAH Central Administrator) sees every WAH group; Administrators see their own. */
-export interface Me { name: string; role: string; roleId: string; email: string; canSwitchScope: boolean }
-export const DEFAULT_ME: Me = { name: 'WAH Central Administrator', role: 'Supervisory', roleId: 'supervisory', email: 'admin@wah.gov.ph', canSwitchScope: true };
+export interface Me { name: string; role: string; roleIds: string[]; email: string; canSwitchScope: boolean }
+export const DEFAULT_ME: Me = { name: 'WAH Central Administrator', role: 'Supervisory', roleIds: ['supervisory'], email: 'admin@wah.gov.ph', canSwitchScope: true };
 
 interface State {
   signedIn: boolean;
@@ -30,7 +30,7 @@ type Action =
   | { type: 'requestModule'; moduleId: string; reason: string }
   | { type: 'cancelModuleRequest'; moduleId: string }
   | { type: 'retryModuleSetup'; moduleId: string }
-  | { type: 'updateUser'; userId: string; roleId: string; facilityId: string; reason: string }
+  | { type: 'updateUser'; userId: string; roleIds: string[]; facilityId: string; reason: string }
   | { type: 'setUserStatus'; userId: string; status: 'active' | 'deactivated'; reason: string }
   | { type: 'endSession'; id: string }
   | { type: 'turnModuleOff'; moduleId: string; reason: string };
@@ -94,12 +94,12 @@ function reducer(state: State, action: Action): State {
       let useCase = 'UC-FMG-03';
       if (req.category === 'FACILITY_USER_ACCESS_CHANGE' && req.userId && req.newRoleId) {
         useCase = 'UC-AGA-02';
-        users = users.map((u) => (u.id === req.userId ? { ...u, roleId: req.newRoleId as string } : u));
+        users = users.map((u) => (u.id === req.userId ? { ...u, roleIds: [req.newRoleId as string] } : u));
       } else if (req.category === 'FACILITY_USER_ONBOARDING' && req.newUser) {
         useCase = 'UC-IAL-01';
         const draft = req.newUser;
         users = [...users, {
-          id: nextId('u'), name: draft.name, email: draft.email, recoveryEmail: null, roleId: draft.roleId,
+          id: nextId('u'), name: draft.name, email: draft.email, recoveryEmail: null, roleIds: [draft.roleId],
           facilityId: draft.facilityId, group: FACILITIES.find((f) => f.id === draft.facilityId)?.group ?? 'wah4c', status: 'active' as const, lastActive: new Date().toISOString(),
         }];
       } else if (req.category === 'FACILITY_MODULE_CHANGE' && req.moduleId) {
@@ -149,9 +149,9 @@ function reducer(state: State, action: Action): State {
       if (!user) return state;
       return {
         ...state,
-        users: state.users.map((u) => (u.id === user.id ? { ...u, roleId: action.roleId, facilityId: action.facilityId } : u)),
+        users: state.users.map((u) => (u.id === user.id ? { ...u, roleIds: action.roleIds, facilityId: action.facilityId } : u)),
         audit: logEvent(state, 'UC-AGA-02', `Changed access for ${user.name}`, user.group, facilityName(action.facilityId),
-          `Role: ${roleName(action.roleId)}. Reason: ${action.reason}`),
+          `Roles: ${roleNames(action.roleIds)}. Reason: ${action.reason}`),
       };
     }
     case 'setUserStatus': {
