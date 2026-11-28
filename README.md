@@ -34,7 +34,7 @@ npm run dev
 
 Then open http://localhost:5173 (Node 18 or newer). The prototype uses demo data and has no real authentication.
 
-Views: SSO sign-in, governance overview, module registry for WAH4Clinic, WAH4Hospital and WAH4PCE, user access, role permissions (RBAC), approval queue, sessions and audit log.
+Views: SSO sign-in, governance overview, module registry for WAH4Clinic and WAH4Hospital, user access, role permissions (RBAC), approval queue, sessions and audit log.
 
 Design token values were sampled from screenshots of the Figma file, so they are approximations until the official tokens are applied. See [`app/wahrden-ui/docs/DESIGN-TOKENS.md`](app/wahrden-ui/docs/DESIGN-TOKENS.md) and [`app/wahrden-ui/README.md`](app/wahrden-ui/README.md).
 

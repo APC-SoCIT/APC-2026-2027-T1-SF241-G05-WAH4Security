@@ -36,7 +36,7 @@ function UserAccessForm({ user, onClose, onSave, onSetStatus }: Omit<Props, 'use
   const [error, setError] = useState('');
 
   const roles = ROLES.filter((r) => r.groups.includes(user.group));
-  const facilities = FACILITIES.filter((f) => f.group === user.group);
+  const facilities = FACILITIES.filter((f) => f.group === user.group && (f.id !== 'f-central' || user.facilityId === 'f-central'));
   const suspending = user.status !== 'deactivated';
   const unchanged = roleId === user.roleId && facilityId === user.facilityId;
 

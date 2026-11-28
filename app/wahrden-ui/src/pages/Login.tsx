@@ -49,10 +49,10 @@ export function Login() {
     toast.show('success', 'Check your email', 'If that email has an account, we sent a link to set a new password.');
   };
 
-  const portals: { id: Scope; icon: 'security' | 'home' | 'facility' | 'link'; title: string; description: string }[] = [
+  const portals: { id: Scope; icon: 'security' | 'home' | 'facility'; title: string; description: string }[] = [
     { id: 'all', icon: 'security', title: 'All WAH groups', description: 'WAH Central Administrator · governance across every group' },
     ...GROUPS.map((g) => ({
-      id: g.id as Scope, icon: (g.id === 'wah4c' ? 'home' : g.id === 'wah4h' ? 'facility' : 'link') as 'home' | 'facility' | 'link',
+      id: g.id as Scope, icon: (g.id === 'wah4c' ? 'home' : 'facility') as 'home' | 'facility',
       title: g.name, description: `Group administrator · ${g.system}`,
     })),
   ];
