@@ -54,7 +54,7 @@ export const TYPE_MODULES: Record<FacilityType, string[]> = {
 export const FACILITY_TYPES = Object.keys(TYPE_MODULES) as FacilityType[];
 
 export function facilityModuleIds(f: Facility): string[] {
-  return f.type === 'WAH central office' ? ALL_MODULE_IDS : TYPE_MODULES[f.type];
+  return f.type === 'Client head office' ? ALL_MODULE_IDS : TYPE_MODULES[f.type];
 }
 
 const fac = (
@@ -76,15 +76,15 @@ export const FACILITIES: Facility[] = [
   fac('f-taguig', 'Taguig Health Center', 'wah4c', 'Rural Health Unit', ['3 Sample Street', 'Sample Barangay F', 'Taguig City', 'NCR', '1630'], '(02) 5550 0106', 'rhu@taguig.example', 'Nurse Pia Lim', ['Nurse Pia Lim'], 'DOH-000106', 'PH-ACC-0106', ALL_DOCS),
   fac('f-nueva', 'Nueva Ecija Provincial Hospital', 'wah4h', 'OPD Hospital with YAKAP', ['Sample Highway', 'Sample Barangay G', 'Cabanatuan', 'Region III', '3100'], '(044) 555 0107', 'opd@neph.example', 'Dr. Ben Castro', ['Dr. Ben Castro'], 'DOH-000107', 'PH-ACC-0107', ALL_DOCS),
   fac('f-bataan', 'Bataan Maternal Clinic', 'wah4c', 'Private facility with MCP', ['17 Sample Street', 'Sample Barangay H', 'Balanga', 'Region III', '2100'], '(047) 555 0108', 'mcp@bataan.example', 'Admin Susan Tan', ['Admin Susan Tan'], 'DOH-000108', 'PH-ACC-0108', { cipherkey: true, moa: true, moaAnnexes: false, nda: false }, false),
-  fac('f-central', 'WAH Central Office', 'wah4c', 'WAH central office', ['Sample Building', 'Sample Barangay', 'Quezon City', 'NCR', '1100'], '(02) 5550 0100', 'central@wah.example', 'WAH Central Administrator', ['WAH Central Administrator'], 'Not applicable', 'Not applicable', ALL_DOCS),
+  fac('f-central', 'Client Head Office', 'wah4c', 'Client head office', ['Sample Building', 'Sample Barangay', 'Quezon City', 'NCR', '1100'], '(02) 5550 0100', 'headoffice@client.example', 'Super Administrator', ['Super Administrator'], 'Not applicable', 'Not applicable', ALL_DOCS),
 ];
 
 /** Number of facilities that have each module available, from the facility types above. */
 const facilitiesWith = (moduleId: string): number => FACILITIES.filter((f) => f.id !== 'f-central' && facilityModuleIds(f).includes(moduleId)).length;
 
 export const ROLES: Role[] = [
-  { id: 'supervisory', name: 'Supervisory', scope: 'central', summary: 'WAH-wide. All modules and all functions. Treated as the WAH Central Administrator.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'None', wah4h: 'System Administrator (possibly)' } },
-  { id: 'administrator', name: 'Administrator', scope: 'facility', summary: 'All modules and all functions. Manages the people of their own facility, or several facilities.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'Facility Administrator', wah4h: 'Hospital Administrator' } },
+  { id: 'supervisory', name: 'Super Admin', scope: 'central', summary: 'Sees all WAH groups. All modules and all functions. Owned by the client, who can have several. The client questionnaire calls this role Supervisory.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'None', wah4h: 'System Administrator (possibly)' } },
+  { id: 'administrator', name: 'Administrator', scope: 'facility', summary: 'The facility admin. All modules and all functions. Manages the people of their own facility, or several facilities.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'Facility Administrator', wah4h: 'Hospital Administrator' } },
   { id: 'physician', name: 'Physician', scope: 'service', summary: 'Views and edits all modules. Patient ITR is view only.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'Physician', wah4h: 'Doctor' } },
   { id: 'nurse', name: 'Nurse', scope: 'service', summary: 'Registers and profiles patients, takes vital signs, generates reports.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'Healthcare Facility User', wah4h: 'Nurse' } },
   { id: 'encoder', name: 'Encoder', scope: 'service', summary: 'Registers patients and submits PhilHealth claims.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'Healthcare Facility User', wah4h: 'Patient Registrar or Billing Staff' } },
@@ -134,7 +134,7 @@ export const USERS: UserAccount[] = [
   { id: 'u6', name: 'Dr. Carmen Villanueva', email: 'c.villanueva@pvh.gov.ph', recoveryEmail: 'carmen.v@personal.example', roleIds: ['physician'], facilityId: 'f-pasig', group: 'wah4c', status: 'inactive', lastActive: ago((INACTIVE_AFTER_DAYS + 3) * DAY) },
   { id: 'u7', name: 'Nurse Pedro Bautista', email: 'p.bautista@mmc.gov.ph', recoveryEmail: 'pedro.b@personal.example', roleIds: ['nurse', 'encoder'], facilityId: 'f-marikina', group: 'wah4c', status: 'active', lastActive: ago(35 * MIN) },
   { id: 'u8', name: 'Dr. Ramon Garcia', email: 'r.garcia@taguig.doh.ph', recoveryEmail: 'ramon.garcia@personal.example', roleIds: ['physician'], facilityId: 'f-taguig', group: 'wah4c', status: 'active', lastActive: ago(3 * HOUR) },
-  { id: 'u9', name: 'WAH Central Administrator', email: 'admin@wah.gov.ph', recoveryEmail: 'admin.recovery@wah.gov.ph', roleIds: ['supervisory'], facilityId: 'f-central', group: 'wah4c', status: 'active', lastActive: ago(1 * MIN) },
+  { id: 'u9', name: 'Super Administrator', email: 'admin@wah.gov.ph', recoveryEmail: 'admin.recovery@wah.gov.ph', roleIds: ['supervisory'], facilityId: 'f-central', group: 'wah4c', status: 'active', lastActive: ago(1 * MIN) },
   { id: 'u10', name: 'Rafael Mendoza', email: 'r.mendoza@wah.gov.ph', recoveryEmail: 'rafael.m@personal.example', roleIds: ['supervisory'], facilityId: 'f-central', group: 'wah4c', status: 'active', lastActive: ago(3 * HOUR) },
 ];
 
@@ -174,17 +174,17 @@ const ev = (
 ): AuditEvent => ({ id, at: ago(minutesAgo * MIN), severity, useCase, action, actorType, actor, facility, group, outcome, detail, ip, device });
 
 export const AUDIT: AuditEvent[] = [
-  ev('a1', 0, 'info', 'UC-AGA-02', 'Assigned Administrator to Quezon City Health Department', 'User', 'WAH Central Administrator', 'WAHrden System', 'all', 'success', 'Administrator role assigned for Quezon City Health Department.', '10.0.1.1', 'Chrome / Windows 10'),
-  ev('a2', 4, 'medium', 'UC-FMG-03', 'Turned on Maternal Care at San Jose Rural Health Unit', 'User', 'WAH Central Administrator', 'San Jose Rural Health Unit', 'wah4c', 'success', 'Module activation recorded.', '10.0.1.1', 'Chrome / Windows 10'),
+  ev('a1', 0, 'info', 'UC-AGA-02', 'Assigned Administrator to Quezon City Health Department', 'User', 'Super Administrator', 'WAHrden System', 'all', 'success', 'Administrator role assigned for Quezon City Health Department.', '10.0.1.1', 'Chrome / Windows 10'),
+  ev('a2', 4, 'medium', 'UC-FMG-03', 'Turned on Maternal Care at San Jose Rural Health Unit', 'User', 'Super Administrator', 'San Jose Rural Health Unit', 'wah4c', 'success', 'Module activation recorded.', '10.0.1.1', 'Chrome / Windows 10'),
   ev('a3', 17, 'critical', 'UC-ASS-03', 'Sign-in refused for d.santos@rizal.doh.gov.ph', 'User', 'Unknown', 'Rizal Animal Bite Center', 'wah4c', 'denied', 'Repeated failed sign-in from an unrecognised device.', '103.25.89.41', 'Firefox / Android'),
   ev('a4', 23, 'info', 'UC-IAL-01', 'Created user p.bautista', 'User', 'fa.reyes@mmc.gov.ph', 'Marikina Maternal Clinic', 'wah4c', 'success', 'New account created by the facility administrator.', '192.168.1.45', 'Chrome / macOS'),
-  ev('a5', 34, 'high', 'UC-AGA-01', 'Changed access for the Nurse role: report generation', 'User', 'WAH Central Administrator', 'WAHrden System', 'all', 'success', 'Reason recorded with the change.', '10.0.1.1', 'Chrome / Windows 10'),
-  ev('a6', 48, 'critical', 'UC-IAL-02', 'Deactivated account d.santos@rizal.doh.gov.ph', 'User', 'WAH Central Administrator', 'WAHrden System', 'all', 'success', 'Account deactivated. Open sessions were ended.', '10.0.1.1', 'Chrome / Windows 10'),
-  ev('a7', 61, 'medium', 'UC-FMG-03', 'Assigned NCD to 8 facilities', 'User', 'WAH Central Administrator', 'WAHrden System', 'all', 'success', 'Bulk module assignment.', '10.0.1.1', 'Chrome / Windows 10'),
+  ev('a5', 34, 'high', 'UC-AGA-01', 'Changed access for the Nurse role: report generation', 'User', 'Super Administrator', 'WAHrden System', 'all', 'success', 'Reason recorded with the change.', '10.0.1.1', 'Chrome / Windows 10'),
+  ev('a6', 48, 'critical', 'UC-IAL-02', 'Deactivated account d.santos@rizal.doh.gov.ph', 'User', 'Super Administrator', 'WAHrden System', 'all', 'success', 'Account deactivated. Open sessions were ended.', '10.0.1.1', 'Chrome / Windows 10'),
+  ev('a7', 61, 'medium', 'UC-FMG-03', 'Assigned NCD to 8 facilities', 'User', 'Super Administrator', 'WAHrden System', 'all', 'success', 'Bulk module assignment.', '10.0.1.1', 'Chrome / Windows 10'),
   ev('a8', 80, 'low', 'UC-ASS-02', 'Recovered account access by email', 'System', 'WAHrden', 'Marikina Maternal Clinic', 'wah4c', 'success', 'A recovery link was sent to the registered recovery email.', '10.0.0.1', 'System'),
   ev('a9', 104, 'medium', 'UC-OSO-02', 'Generated the Patient Report for June', 'User', 'm.santos@qdh.gov.ph', 'Quezon City Health Department', 'wah4h', 'success', 'Export recorded.', '192.168.10.22', 'Chrome / Windows 11'),
   ev('a10', 122, 'high', 'UC-IAL-02', 'Deactivated account temp.user@qdh.gov.ph', 'User', 'fa.delacruz@qdh.gov.ph', 'Quezon City Health Department', 'wah4h', 'success', 'Temporary account deactivated.', '192.168.10.10', 'Edge / Windows 10'),
-  ev('a11', 152, 'info', 'UC-OSO-01', 'Reviewed the operational overview', 'User', 'WAH Central Administrator', 'WAHrden System', 'all', 'success', 'Overview opened by the administrator.', '10.0.1.1', 'Chrome / Windows 10'),
+  ev('a11', 152, 'info', 'UC-OSO-01', 'Reviewed the operational overview', 'User', 'Super Administrator', 'WAHrden System', 'all', 'success', 'Overview opened by the administrator.', '10.0.1.1', 'Chrome / Windows 10'),
   ev('a12', 170, 'critical', 'UC-ASS-03', 'Sign-in refused for c.villanueva@pvh.gov.ph', 'User', 'Unknown', 'Pasig Valley Clinic', 'wah4c', 'denied', 'Repeated failed sign-in from an unrecognised device.', '45.32.11.98', 'Chrome / Android'),
 ];
 

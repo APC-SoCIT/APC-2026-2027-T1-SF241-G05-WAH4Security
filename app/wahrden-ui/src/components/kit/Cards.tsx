@@ -105,6 +105,9 @@ export function ChangeRequestCard({ request, now, onDecide, onApply }: ChangeReq
   );
 }
 
+/** The system name of each WAH app: WAHgyu is WAH4Clinic, WAHter is WAH4Hospital, WAHrden is WAH4Security. */
+const APP_NAME = { WAH4C: 'WAHgyu', WAH4H: 'WAHter', WAH4PCE: 'WAH4PCE', WAHrden_Portal: 'WAHrden' } as const;
+
 /** WAH4Security kit. One signed-in session with an End session action; ending asks for confirmation first. */
 export function SessionRow({ session, onEnd }: { session: SessionEntry; onEnd: (id: string) => void }) {
   const [confirm, setConfirm] = useState(false);
@@ -113,7 +116,7 @@ export function SessionRow({ session, onEnd }: { session: SessionEntry; onEnd: (
     <article className="wah-eventrow" aria-label={`${session.person}, ${session.device}`}>
       <div className="wah-eventrow__main">
         <h3 className="wah-eventrow__title">{session.person}</h3>
-        <p className="wah-caption">{session.facility} · {session.app.replace('_', ' ')}</p>
+        <p className="wah-caption">{session.facility} · {APP_NAME[session.app]}</p>
         <p className="wah-caption">{session.device} · {session.browser} · IP {session.ip}</p>
         <p className="wah-caption">Signed in {formatDateTime(session.signedInAt)} · Last active {formatDateTime(session.lastActiveAt)}</p>
       </div>

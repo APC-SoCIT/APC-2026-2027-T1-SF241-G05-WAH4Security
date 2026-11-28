@@ -60,7 +60,7 @@ export function Modules() {
             ) : m.state === 'not-on' && hasPending(m.id) ? (
               <p className="wah-module__meta">Waiting in Approvals. The module stays off until the request is approved and applied.</p>
             ) : m.state === 'not-on' ? (
-              <p className="wah-module__meta">Not on. Ask for it and a central administrator reviews the request. Your other records are not affected.</p>
+              <p className="wah-module__meta">Not on. Ask for it and a Super Admin reviews the request. Your other records are not affected.</p>
             ) : (
               <MeterList items={[{ label: `Available at ${m.facilities} of ${clientFacilities} facilities`, value: Math.round((m.facilities / clientFacilities) * 100) }]} />
             )}

@@ -4,9 +4,9 @@ import type {
   AuditActorType, AuditEvent, AuditSeverity, ChangeRequest, EventGroup, ModuleEntry, Scope, SessionEntry, UserAccount,
 } from './types';
 
-/** The signed-in person. Scope follows the account: the Supervisory role (WAH Central Administrator) sees every WAH group; Administrators see their own. */
+/** The signed-in person. Scope follows the account: the Super Admin role (Supervisory in the client's questionnaire) sees every WAH group; Administrators see their own. */
 export interface Me { name: string; role: string; roleIds: string[]; email: string; canSwitchScope: boolean }
-export const DEFAULT_ME: Me = { name: 'WAH Central Administrator', role: 'Supervisory', roleIds: ['supervisory'], email: 'admin@wah.gov.ph', canSwitchScope: true };
+export const DEFAULT_ME: Me = { name: 'Super Administrator', role: 'Super Admin', roleIds: ['supervisory'], email: 'admin@wah.gov.ph', canSwitchScope: true };
 
 interface State {
   signedIn: boolean;
