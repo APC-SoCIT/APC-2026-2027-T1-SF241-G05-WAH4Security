@@ -38,6 +38,10 @@ Views: SSO sign-in, governance overview, module registry for WAH4Clinic and WAH4
 
 Design token values were sampled from screenshots of the Figma file, so they are approximations until the official tokens are applied. See [`app/wahrden-ui/docs/DESIGN-TOKENS.md`](app/wahrden-ui/docs/DESIGN-TOKENS.md) and [`app/wahrden-ui/README.md`](app/wahrden-ui/README.md).
 
+## Deploy the UI to Vercel
+
+In Vercel choose **Add New, Project**, import this repository, and set **Root Directory** to `app/wahrden-ui`. The build settings come from `app/wahrden-ui/vercel.json` (build `npm run build`, output `dist`). The app uses hash routes, so no rewrite rules are needed. Each push to a branch gets its own preview link; pushes to `main` update the production link.
+
 ## Regenerate the database files and diagrams
 
 ```bash
