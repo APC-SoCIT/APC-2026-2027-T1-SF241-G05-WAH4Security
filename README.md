@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/branding/WAH4Security_logo.png" alt="WAH4Security logo" width="160"></p>
+
 # WAH4Security
 
 Stored here are the files pertaining to the WAH4Security team's, TheseCAYA, project.
@@ -18,7 +20,7 @@ Current baseline: **WAHrden v10.4** (locked 15 October 2026). Stack: Next.js por
 | [`app/wahrden-ui/`](app/wahrden-ui/) | WAHrden front-end prototype (React + TypeScript), aligned with v10.4 |
 | [`database/`](database/) | `mysql/` schema (19 tables), `mongodb/` audit store, `tests/` constraint and validator tests |
 | [`diagrams/`](diagrams/) | `use-case/` (12 UCDs), `activity-swimlane/` (21 swimlanes by module), `erd/`, `c4/` (levels 1 to 4). Each diagram has `.puml` source, `.png` and `.svg` |
-| [`docs/`](docs/) | `final-paper/` (v10.4 alignment, UCDFD amendments, deliverables guide) and the course folders `CSPROJ`, `INTSDEV`, `MSYADD1`, `PROJMAN` |
+| [`docs/`](docs/) | `branding/` (logo), `final-paper/` (v10.4 alignment, UCDFD amendments, deliverables guide) and the course folders `CSPROJ`, `INTSDEV`, `MSYADD1`, `PROJMAN` |
 | [`scripts/`](scripts/) | Generators for the UCDs and the ERD / MySQL / MongoDB files, and the PlantUML label linter |
 | [`archive/`](archive/) | Earlier drafts and superseded files, kept for history only |
 
