@@ -246,7 +246,7 @@
   .wah-toasts { left: auto; bottom: var(--space-5); width: 24rem; }
 }
 
-.wah-brandmark { display: inline-grid; place-items: center; flex: none; background: var(--color-action-primary); color: #fff; }
+.wah-brandmark { overflow: hidden; display: inline-grid; place-items: center; flex: none; background: var(--color-action-primary); color: #fff; }
 
 /* ---------- PageHeader, Subnav, StepHeader ---------- */
 .wah-pageheader { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-3) var(--space-5); }
