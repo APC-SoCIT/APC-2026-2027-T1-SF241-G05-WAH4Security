@@ -1,4 +1,5 @@
 import { useState, type ReactNode } from 'react';
+import { canOpen, isAdminRole } from '../../lib/access';
 import { Icon, type IconName } from '../../lib/icons';
 import { navigate } from '../../lib/router';
 import { useStore } from '../../lib/store';
@@ -9,7 +10,7 @@ import { ComfortPanel } from '../kit/ComfortPanel';
 import { scopeLabel } from '../kit/ScopeSwitcher';
 import { BrandMark } from './BrandMark';
 
-interface NavDef { href: string; match: string; label: string; icon: IconName; countKey?: 'approvals' }
+interface NavDef { href: string; match: string; label: string; icon: IconName; countKey?: 'approvals'; personnelOnly?: boolean }
 
 /** Data-driven navigation. In production each role fills this list; the shell never changes. Keep one-word labels. */
 const NAV: NavDef[] = [
@@ -18,6 +19,7 @@ const NAV: NavDef[] = [
   { href: '/access/users', match: '/access', label: 'Access', icon: 'people' },
   { href: '/approvals', match: '/approvals', label: 'Approvals', icon: 'approvals', countKey: 'approvals' },
   { href: '/more', match: '/more', label: 'More', icon: 'menu' },
+  { href: '/portal', match: '/portal', label: 'Portal', icon: 'home', personnelOnly: true },
 ];
 
 function isActive(path: string, item: NavDef): boolean {
@@ -30,6 +32,7 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
   const { scope, requests, dispatch, me } = useStore();
   const [comfortOpen, setComfortOpen] = useState(false);
   const waiting = requests.filter((r) => r.status === 'pending').length;
+  const items = NAV.filter((i) => (i.personnelOnly ? !isAdminRole(me.roleIds) : canOpen(i.href, me.roleIds)));
 
   const signOut = () => { dispatch({ type: 'signOut' }); navigate('/login'); };
   const accountItems = [
@@ -58,7 +61,7 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
         </div>
         <p className="wah-caption">{scopeLabel(scope)}</p>
         <nav className="wah-sidebar__nav" aria-label="Main">
-          {NAV.map((item) => (
+          {items.map((item) => (
             <a key={item.href} className="wah-sidenav" href={`#${item.href}`} aria-current={isActive(path, item) ? 'page' : undefined}>
               <Icon name={item.icon} />
               <span className="wah-sidenav__label">{item.label}</span>
@@ -84,7 +87,7 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
       </main>
 
       <nav className="wah-bottomnav" aria-label="Main">
-        {NAV.map((item) => (
+        {items.map((item) => (
           <a key={item.href} className="wah-navitem" href={`#${item.href}`} aria-current={isActive(path, item) ? 'page' : undefined}>
             <Icon name={item.icon} />
             {item.label}

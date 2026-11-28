@@ -5,6 +5,7 @@ import { EmptyState } from '../components/ui/Feedback';
 import { TextInput } from '../components/ui/Form';
 import { FilterPill, Subnav } from '../components/ui/Nav';
 import { ListRow, PageHeader, SectionCard, StatTile } from '../components/ui/Surface';
+import { useCan } from '../lib/access';
 import { plural } from '../lib/format';
 import { inScope, useStore } from '../lib/store';
 import { useToast } from '../lib/toast';
@@ -20,6 +21,7 @@ export const MORE_TABS = [
 
 /** Overflow list of everything else the role can open. */
 export function More() {
+  const can = useCan();
   return (
     <>
       <PageHeader title="More" description="Everything else you can open in WAHrden." />
@@ -29,15 +31,17 @@ export function More() {
           <ListRow href="/audit" title="Audit log" detail="Who did what, where, when, how serious it was, and whether access was allowed." />
         </div>
       </SectionCard>
-      <SectionCard title="Insight" description="Numbers and reports for governance." flush headingId="insight">
-        <div className="wah-list">
-          <ListRow href="/analytics" title="Analytics" detail="Sign-in trends, role mix, module adoption, devices and security metrics." />
-          <ListRow href="/reports" title="Reports" detail="Generate and download governance reports." />
-        </div>
-      </SectionCard>
+      {can.open('/analytics') ? (
+        <SectionCard title="Insight" description="Numbers and reports for governance." flush headingId="insight">
+          <div className="wah-list">
+            <ListRow href="/analytics" title="Analytics" detail="Sign-in trends, role mix, module availability, devices and security metrics." />
+            <ListRow href="/reports" title="Reports" detail="Generate and download governance reports." />
+          </div>
+        </SectionCard>
+      ) : null}
       <SectionCard title="Other" description="Policies and the personnel view." flush headingId="other">
         <div className="wah-list">
-          <ListRow href="/settings" title="Settings" detail="Sign-in, password, session and security policies." />
+          {can.open('/settings') ? <ListRow href="/settings" title="Settings" detail="Sign-in, password, session and security policies." /> : null}
           <ListRow href="/portal" title="Personnel portal" detail="Preview what healthcare personnel see after signing in." />
         </div>
       </SectionCard>

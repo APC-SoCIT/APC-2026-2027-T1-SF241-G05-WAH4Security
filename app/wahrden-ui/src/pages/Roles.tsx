@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Alert } from '../components/ui/Feedback';
 import { Subnav } from '../components/ui/Nav';
-import { ListRow, PageHeader, SectionCard } from '../components/ui/Surface';
+import { FactList, ListRow, PageHeader, SectionCard } from '../components/ui/Surface';
 import { RESPONSIBILITIES, ROLES, ROLE_ACCESS } from '../lib/data';
 import { plural } from '../lib/format';
 import { useStore } from '../lib/store';
@@ -18,7 +18,7 @@ export function Roles() {
   const [roleId, setRoleId] = useState(ROLES[0]?.id ?? 'supervisory');
   const role = ROLES.find((r) => r.id === roleId) ?? ROLES[0];
   const access = role ? ROLE_ACCESS[role.id] : undefined;
-  const holders = (id: string) => users.filter((u) => u.roleId === id).length;
+  const holders = (id: string) => users.filter((u) => u.roleIds.includes(id)).length;
 
   return (
     <>
@@ -51,6 +51,11 @@ export function Roles() {
               {(access?.functions ?? []).map((f) => <li key={f}>{f}</li>)}
             </ul>
           </SectionCard>
+          {role ? (
+            <SectionCard title="In the other WAH apps" description="The closest role name in each app. To be confirmed with those teams." headingId="role-apps">
+              <FactList facts={[{ label: 'WAH4C', value: role.appRoles.wah4c }, { label: 'WAH4H', value: role.appRoles.wah4h }]} />
+            </SectionCard>
+          ) : null}
         </div>
       </div>
 
@@ -58,13 +63,15 @@ export function Roles() {
         <div className="wah-scroll">
           <table className="wah-matrix">
             <caption className="wah-sr-only">Modules and functions for each role</caption>
-            <thead><tr><th scope="col">Role</th><th scope="col">Modules</th><th scope="col">Functions</th></tr></thead>
+            <thead><tr><th scope="col">Role</th><th scope="col">Modules</th><th scope="col">Functions</th><th scope="col">In WAH4C</th><th scope="col">In WAH4H</th></tr></thead>
             <tbody>
               {ROLES.map((r) => (
                 <tr key={r.id}>
                   <th scope="row">{r.name}</th>
                   <td>{ROLE_ACCESS[r.id]?.modules.join(', ')}</td>
                   <td>{ROLE_ACCESS[r.id]?.functions.join(', ')}</td>
+                  <td>{r.appRoles.wah4c}</td>
+                  <td>{r.appRoles.wah4h}</td>
                 </tr>
               ))}
             </tbody>

@@ -66,6 +66,8 @@ export interface Role {
   scope: RoleScope;
   summary: string;
   groups: GroupId[];
+  /** The closest role name in each app, from the WAH4C prototype and the WAH4H v2 use cases. To be confirmed with those teams. */
+  appRoles: { wah4c: string; wah4h: string };
 }
 
 /** What a role may open and do, in the client's own words (Section 7). The client called this matrix an example, so it is display-only. */
@@ -80,7 +82,8 @@ export interface UserAccount {
   email: string;
   /** users.registered_recovery_email is nullable; used by UC-ASS-02 Recover Account Access. */
   recoveryEmail: string | null;
-  roleId: string;
+  /** A person can hold several roles at one facility (WAH4C already works this way). The first is the main role. */
+  roleIds: string[];
   facilityId: string;
   group: GroupId;
   status: AccountStatus;
