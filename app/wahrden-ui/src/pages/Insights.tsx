@@ -15,7 +15,7 @@ const LOGINS = [
   { label: 'Apr', value: 11900, extra: 190 }, { label: 'May', value: 14300, extra: 340 }, { label: 'Jun', value: 16800, extra: 210 },
 ];
 const FACILITY_USE = [
-  ['QC Health Dept', 92], ['Pasig Valley Hospital', 90], ['Marikina Medical Center', 88], ['Rizal Provincial Hospital', 84],
+  ['QC Health Dept', 92], ['Pasig Valley Clinic', 90], ['Marikina Maternal Clinic', 88], ['Rizal Animal Bite Center', 84],
   ['Nueva Ecija Provincial Hospital', 81], ['San Jose RHU', 74], ['Taguig Health Center', 67],
 ] as const;
 const DEVICES = [
