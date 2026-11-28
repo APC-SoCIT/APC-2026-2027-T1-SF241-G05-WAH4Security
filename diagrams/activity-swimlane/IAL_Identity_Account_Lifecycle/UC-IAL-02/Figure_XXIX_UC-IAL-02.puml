@@ -1,0 +1,194 @@
+@startuml UC-IAL-02
+' =====================================================================
+' UC-IAL-02 — Change User Account Status | Activity Swimlane | WAHrden v10.4
+' Source: WAHrden_UCDFD_v10.4 Table 2; Questionnaire Section 5
+' Stack: Next.js portal -> NestJS API -> MySQL 8.0 / MongoDB (audit)
+' =====================================================================
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam conditionStyle inside
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #2F5B8C
+skinparam ActivityDiamondBackgroundColor #FFF4D6
+skinparam ActivityDiamondBorderColor #B08900
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #FFF9DB
+skinparam NoteBorderColor #D6B656
+
+title UC-IAL-02 — Change User Account Status (Module 1: Identity & Account Lifecycle)
+
+|WAH Central Administrator|
+|WAHrden System (NestJS API)|
+|Database / Audit (MySQL / MongoDB)|
+
+' ---------------------------------------------------------------------
+' A. Administrator-initiated status change (Main Flow, AF-01, AF-02)
+' ---------------------------------------------------------------------
+|WAH Central Administrator|
+start
+:1.0 Access centralized account administration
+to change an account lifecycle status;
+
+|WAHrden System (NestJS API)|
+:1.1 Verify authority to manage
+account lifecycle status;
+if (Authorized?) then (No [EF-01])
+  |Database / Audit (MySQL / MongoDB)|
+  :MongoDB insertOne audit_logs
+  (outcome Denied);
+  |WAHrden System (NestJS API)|
+  :EF-01 Deny the operation —
+  account status unchanged;
+  end
+else (Yes)
+endif
+:1.2 Present account search
+and selection function;
+
+repeat
+  |WAH Central Administrator|
+  :2.0 Enter search criteria;
+  |Database / Audit (MySQL / MongoDB)|
+  :MySQL SELECT users
+  matching the criteria;
+  |WAHrden System (NestJS API)|
+  :2.1 Search identities/accounts
+  and present matching results;
+  backward:EF-02 Inform administrator —
+  revise criteria (or cancel);
+repeat while (No matching account?) is (Yes [EF-02]) not (No)
+
+|WAH Central Administrator|
+:2.2 Select the centralized user account;
+|WAHrden System (NestJS API)|
+:2.3 Present current lifecycle status and
+applicable status information;
+
+|WAH Central Administrator|
+:3.0 Select the lifecycle status change;
+if (Requested status?) then (Active [AF-01])
+  :AF-01 Activate or reactivate
+  (including a previously Inactive
+  or Deactivated account);
+else (Inactive or Deactivated [AF-02])
+  :AF-02 Set Inactive or Deactivated;
+endif
+
+|WAHrden System (NestJS API)|
+:3.1 Evaluate the requested change
+against the lifecycle rules;
+if (Transition valid?) then (No [EF-03])
+  :EF-03 Present invalid-transition result —
+  account status unchanged;
+  end
+else (Yes)
+endif
+:3.2 Present the requested change and its effect
+(Deactivated: active sessions invalidated,
+Inactive: sessions, roles and access kept);
+
+|WAH Central Administrator|
+if (Confirm change?) then (No [EF-04])
+  :EF-04 Cancel — existing
+  status left unchanged;
+  end
+else (Yes)
+  :3.3 Review and confirm the
+  status change;
+endif
+
+|WAHrden System (NestJS API)|
+:4.0 Apply the validated status, retaining the
+centralized identity and history
+(Deactivation is not deletion);
+|Database / Audit (MySQL / MongoDB)|
+:MySQL UPDATE users
+SET account_status = requested status;
+if (Update succeeded?) then (No [EF-05])
+  :MongoDB insertOne audit_logs
+  (outcome Failure);
+  |WAHrden System (NestJS API)|
+  :EF-05 Inform administrator —
+  existing status retained;
+  end
+else (Yes)
+endif
+
+|WAHrden System (NestJS API)|
+:4.1 Apply session effect of the resulting status;
+if (Resulting status?) then (Deactivated)
+  |Database / Audit (MySQL / MongoDB)|
+  :MySQL UPDATE user_sessions
+  SET session_status = 'Invalidated_By_Deactivation',
+  terminated_at = NOW()
+  WHERE user_id = ? AND session_status = 'Active';
+else (Inactive or Active)
+  |WAHrden System (NestJS API)|
+  :No session change — active sessions,
+  roles, permissions and facility
+  assignments remain unchanged;
+endif
+
+|WAHrden System (NestJS API)|
+:4.2 Record the status change
+and resulting state;
+|Database / Audit (MySQL / MongoDB)|
+:MongoDB insertOne audit_logs
+(actor_type User, UC-IAL-02, CHANGE_STATUS,
+previous/resulting state, outcome Success);
+|WAHrden System (NestJS API)|
+:4.3 Present the resulting
+lifecycle status;
+|WAH Central Administrator|
+stop
+
+' ---------------------------------------------------------------------
+' B. Automatic 51-consecutive-day inactivity transition
+'    (UC-IAL-02 Description, Trigger and Success Postconditions —
+'     the UCDFD gives this process no numbered steps)
+' ---------------------------------------------------------------------
+|WAHrden System (NestJS API)|
+start
+:[Auto] Scheduled daily evaluation
+(AccountInactivityScheduler, actor_type System);
+note left
+  <b>B. Automatic 51-consecutive-day inactivity</b>
+  Separate system trigger (UC-IAL-02 Description,
+  Trigger and Success Postconditions). The UCDFD
+  gives this process no numbered steps.
+end note
+|Database / Audit (MySQL / MongoDB)|
+:MySQL SELECT user_id FROM users
+WHERE account_status = 'Active'
+AND COALESCE(last_successful_login_at, created_at)
+<= NOW() - INTERVAL 51 DAY;
+|WAHrden System (NestJS API)|
+if (Eligible Active accounts found?) then (No)
+  stop
+else (Yes)
+endif
+:[Auto] Change each eligible account
+from Active to Inactive;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL UPDATE users SET account_status = 'Inactive'
+WHERE user_id IN (eligible) AND account_status = 'Active';
+note right
+  NOT changed by the automatic transition:
+  user_sessions (no invalidation),
+  user_facility_assignments, user_access_assignments,
+  user_assignment_permissions, role_permissions.
+end note
+:MongoDB insertOne audit_logs per account
+(actor_type System, UC-IAL-02, AUTO_INACTIVATE,
+outcome Success);
+|WAHrden System (NestJS API)|
+stop
+
+note right
+  Alignment note: Table X AF-01 and AF-02 are amended
+  to continue at Step 3.2 (Final Paper Alignment,
+  change 15), so the 3.2-3.3 confirmation and EF-04
+  (base step 3.3) apply to every transition.
+end note
+@enduml

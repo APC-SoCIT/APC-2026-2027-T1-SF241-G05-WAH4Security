@@ -1,0 +1,129 @@
+@startuml UC-AGA-03
+' =====================================================================
+' UC-AGA-03 — Request Facility User Onboarding | Activity Swimlane | WAHrden v10.4
+' Source: WAHrden_UCDFD_v10.4 Table 10; Questionnaire Section 6
+' Stack: Next.js Admin Portal -> NestJS API -> MySQL 8.0 / MongoDB (audit)
+' =====================================================================
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam conditionStyle inside
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #2F5B8C
+skinparam ActivityDiamondBackgroundColor #FFF4D6
+skinparam ActivityDiamondBorderColor #B08900
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #FFF9DB
+skinparam NoteBorderColor #D6B656
+
+title UC-AGA-03 — Request Facility User Onboarding (Module 3, Submodule 3.2 ARG)
+
+|Facility Administrator|
+|WAHrden System (NestJS API)|
+|Database / Audit (MySQL / MongoDB)|
+
+|Facility Administrator|
+start
+:1.0 Access the facility-user
+onboarding request function;
+
+|WAHrden System (NestJS API)|
+:1.1 Verify authority and establish the
+authorized facility scope;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL SELECT user_facility_assignments
+JOIN user_access_assignments, roles
+WHERE role_scope = 'Facility_Admin'
+AND assignment_status = 'Active';
+|WAHrden System (NestJS API)|
+if (Authority and facility scope?) then (No [EF-01])
+  |Database / Audit (MySQL / MongoDB)|
+  :MongoDB insertOne audit_logs
+  (outcome Denied);
+  |WAHrden System (NestJS API)|
+  :EF-01 Do not allow the request
+  to proceed;
+  end
+else (Yes)
+endif
+:1.2 Present onboarding-request requirements
+for the authorized facility;
+
+repeat
+  |Facility Administrator|
+  :2.0 Provide prospective-user and requested
+  facility/access information (employee name,
+  email, contact number, position/job title,
+  professional role, facility, requested role,
+  service/module access, permissions, reason,
+  effective date — supporting document optional);
+  |WAHrden System (NestJS API)|
+  :2.1 Validate completeness, validity
+  and facility scope;
+  if (Facility within authorized scope?) then (No [EF-03])
+    |Database / Audit (MySQL / MongoDB)|
+    :MongoDB insertOne audit_logs
+    (outcome Denied);
+    |WAHrden System (NestJS API)|
+    :EF-03 Do not submit the request
+    for centralized review;
+    end
+  else (Yes)
+  endif
+  |WAHrden System (NestJS API)|
+  backward:EF-02 Identify the issue — not placed
+  in Pending; information may be corrected;
+repeat while (Incomplete or invalid?) is (Yes [EF-02]) not (No)
+
+|WAHrden System (NestJS API)|
+:2.2 Present the validated request for
+review and submission confirmation;
+
+|Facility Administrator|
+if (Confirm submission?) then (No [EF-04])
+  :EF-04 Cancel — not Pending, no account
+  or access assignment created;
+  end
+else (Yes)
+  :3.0 Review and confirm submission;
+endif
+
+|WAHrden System (NestJS API)|
+:3.1 Record the confirmed request in
+Pending state for centralized review;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL transaction:
+INSERT governance_requests
+(FACILITY_USER_ONBOARDING, request_status 'Pending')
+INSERT onboarding_request_details
+INSERT onboarding_requested_modules / permissions;
+if (Committed?) then (No [EF-05])
+  :Rollback;
+  :MongoDB insertOne audit_logs
+  (outcome Failure);
+  |WAHrden System (NestJS API)|
+  :EF-05 Request not presented as submitted
+  or Pending — no account or access created;
+  end
+else (Yes)
+endif
+
+|WAHrden System (NestJS API)|
+:3.2 Record the submission and
+resulting Pending status;
+|Database / Audit (MySQL / MongoDB)|
+:MongoDB insertOne audit_logs
+(UC-AGA-03, SUBMIT_ONBOARDING_REQUEST,
+outcome Success);
+|WAHrden System (NestJS API)|
+:3.3 Present the successful
+submission result;
+note right
+  Submission creates no centralized account
+  and no access assignment. Facility
+  Administrators cannot create accounts
+  directly (Questionnaire Section 6).
+end note
+|Facility Administrator|
+stop
+@enduml

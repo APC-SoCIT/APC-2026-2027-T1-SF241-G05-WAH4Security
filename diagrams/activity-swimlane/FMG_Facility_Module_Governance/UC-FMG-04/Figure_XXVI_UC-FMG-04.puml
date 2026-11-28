@@ -1,0 +1,131 @@
+@startuml UC-FMG-04
+' =====================================================================
+' UC-FMG-04 — Request Facility Module Change | Activity Swimlane | WAHrden v10.4
+' Source: WAHrden_UCDFD_v10.4 Table 18
+' Stack: Next.js Admin Portal -> NestJS API -> MySQL 8.0 / MongoDB (audit)
+' =====================================================================
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam conditionStyle inside
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #2F5B8C
+skinparam ActivityDiamondBackgroundColor #FFF4D6
+skinparam ActivityDiamondBorderColor #B08900
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #FFF9DB
+skinparam NoteBorderColor #D6B656
+
+title UC-FMG-04 — Request Facility Module Change (Module 4, Submodule 4.2 Module Availability Governance)
+
+|Facility Administrator|
+|WAHrden System (NestJS API)|
+|Database / Audit (MySQL / MongoDB)|
+
+|Facility Administrator|
+start
+:1.0 Access the facility module-change
+request function;
+
+|WAHrden System (NestJS API)|
+:1.1 Verify authority and establish the
+authorized facility scope;
+if (Authority and facility scope?) then (No [EF-01])
+  |Database / Audit (MySQL / MongoDB)|
+  :MongoDB insertOne audit_logs
+  (outcome Denied);
+  |WAHrden System (NestJS API)|
+  :EF-01 Authority/facility-scope
+  denial result;
+  end
+else (Yes)
+endif
+|Database / Audit (MySQL / MongoDB)|
+:MySQL SELECT facility_module_availabilities
+JOIN service_modules
+WHERE facility_id = authorized facility;
+|WAHrden System (NestJS API)|
+:1.2 Present the current facility-specific module
+information for the authorized facility;
+
+repeat
+  |Facility Administrator|
+  :2.0 Initiate the request and specify the module
+  and requested change (module_change_type: Add,
+  Remove, Enable, Disable, Modify_Configuration);
+  :2.1 Provide the required request information
+  and, where applicable, the supporting reason;
+  |WAHrden System (NestJS API)|
+  :2.2 Validate completeness, validity and
+  consistency with the authorized facility scope;
+  if (Issue found?) then (Yes [EF-02 / EF-03 / EF-04])
+    |Facility Administrator|
+    if (Revise or cancel?) then (Cancel)
+      :Cancel the request — not
+      placed in Pending;
+      end
+    else (Revise)
+    endif
+  else (No)
+  endif
+  |WAHrden System (NestJS API)|
+  backward:EF-02 Incomplete or invalid / EF-03 outside
+  authorized facility scope (audited as Denied) / EF-04
+  conflicting with governance constraints — identify the
+  issue, Facility Administrator revises the request;
+repeat while (Issue found?) is (Yes [EF-02 / EF-03 / EF-04]) not (No)
+
+:3.0 Present the validated proposed
+module-change request;
+
+|Facility Administrator|
+if (Confirm submission?) then (No [EF-05])
+  :EF-05 Cancel — request not placed
+  in Pending centralized review;
+  end
+else (Yes)
+  :3.1 Review and confirm submission
+  for centralized review;
+endif
+
+|WAHrden System (NestJS API)|
+:4.0 Create the module-change request in
+Pending state for centralized review;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL transaction:
+INSERT governance_requests
+(FACILITY_MODULE_CHANGE, request_status 'Pending')
+INSERT module_change_request_details
+(target_module_id, module_change_type,
+supporting_reason);
+if (Committed?) then (No [EF-06])
+  :Rollback;
+  :MongoDB insertOne audit_logs
+  (outcome Failure);
+  |WAHrden System (NestJS API)|
+  :EF-06 Not established in Pending —
+  inform the Facility Administrator;
+  end
+else (Yes)
+endif
+
+|WAHrden System (NestJS API)|
+:4.1 Record the submitted request
+and resulting Pending state;
+|Database / Audit (MySQL / MongoDB)|
+:MongoDB insertOne audit_logs
+(UC-FMG-04, SUBMIT_MODULE_CHANGE_REQUEST,
+facility_id, outcome Success);
+|WAHrden System (NestJS API)|
+:4.2 Present the submitted request
+and its Pending status;
+note right
+  Submission does not change
+  facility_module_availabilities. The facility's
+  module availability is unchanged until a WAH
+  Central Administrator decides the request
+  (UC-FMG-05) and separately applies it (UC-FMG-03).
+end note
+|Facility Administrator|
+stop
+@enduml

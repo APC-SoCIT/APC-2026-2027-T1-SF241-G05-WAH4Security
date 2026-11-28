@@ -1,0 +1,126 @@
+@startuml UC-OSO-02
+' =====================================================================
+' UC-OSO-02 — Generate Operational Report | Activity Swimlane | WAHrden v10.4
+' Source: WAHrden_UCDFD_v10.4 Table 21
+' Stack: Next.js Admin Portal -> NestJS API -> MySQL 8.0 / MongoDB (audit)
+' =====================================================================
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam conditionStyle inside
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #2F5B8C
+skinparam ActivityDiamondBackgroundColor #FFF4D6
+skinparam ActivityDiamondBorderColor #B08900
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #FFF9DB
+skinparam NoteBorderColor #D6B656
+
+title UC-OSO-02 — Generate Operational Report (Module 5)
+
+|WAH Central Administrator|
+|WAHrden System (NestJS API)|
+|Database / Audit (MySQL / MongoDB)|
+
+|WAH Central Administrator|
+start
+:1.0 Access the operational
+reporting function;
+
+|WAHrden System (NestJS API)|
+:1.1 Verify authority to generate
+operational reports;
+if (Authorized?) then (No [EF-01])
+  |Database / Audit (MySQL / MongoDB)|
+  :MongoDB insertOne audit_logs
+  (outcome Denied);
+  |WAHrden System (NestJS API)|
+  :EF-01 Deny the reporting action;
+  end
+else (Yes)
+endif
+:1.2 Present available report information,
+scope and configuration options;
+
+repeat
+  |WAH Central Administrator|
+  :2.0 Select the report scope, type or
+  information to be represented;
+  :2.1 Specify supported report criteria
+  (date range, facility context,
+  information category);
+  |WAHrden System (NestJS API)|
+  :2.2 Present the selected scope and
+  criteria for review before generation;
+  |WAH Central Administrator|
+  if (Action at 2.3?) then (Cancel [EF-05])
+    :EF-05 Cancel — report not generated,
+    maintained information unchanged;
+    end
+  elseif (Revise [AF-01]) then
+    :AF-01 Change the selected scope or
+    criteria — return to Step 2.0 or 2.1;
+  else (Generate)
+    :2.3 Review the scope and criteria
+    and initiate report generation;
+    |WAHrden System (NestJS API)|
+    :3.0 Validate scope and criteria against
+    reporting and authorization requirements;
+    if (Criteria valid and in scope?) then (No [EF-02])
+      :EF-02 Identify the issue —
+      administrator revises the criteria;
+    else (Yes)
+      |Database / Audit (MySQL / MongoDB)|
+      :Read-only retrieval:
+      MySQL SELECT (governed tables in scope)
+      MongoDB aggregate audit_logs (criteria);
+      |WAHrden System (NestJS API)|
+      :3.1 Identify and retrieve the matching
+      WAHrden-maintained information;
+      if (Matching information found?) then (No [EF-03])
+        :EF-03 Present the no-information result —
+        administrator revises scope or criteria;
+      else (Yes)
+      endif
+    endif
+  endif
+  |WAHrden System (NestJS API)|
+  backward:Return to Step 2.0 / 2.1
+  (AF-01, EF-02, EF-03);
+repeat while (Revision needed?) is (Yes [AF-01 / EF-02 / EF-03]) not (No)
+
+|WAHrden System (NestJS API)|
+:3.2 Generate the operational report
+from the retrieved information;
+if (Generated?) then (No [EF-04])
+  |Database / Audit (MySQL / MongoDB)|
+  :MongoDB insertOne audit_logs
+  (outcome Failure);
+  |WAHrden System (NestJS API)|
+  :EF-04 Report not presented as
+  generated — administrator informed;
+  end
+else (Yes)
+endif
+
+:3.3 Record the report-generation activity
+and applicable report context;
+|Database / Audit (MySQL / MongoDB)|
+:MongoDB insertOne audit_logs
+(UC-OSO-02, GENERATE_OPERATIONAL_REPORT,
+scope, criteria, outcome Success);
+|WAHrden System (NestJS API)|
+:4.0 Present the generated operational report;
+note right
+  <b>Read-only reporting</b>
+  The report is built in the NestJS API from
+  read-only queries. No governed MySQL row is
+  inserted, updated or deleted. The audit
+  insert at Step 3.3 is the only write.
+end note
+
+|WAH Central Administrator|
+:4.1 Review the generated report for management
+and operational decision-making;
+stop
+@enduml

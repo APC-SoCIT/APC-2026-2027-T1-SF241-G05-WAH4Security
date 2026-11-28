@@ -1,0 +1,155 @@
+@startuml UC-ASS-02
+' =====================================================================
+' UC-ASS-02 — Recover Account Access | Activity Swimlane | WAHrden v10.4
+' Source: WAHrden_UCDFD_v10.4 Table 5; Questionnaire Section 5 (email recovery)
+' Stack: Next.js portal -> NestJS API -> MySQL 8.0 / MongoDB (audit)
+' =====================================================================
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam conditionStyle inside
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #2F5B8C
+skinparam ActivityDiamondBackgroundColor #FFF4D6
+skinparam ActivityDiamondBorderColor #B08900
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #FFF9DB
+skinparam NoteBorderColor #D6B656
+
+title UC-ASS-02 — Recover Account Access (Module 2: Authentication & Session Security)
+
+|WAH Service User|
+|WAHrden System (NestJS API)|
+|Database / Audit (MySQL / MongoDB)|
+
+|WAH Service User|
+start
+:1.0 Indicate that normal authentication cannot
+be completed and initiate account recovery;
+
+|WAHrden System (NestJS API)|
+:1.1 Present the recovery capability and request
+the information needed to identify the request;
+
+|WAH Service User|
+:2.0 Provide the information that identifies
+the centralized identity;
+
+|WAHrden System (NestJS API)|
+:2.1 Establish the centralized identity and recovery
+context and check for registered recovery information;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL SELECT user_id, registered_recovery_email,
+device_auth_enabled FROM users WHERE email_address = ?;
+|WAHrden System (NestJS API)|
+if (Identity and registered recovery\ninformation available?) then (No [EF-01])
+  |Database / Audit (MySQL / MongoDB)|
+  :MongoDB insertOne audit_logs
+  (outcome Failure);
+  |WAHrden System (NestJS API)|
+  :EF-01 Do not continue the recovery process;
+  end
+else (Yes)
+endif
+
+:2.2 Initiate recovery verification using the
+registered recovery information only
+(one-time code / link sent to
+registered_recovery_email);
+
+|WAH Service User|
+:2.3 Provide the verification information or
+perform the required verification action;
+
+|WAHrden System (NestJS API)|
+:2.4 Verify the request using the registered
+recovery information/process;
+if (Verified?) then (No [EF-02])
+  |Database / Audit (MySQL / MongoDB)|
+  :MongoDB insertOne audit_logs
+  (outcome Failure);
+  |WAHrden System (NestJS API)|
+  :EF-02 Do not permit recovery to proceed;
+  end
+else (Yes)
+endif
+
+if (Additional verification required\nby the security implementation?) then (Yes)
+  :2.5 Request additional verification
+  (device authentication);
+  |WAH Service User|
+  :2.6 Complete the additional verification;
+  |WAHrden System (NestJS API)|
+  :2.7 Verify the additional information;
+  if (Verified?) then (No [EF-03])
+    |Database / Audit (MySQL / MongoDB)|
+    :MongoDB insertOne audit_logs
+    (outcome Failure);
+    |WAHrden System (NestJS API)|
+    :EF-03 Do not restore account access;
+    end
+  else (Yes)
+  endif
+else (No)
+endif
+
+:3.0 Present the recovery action required to
+restore or re-establish authentication access;
+
+repeat
+  |WAH Service User|
+  if (Continue or cancel?) then (Cancel [EF-05])
+    :EF-05 Cancel — access and
+    credential not changed;
+    end
+  else (Continue)
+    :3.1 Provide and confirm the information
+    required to complete recovery
+    (new credential);
+  endif
+  |WAHrden System (NestJS API)|
+  :3.2 Validate the submitted recovery information
+  against the security requirements;
+  backward:EF-04 Identify the validation issue —
+  valid information may be provided;
+repeat while (Recovery information invalid?) is (Yes [EF-04]) not (No)
+
+|WAHrden System (NestJS API)|
+:4.0 Complete the verified recovery action and
+restore or re-establish authentication access;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL UPDATE users
+SET password_hash = hash(new credential)
+WHERE user_id = ?
+(account_status is NOT changed);
+if (Update succeeded?) then (No [EF-06])
+  :MongoDB insertOne audit_logs
+  (outcome Failure);
+  |WAHrden System (NestJS API)|
+  :EF-06 Inform the user — account access
+  is not restored;
+  end
+else (Yes)
+endif
+
+|WAHrden System (NestJS API)|
+:4.1 Record the account-recovery action
+and recovery result;
+|Database / Audit (MySQL / MongoDB)|
+:MongoDB insertOne audit_logs
+(UC-ASS-02, RECOVER_ACCESS, outcome Success);
+|WAHrden System (NestJS API)|
+:4.2 Present the successful
+account-recovery result;
+note right
+  Recovery is a verified self-service process, not a
+  manual administrator unlock. It does not change the
+  lifecycle status or grant authorization. Subsequent
+  authentication (UC-ASS-03) remains subject to the
+  account status (a Deactivated account still cannot
+  authenticate) and to any temporary restriction,
+  which clears automatically when it expires.
+end note
+|WAH Service User|
+stop
+@enduml

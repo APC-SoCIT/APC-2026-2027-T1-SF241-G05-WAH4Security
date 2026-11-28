@@ -1,0 +1,129 @@
+@startuml UC-AGA-01
+' =====================================================================
+' UC-AGA-01 — Configure Roles and Permissions | Activity Swimlane | WAHrden v10.4
+' Source: WAHrden_UCDFD_v10.4 Table 8; Questionnaire Section 7
+' Stack: Next.js Admin Portal -> NestJS API -> MySQL 8.0 / MongoDB (audit)
+' =====================================================================
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam conditionStyle inside
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #2F5B8C
+skinparam ActivityDiamondBackgroundColor #FFF4D6
+skinparam ActivityDiamondBorderColor #B08900
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #FFF9DB
+skinparam NoteBorderColor #D6B656
+
+title UC-AGA-01 — Configure Roles and Permissions (Module 3, Submodule 3.1 AMA)
+
+|WAH Central Administrator|
+|WAHrden System (NestJS API)|
+|Database / Audit (MySQL / MongoDB)|
+
+|WAH Central Administrator|
+start
+:1.0 Access role and permission administration
+and initiate configuration;
+
+|WAHrden System (NestJS API)|
+:1.1 Verify authorization to configure
+roles and permissions;
+if (Authorized?) then (No [EF-01])
+  |Database / Audit (MySQL / MongoDB)|
+  :MongoDB insertOne audit_logs
+  (outcome Denied);
+  |WAHrden System (NestJS API)|
+  :EF-01 Do not allow the configuration
+  to proceed;
+  end
+else (Yes)
+endif
+|Database / Audit (MySQL / MongoDB)|
+:MySQL SELECT roles, permissions,
+role_permissions, service_modules;
+|WAHrden System (NestJS API)|
+:1.2 Present existing roles, associated
+permissions and configuration options;
+
+|WAH Central Administrator|
+if (Role action?) then (Existing role [AF-01])
+  :2.0 / AF-01 Select an existing role
+  to maintain;
+else (New role [AF-02])
+  :2.0 / AF-02 Initiate a new
+  role configuration;
+endif
+
+|WAHrden System (NestJS API)|
+if (Role / configuration still available?) then (No [EF-02])
+  :EF-02 Do not apply changes to the
+  unavailable role — inform administrator;
+  end
+else (Yes)
+endif
+:2.1 Present role information and
+associated permissions for configuration;
+
+repeat
+  |WAH Central Administrator|
+  :2.2 Define or modify role information
+  (role_name, role_scope, description,
+  is_active) and associated permissions;
+  |WAHrden System (NestJS API)|
+  :3.0 Validate the proposed role and permission
+  configuration against the access model
+  (unique role_name and permission_code,
+  valid role_scope, permissions exist);
+  backward:EF-03 Do not apply — administrator
+  revises the configuration;
+repeat while (Configuration invalid?) is (Yes [EF-03]) not (No)
+
+|WAH Central Administrator|
+if (Confirm configuration?) then (No [EF-04])
+  :EF-04 Cancel — existing
+  configuration retained;
+  end
+else (Yes)
+  :3.1 Review and confirm the role
+  and permission changes;
+endif
+
+|WAHrden System (NestJS API)|
+:4.0 Apply the confirmed role and
+permission configuration;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL transaction:
+INSERT or UPDATE roles
+INSERT or UPDATE permissions
+INSERT / DELETE role_permissions links;
+if (Committed?) then (No [EF-05])
+  :Rollback — existing configuration retained;
+  :MongoDB insertOne audit_logs
+  (outcome Failure);
+  |WAHrden System (NestJS API)|
+  :EF-05 Do not present changes as applied;
+  end
+else (Yes)
+endif
+
+|WAHrden System (NestJS API)|
+:4.1 Record the configuration action
+and resulting configuration;
+|Database / Audit (MySQL / MongoDB)|
+:MongoDB insertOne audit_logs
+(UC-AGA-01, CONFIGURE_ROLE, previous/resulting
+state, outcome Success);
+|WAHrden System (NestJS API)|
+:4.2 Present the successful
+configuration result;
+note right
+  Role-permission configuration defines the access
+  model only. It assigns nothing to any user; users
+  receive facility roles through UC-AGA-02. No role
+  matrix is seeded (Questionnaire Section 7).
+end note
+|WAH Central Administrator|
+stop
+@enduml

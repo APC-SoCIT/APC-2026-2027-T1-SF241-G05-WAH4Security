@@ -1,0 +1,70 @@
+@startuml SystemContextDiagram
+' =====================================================================
+' WAHrden v10.4 — C4 Level 1: System Context
+' Baseline: WAHrden_UCDFD_v10.4, Team Decisions 1-4, WAH Batch 2 Architecture,
+'           WAH4Clinic (WAHgyu) and WAH4PCE use-case specifications
+' =====================================================================
+!include <C4/C4_Context>
+
+LAYOUT_LEFT_RIGHT()
+skinparam defaultFontName Arial
+skinparam wrapWidth 330
+
+title WAHrden v10.4 — System Context Diagram (C4 Level 1)
+
+' ---------------------------------------------------------------------
+' Human actors (LEFT)
+' ---------------------------------------------------------------------
+Person(central_admin, "WAH Central Administrator", "Acts for WAH Management. Creates and governs accounts, roles, permissions, facility access, facilities and module availability; reviews requests; terminates sessions; reviews operations and reports.")
+Person(facility_admin, "Facility Administrator", "Scoped to an assigned facility. Submits onboarding, access-change and module-change requests. Cannot create accounts or apply changes directly.")
+Person(service_user, "WAH Service User", "Healthcare personnel. Authenticates with own identity, maintains own profile and credentials, recovers access, and opens permitted WAH services.")
+
+' ---------------------------------------------------------------------
+' System in scope (CENTER)
+' ---------------------------------------------------------------------
+System(wahrden, "WAHrden Platform", "Centralized identity, access and governance layer for the WAH ecosystem. Source of truth for accounts, roles, permissions, facility access, module availability and sessions; Policy Decision Point that returns Authorized / Denied. Holds no patient or clinical data.")
+
+' ---------------------------------------------------------------------
+' External systems (RIGHT)
+' ---------------------------------------------------------------------
+System_Ext(wah4c, "WAH4Clinic (WAH4C / WAHgyu)", "Outpatient EMR. Owns its clinical data and enforces WAHrden decisions in its own domain.")
+System_Ext(wah4h, "WAH4Hospital (WAH4H)", "Hospital EMR. Owns its clinical data and enforces WAHrden decisions in its own domain.")
+System_Ext(wah4pce, "WAH4PCE (External Interoperability Service)", "EMR-to-EMR interoperability (IPaaS). Maps, validates and routes FHIR R4 / HL7 v2 payloads between WAH systems and external EMRs.")
+System_Ext(spr, "Shared Patient Registry (SPR)", "Shared service for global patient IDs, identity matching and record links. No full clinical records.")
+System_Ext(doh_ihomis, "DOH iHOMIS", "External EMR reached only through WAH4PCE.")
+System_Ext(philhealth, "PhilHealth External System", "Claims endpoint reached by WAH4C / WAH4H through the Core PhilHealth Service.")
+
+' ---------------------------------------------------------------------
+' Human interactions (left -> center)
+' ---------------------------------------------------------------------
+Rel(central_admin, wahrden, "Governs accounts, access model, facilities, modules; reviews requests; terminates sessions; reviews audit and reports", "HTTPS")
+Rel(facility_admin, wahrden, "Submits onboarding, access-change and module-change requests within facility scope", "HTTPS")
+Rel(service_user, wahrden, "Authenticates, selects a WAH service, manages credentials and recovery", "HTTPS")
+Rel(service_user, wah4c, "Uses outpatient functions after WAHrden authentication", "HTTPS")
+Rel(service_user, wah4h, "Uses hospital functions after WAHrden authentication", "HTTPS")
+
+' ---------------------------------------------------------------------
+' External system interactions (right -> center)
+' ---------------------------------------------------------------------
+Rel_Back(wahrden, wah4c, "UC-AGA-07 runtime authorization requests (enforces Authorized/Denied); UC-IAL-03 profile interaction (supporting); Facility & User Management handoff (WAHGYU-UC-02.1)", "HTTPS / REST")
+Rel_Back(wahrden, wah4h, "UC-AGA-07 runtime authorization requests (enforces Authorized/Denied); UC-IAL-03 profile interaction (supporting)", "HTTPS / REST")
+Rel_Back(wahrden, wah4pce, "UC-AGA-07 runtime authorization requests; UC-IAL-03 profile interaction (supporting, Decision 1)", "HTTPS / REST")
+
+' ---------------------------------------------------------------------
+' Ecosystem context (no WAHrden data flow)
+' ---------------------------------------------------------------------
+Rel(wah4c, spr, "Searches, matches and links patient identity", "HTTPS / REST")
+Rel(wah4h, spr, "Searches, matches and links patient identity", "HTTPS / REST")
+Rel(wah4c, wah4pce, "EMR-to-EMR record exchange", "FHIR R4")
+Rel(wah4h, wah4pce, "EMR-to-EMR record exchange", "FHIR R4")
+Rel(wah4pce, doh_ihomis, "Maps, sends and receives iHOMIS records", "HL7 v2 / FHIR R4")
+Rel(wah4c, philhealth, "YAKAP / eClaims via Core PhilHealth Service", "HTTPS")
+Rel(wah4h, philhealth, "Hospital eClaims via Core PhilHealth Service", "HTTPS")
+
+
+SHOW_LEGEND()
+note bottom of wahrden
+  WAHrden never calls SPR, iHOMIS or PhilHealth and stores no patient data.
+  Each system owns its database; integration is through secured APIs only.
+end note
+@enduml

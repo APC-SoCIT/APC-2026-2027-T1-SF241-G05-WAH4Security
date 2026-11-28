@@ -1,0 +1,132 @@
+@startuml UC-AGA-05
+' =====================================================================
+' UC-AGA-05 — Request Facility User Access Change | Activity Swimlane | WAHrden v10.4
+' Source: WAHrden_UCDFD_v10.4 Table 12; Questionnaire Sections 6, 7
+' Stack: Next.js Admin Portal -> NestJS API -> MySQL 8.0 / MongoDB (audit)
+' =====================================================================
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam conditionStyle inside
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #2F5B8C
+skinparam ActivityDiamondBackgroundColor #FFF4D6
+skinparam ActivityDiamondBorderColor #B08900
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #FFF9DB
+skinparam NoteBorderColor #D6B656
+
+title UC-AGA-05 — Request Facility User Access Change (Module 3, Submodule 3.2 ARG)
+
+|Facility Administrator|
+|WAHrden System (NestJS API)|
+|Database / Audit (MySQL / MongoDB)|
+
+|Facility Administrator|
+start
+:1.0 Access the facility-user
+access-change request function;
+
+|WAHrden System (NestJS API)|
+:1.1 Verify authority and establish the
+authorized facility scope;
+if (Authority and facility scope?) then (No [EF-01])
+  |Database / Audit (MySQL / MongoDB)|
+  :MongoDB insertOne audit_logs
+  (outcome Denied);
+  |WAHrden System (NestJS API)|
+  :EF-01 Prevent the request
+  from proceeding;
+  end
+else (Yes)
+endif
+:1.2 Present user search limited to the
+authorized facility context;
+
+repeat
+  |Facility Administrator|
+  :2.0 Provide search criteria;
+  |Database / Audit (MySQL / MongoDB)|
+  :MySQL SELECT users JOIN user_facility_assignments
+  WHERE facility_id IN (authorized facility scope);
+  |WAHrden System (NestJS API)|
+  :2.1 Search within the authorized
+  facility scope and present matches;
+  backward:EF-02 No match within scope —
+  revise criteria (or cancel);
+repeat while (No matching user in scope?) is (Yes [EF-02]) not (No)
+
+|Facility Administrator|
+:2.2 Select the existing centralized user;
+|WAHrden System (NestJS API)|
+:2.3 Present the user's current facility-specific
+access for the authorized facility only;
+
+repeat
+  |Facility Administrator|
+  :3.0 Specify the requested change
+  (access_change_type: Add_Access, Remove_Access,
+  Change_Role, Change_Permissions,
+  Add_Facility_Assignment, Remove_Facility_Assignment,
+  Change_Service_Module_Access, Other) and reason;
+  |WAHrden System (NestJS API)|
+  :3.1 Validate completeness, validity and
+  consistency with the authorized facility scope;
+  backward:EF-03 Invalid or incomplete / EF-04
+  outside authorized scope — identify the issue
+  (out-of-scope attempts audited as Denied);
+repeat while (Invalid, incomplete or out of scope?) is (Yes [EF-03 / EF-04]) not (No)
+
+:3.2 Present the validated proposed
+access-change request;
+
+|Facility Administrator|
+if (Confirm submission?) then (No [EF-05])
+  :EF-05 Cancel — not Pending; existing
+  access remains unchanged;
+  end
+else (Yes)
+  :3.3 Review and confirm submission
+  for centralized review;
+endif
+
+|WAHrden System (NestJS API)|
+:4.0 Create the access-change request in
+Pending state for centralized review;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL transaction:
+INSERT governance_requests
+(FACILITY_USER_ACCESS_CHANGE, request_status 'Pending')
+INSERT access_change_request_details
+(target_user_id, access_change_type,
+requested_changes_json, reason_for_request);
+if (Committed?) then (No [EF-06])
+  :Rollback;
+  :MongoDB insertOne audit_logs
+  (outcome Failure);
+  |WAHrden System (NestJS API)|
+  :EF-06 Not Pending — existing access
+  unchanged, administrator informed;
+  end
+else (Yes)
+endif
+
+|WAHrden System (NestJS API)|
+:4.1 Record the submission and
+resulting Pending status;
+|Database / Audit (MySQL / MongoDB)|
+:MongoDB insertOne audit_logs
+(UC-AGA-05, SUBMIT_ACCESS_CHANGE_REQUEST,
+outcome Success);
+|WAHrden System (NestJS API)|
+:4.2 Present the submitted request
+and its Pending status;
+note right
+  The user's existing facility-specific access is
+  unchanged until an approved change is separately
+  applied through UC-AGA-02. Facility Administrators
+  can request changes only; they cannot apply them.
+end note
+|Facility Administrator|
+stop
+@enduml

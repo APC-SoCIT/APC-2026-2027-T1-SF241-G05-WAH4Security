@@ -1,0 +1,138 @@
+@startuml UC-IAL-03
+' =====================================================================
+' UC-IAL-03 — Update Own Profile | Activity Swimlane | WAHrden v10.4
+' Source: WAHrden_UCDFD_v10.4 Table 3 (with Step 1 reconciliation text);
+'         Questionnaire Section 4; WAHGYU-UC-03.1; Team Decision 1
+' Stack: WAH4C / WAH4H / WAH4PCE -> NestJS API -> MySQL 8.0 / MongoDB (audit)
+' =====================================================================
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam conditionStyle inside
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #2F5B8C
+skinparam ActivityDiamondBackgroundColor #FFF4D6
+skinparam ActivityDiamondBorderColor #B08900
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #FFF9DB
+skinparam NoteBorderColor #D6B656
+
+title UC-IAL-03 — Update Own Profile (Module 1: Identity & Account Lifecycle)
+
+|WAH Service User|
+|Participating WAH Service (WAH4C / WAH4H / WAH4PCE)|
+|WAHrden System (NestJS API)|
+|Database / Audit (MySQL / MongoDB)|
+
+|WAH Service User|
+start
+:1.0 Access the own-profile maintenance
+function through the Participating
+WAH Service;
+
+|Participating WAH Service (WAH4C / WAH4H / WAH4PCE)|
+:1.1 Initiate the interaction with WAHrden
+to obtain the user's permitted
+own-profile information;
+
+|WAHrden System (NestJS API)|
+:1.2 Verify the authenticated user identity
+and determine the profile information
+that may be maintained;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL SELECT users, user_professional_profiles
+WHERE user_id = authenticated user;
+|WAHrden System (NestJS API)|
+if (Identity and profile available?) then (No [EF-01])
+  |Database / Audit (MySQL / MongoDB)|
+  :MongoDB insertOne audit_logs
+  (actor_type External_Service, outcome Failure);
+  |WAHrden System (NestJS API)|
+  :EF-01 Return an unsuccessful result to the
+  originating service — nothing exposed or modified;
+  |Participating WAH Service (WAH4C / WAH4H / WAH4PCE)|
+  :Show identity/profile unavailable;
+  end
+else (Yes)
+endif
+
+|Participating WAH Service (WAH4C / WAH4H / WAH4PCE)|
+:1.3 Present the permitted own-profile
+information through its interface;
+note right
+  Editable (v10.4 ERD): first, middle, last name, suffix,
+  preferred name, email, contact number, position/job
+  title, birthday; designation, employer, accreditation
+  number, PRC number. Not editable: sex, credentials,
+  account status, roles, permissions, facility access.
+end note
+
+repeat
+  |WAH Service User|
+  :2.0 Review and modify the
+  permitted profile information;
+  if (Submit or cancel?) then (Cancel [EF-02])
+    :EF-02 Cancel — existing
+    profile unchanged;
+    end
+  else (Submit)
+    :2.1 Submit the proposed changes
+    through the Participating WAH Service;
+  endif
+  |Participating WAH Service (WAH4C / WAH4H / WAH4PCE)|
+  :2.2 Pass the submitted changes
+  to WAHrden;
+  |WAHrden System (NestJS API)|
+  :3.0 Validate that the changes concern permitted
+  fields and meet validation requirements;
+  if (Prohibited field included?) then (Yes [EF-04])
+    |Database / Audit (MySQL / MongoDB)|
+    :MongoDB insertOne audit_logs
+    (outcome Denied);
+    |WAHrden System (NestJS API)|
+    :EF-04 Reject the prohibited changes —
+    protected information not altered;
+    |Participating WAH Service (WAH4C / WAH4H / WAH4PCE)|
+    :Show prohibited-change result;
+    end
+  else (No)
+  endif
+  |WAHrden System (NestJS API)|
+  backward:EF-03 Return validation issues
+  for correction via the service;
+repeat while (Invalid or incomplete?) is (Yes [EF-03]) not (No)
+
+|WAHrden System (NestJS API)|
+:3.1 Update the valid permitted
+own-profile information;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL UPDATE users (editable columns)
+and UPSERT user_professional_profiles
+WHERE user_id = authenticated user;
+if (Update succeeded?) then (No [EF-05])
+  :MongoDB insertOne audit_logs
+  (outcome Failure);
+  |WAHrden System (NestJS API)|
+  :EF-05 Retain existing profile and return an
+  unsuccessful result through the interaction;
+  |Participating WAH Service (WAH4C / WAH4H / WAH4PCE)|
+  :Show update failure;
+  end
+else (Yes)
+endif
+
+|WAHrden System (NestJS API)|
+:3.2 Record the profile-maintenance action and
+return the resulting profile to the
+originating Participating WAH Service;
+|Database / Audit (MySQL / MongoDB)|
+:MongoDB insertOne audit_logs
+(actor_type External_Service + actor user,
+UC-IAL-03, UPDATE_PROFILE, outcome Success);
+
+|Participating WAH Service (WAH4C / WAH4H / WAH4PCE)|
+:3.3 Present the updated profile
+and successful update result;
+|WAH Service User|
+stop
+@enduml

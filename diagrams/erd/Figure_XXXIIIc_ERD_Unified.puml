@@ -1,0 +1,428 @@
+@startuml WAHrden_ERD_Master
+' =====================================================================
+' WAHrden_ERD_Master.puml — WAHrden v10.4
+' Generated from the same definitions as WAHrden_Schema_v10.4.sql
+' and WAHrden_Audit_MongoDB_v10.4.js
+' =====================================================================
+hide circle
+hide empty members
+skinparam linetype ortho
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam titleFontSize 16
+skinparam titleFontStyle bold
+skinparam nodesep 55
+skinparam ranksep 65
+skinparam class {
+  BackgroundColor #FFFFFF
+  BorderColor #2F5B8C
+  HeaderBackgroundColor #E8EFF7
+  ArrowColor #333333
+  FontStyle bold
+  AttributeFontSize 10
+}
+skinparam class<<MongoDB collection>> {
+  BackgroundColor #F3FAF4
+  BorderColor #3A7D44
+  HeaderBackgroundColor #DCEFE0
+}
+skinparam class<<reference>> {
+  BackgroundColor #F4F4F4
+  BorderColor #9A9A9A
+  HeaderBackgroundColor #E2E2E2
+}
+skinparam package {
+  BorderColor #8A8A8A
+  FontSize 12
+  FontStyle bold
+}
+skinparam note {
+  BackgroundColor #FFF9DB
+  BorderColor #D6B656
+  FontSize 10
+}
+skinparam legend {
+  BackgroundColor #FFFFFF
+  BorderColor #8A8A8A
+  FontSize 10
+}
+
+title WAHrden v10.4 — Unified Entity-Relationship Diagram (Master, Crow's Foot)
+
+legend top left
+<b>Key</b>
+* = mandatory (NOT NULL)      PK = primary key      FK = foreign key      UK = unique
+<<editable>> = user-editable in UC-IAL-03 via WAH4C, WAH4H or WAH4PCE
+<<governed>> = centrally governed; protected from UC-IAL-03
+<<reference>> (grey) = shown for FK context only; full definition in WAHrden_ERD_Master
+<<MongoDB collection>> (green) = stored in MongoDB; dashed lines = logical references (no FK)
+Definitions are identical to WAHrden_Schema_v10.4.sql and WAHrden_Audit_MongoDB_v10.4.js
+Excluded: patient/clinical data, other_wah_identifier, employment_information subfields, "Retired" status
+endlegend
+
+package "Modules 1 & 2 — Identity, Profile, Lifecycle & Sessions" {
+entity "users" as users {
+  * user_id : BIGINT <<PK>>
+  --
+  <i>Profile — Questionnaire Section 3 (required for UC-IAL-01)</i>
+  * first_name : VARCHAR(100) <<editable>>
+  * middle_name : VARCHAR(100) <<editable>>
+  * last_name : VARCHAR(100) <<editable>>
+  * suffix : VARCHAR(20) <<editable>>
+  * email_address : VARCHAR(255) <<UK>> <<editable>>
+  * contact_number : VARCHAR(20) <<editable>>
+  * position_job_title : VARCHAR(150) <<editable>>
+  * sex : ENUM('Male','Female') <<governed>>
+  * birthday : DATE <<editable>>
+  --
+  <i>Optional — Section 3</i>
+  preferred_name : VARCHAR(100) <<editable>>
+  employee_personnel_id : VARCHAR(50)
+  professional_role : VARCHAR(100)
+  employment_status : VARCHAR(50)
+  --
+  <i>Lifecycle & authentication — centrally governed (Section 5)</i>
+  * account_status : ENUM('Active','Inactive','Deactivated') <<governed>>
+  password_hash : VARCHAR(255) <<governed>>
+  registered_recovery_email : VARCHAR(255) <<governed>>
+  * device_auth_enabled : BOOLEAN <<governed>>
+  last_successful_login_at : DATETIME <<governed>>
+  * failed_login_attempts : INT <<governed>>
+  temp_restriction_until : DATETIME <<governed>>
+  * created_at : DATETIME
+  * updated_at : DATETIME
+  ..
+  CHECK chk_users_failed_attempts
+}
+
+entity "user_professional_profiles" as user_professional_profiles {
+  * user_id : BIGINT <<PK>> <<FK>>
+  --
+  designation : VARCHAR(150) <<editable>>
+  employer : VARCHAR(200) <<editable>>
+  accreditation_number : VARCHAR(50) <<editable>>
+  prc_number : VARCHAR(50) <<editable>>
+  * updated_at : DATETIME
+}
+
+entity "user_sessions" as user_sessions {
+  * session_id : BIGINT <<PK>>
+  --
+  * user_id : BIGINT <<FK>>
+  facility_id : BIGINT <<FK>>
+  * wah_service_app : ENUM('WAH4C','WAH4H','WAH4PCE','WAHrden_Portal')
+  * login_time : DATETIME
+  * last_activity : DATETIME
+  * session_status : ENUM('Active','Terminated','Expired','Invalidated_By_Deactivation')
+  device_info : VARCHAR(255)
+  browser_info : VARCHAR(255)
+  ip_address : VARCHAR(45)
+  terminated_by_admin_id : BIGINT <<FK>>
+  terminated_at : DATETIME
+  ..
+  CHECK chk_sessions_termination
+}
+
+entity "application_account_associations" as application_account_associations {
+  * association_id : BIGINT <<PK>>
+  --
+  * user_id : BIGINT <<FK>>
+  * external_service : ENUM('WAH4C','WAH4H','WAH4PCE')
+  * external_account_identifier : VARCHAR(255)
+  * linked_at : DATETIME
+  * association_status : VARCHAR(30)
+  ..
+  UK (external_service, external_account_identifier)
+}
+
+}
+
+package "Modules 3 & 4 — Facilities, Service Modules & Access Model" {
+entity "healthcare_facilities" as healthcare_facilities {
+  * facility_id : BIGINT <<PK>>
+  --
+  * facility_name : VARCHAR(200)
+  * facility_code : VARCHAR(50) <<UK>>
+  * facility_type : VARCHAR(50)
+  * lgu_municipality : VARCHAR(100)
+  * province : VARCHAR(100)
+  * region : VARCHAR(100)
+  contact_info : VARCHAR(255)
+  * facility_status : VARCHAR(30)
+  * onboarded_at : DATETIME
+  * updated_at : DATETIME
+}
+
+entity "service_modules" as service_modules {
+  * module_id : BIGINT <<PK>>
+  --
+  * module_code : VARCHAR(50) <<UK>>
+  * module_name : VARCHAR(100) <<UK>>
+  wah_service_domain : ENUM('WAH4C','WAH4H','WAH4PCE')
+  * is_active : BOOLEAN
+}
+
+entity "roles" as roles {
+  * role_id : BIGINT <<PK>>
+  --
+  * role_name : VARCHAR(100) <<UK>>
+  * role_scope : ENUM('Central_Admin','Facility_Admin','Service_User')
+  description : VARCHAR(255)
+  * is_active : BOOLEAN
+}
+
+entity "permissions" as permissions {
+  * permission_id : BIGINT <<PK>>
+  --
+  * permission_code : VARCHAR(100) <<UK>>
+  * permission_name : VARCHAR(150)
+  module_id : BIGINT <<FK>>
+  * action_type : VARCHAR(50)
+}
+
+entity "role_permissions" as role_permissions {
+  * role_permission_id : BIGINT <<PK>>
+  --
+  * role_id : BIGINT <<FK>>
+  * permission_id : BIGINT <<FK>>
+  ..
+  UK (role_id, permission_id)
+}
+
+entity "facility_module_availabilities" as facility_module_availabilities {
+  * facility_module_id : BIGINT <<PK>>
+  --
+  * facility_id : BIGINT <<FK>>
+  * module_id : BIGINT <<FK>>
+  * availability_status : ENUM('Enabled','Disabled','Config_Failed')
+  * configured_by_admin_id : BIGINT <<FK>>
+  * configured_at : DATETIME
+  ..
+  UK (facility_id, module_id)
+}
+
+entity "user_facility_assignments" as user_facility_assignments {
+  * user_facility_id : BIGINT <<PK>>
+  --
+  * user_id : BIGINT <<FK>>
+  * facility_id : BIGINT <<FK>>
+  * assignment_status : ENUM('Active','Removed')
+  * assigned_by_admin_id : BIGINT <<FK>>
+  * assigned_at : DATETIME
+  * updated_at : DATETIME
+  ..
+  UK (user_id, facility_id)
+}
+
+entity "user_access_assignments" as user_access_assignments {
+  * assignment_id : BIGINT <<PK>>
+  --
+  * user_facility_id : BIGINT <<FK>>
+  * role_id : BIGINT <<FK>>
+  * assignment_status : ENUM('Active','Revoked')
+  * assigned_by_admin_id : BIGINT <<FK>>
+  source_request_id : BIGINT <<FK>>
+  * assigned_at : DATETIME
+  * updated_at : DATETIME
+  ..
+  UK (user_facility_id, role_id)
+}
+
+entity "user_assignment_permissions" as user_assignment_permissions {
+  * assignment_permission_id : BIGINT <<PK>>
+  --
+  * assignment_id : BIGINT <<FK>>
+  * permission_id : BIGINT <<FK>>
+  * override_type : ENUM('Grant','Revoke')
+  * set_by_admin_id : BIGINT <<FK>>
+  * set_at : DATETIME
+  ..
+  UK (assignment_id, permission_id)
+}
+
+}
+
+package "Modules 3 & 4 — Governance Requests" {
+entity "governance_requests" as governance_requests {
+  * request_id : BIGINT <<PK>>
+  --
+  * request_category : ENUM('FACILITY_USER_ONBOARDING','FACILITY_USER_ACCESS_CHANGE','FACILITY_MODULE_CHANGE')
+  * facility_id : BIGINT <<FK>>
+  * requested_by_user_id : BIGINT <<FK>>
+  * request_status : ENUM('Pending','Approved','Modified_and_Approved','Rejected')
+  reviewed_by_admin_id : BIGINT <<FK>>
+  review_decision_reason : TEXT
+  * submitted_at : DATETIME
+  reviewed_at : DATETIME
+  ..
+  UK (request_id, request_category)
+  CHECK chk_gr_reason_required
+  CHECK chk_gr_review_fields
+}
+
+entity "onboarding_request_details" as onboarding_request_details {
+  * request_id : BIGINT <<PK>> <<FK>>
+  --
+  * request_category : ENUM('FACILITY_USER_ONBOARDING','FACILITY_USER_ACCESS_CHANGE','FACILITY_MODULE_CHANGE') <<FK>>
+  * employee_name : VARCHAR(250)
+  * email_address : VARCHAR(255)
+  * contact_number : VARCHAR(20)
+  * position_job_title : VARCHAR(150)
+  * professional_role : VARCHAR(100)
+  * requested_role_id : BIGINT <<FK>>
+  * reason_for_request : TEXT
+  * requested_effective_date : DATE
+  supporting_document_url : VARCHAR(500)
+  modified_approved_details_json : JSON
+  ..
+  CHECK chk_ord_category
+}
+
+entity "onboarding_requested_modules" as onboarding_requested_modules {
+  * request_id : BIGINT <<PK>> <<FK>>
+  * module_id : BIGINT <<PK>> <<FK>>
+  --
+}
+
+entity "onboarding_requested_permissions" as onboarding_requested_permissions {
+  * request_id : BIGINT <<PK>> <<FK>>
+  * permission_id : BIGINT <<PK>> <<FK>>
+  --
+}
+
+entity "access_change_request_details" as access_change_request_details {
+  * request_id : BIGINT <<PK>> <<FK>>
+  --
+  * request_category : ENUM('FACILITY_USER_ONBOARDING','FACILITY_USER_ACCESS_CHANGE','FACILITY_MODULE_CHANGE') <<FK>>
+  * target_user_id : BIGINT <<FK>>
+  * access_change_type : ENUM('Add_Access','Remove_Access','Change_Role','Change_Permissions','Add_Facility_Assignment','Remove_Facility_Assignment','Change_Service_Module_Access','Other')
+  * requested_changes_json : JSON
+  modified_approved_changes_json : JSON
+  * reason_for_request : TEXT
+  ..
+  CHECK chk_acrd_category
+}
+
+entity "module_change_request_details" as module_change_request_details {
+  * request_id : BIGINT <<PK>> <<FK>>
+  --
+  * request_category : ENUM('FACILITY_USER_ONBOARDING','FACILITY_USER_ACCESS_CHANGE','FACILITY_MODULE_CHANGE') <<FK>>
+  * target_module_id : BIGINT <<FK>>
+  * module_change_type : ENUM('Add','Remove','Enable','Disable','Modify_Configuration')
+  * supporting_reason : TEXT
+  modified_approved_config_json : JSON
+  ..
+  CHECK chk_mcrd_category
+}
+
+}
+
+package "Module 5 — Audit Trail (MongoDB: wahrden_audit)" {
+entity "audit_logs" as audit_logs <<MongoDB collection>> {
+  * _id : ObjectId <<PK>>
+  --
+  * actor_type : ENUM('User','External_Service','System')
+  actor_user_id : Long <<ref>>
+  external_service_actor : ENUM('WAH4C','WAH4H','WAH4PCE')
+  * use_case_code : String
+  * action_type : String
+  * affected_resource_type : String
+  affected_resource_id : Long
+  facility_id : Long <<ref>>
+  * outcome : ENUM('Success','Denied','Failure')
+  reason_or_context : String
+  previous_state_json : Object
+  resulting_state_json : Object
+  * created_at : Date
+  ..
+  VALIDATOR val_audit_actor
+  VALIDATOR val_audit_usecase
+}
+
+}
+
+' --- Relationships (crow's foot; derived from the DDL foreign keys)
+service_modules |o--o{ permissions : "scopes"
+roles ||--o{ role_permissions : "grants"
+permissions ||--o{ role_permissions : "granted via"
+healthcare_facilities ||--o{ facility_module_availabilities : "has availability"
+service_modules ||--o{ facility_module_availabilities : "made available as"
+users ||--o{ facility_module_availabilities : "configures (configured_by_admin_id)"
+users ||--o{ user_facility_assignments : "assigned to"
+healthcare_facilities ||--o{ user_facility_assignments : "has members"
+users ||--o{ user_facility_assignments : "assigns (assigned_by_admin_id)"
+healthcare_facilities ||--o{ governance_requests : "request facility"
+users ||--o{ governance_requests : "submits (requested_by_user_id)"
+users |o--o{ governance_requests : "reviews (reviewed_by_admin_id)"
+user_facility_assignments ||--o{ user_access_assignments : "holds role in"
+roles ||--o{ user_access_assignments : "assigned as"
+users ||--o{ user_access_assignments : "assigns (assigned_by_admin_id)"
+governance_requests |o--o{ user_access_assignments : "traced to (source_request_id)"
+user_access_assignments ||--o{ user_assignment_permissions : "overrides"
+permissions ||--o{ user_assignment_permissions : "overridden in"
+users ||--o{ user_assignment_permissions : "sets (set_by_admin_id)"
+governance_requests ||--o| onboarding_request_details : "is a (ONBOARDING)"
+roles ||--o{ onboarding_request_details : "requested role (requested_role_id)"
+onboarding_request_details ||--o{ onboarding_requested_modules : "requests modules"
+service_modules ||--o{ onboarding_requested_modules : "requested in"
+onboarding_request_details ||--o{ onboarding_requested_permissions : "requests permissions"
+permissions ||--o{ onboarding_requested_permissions : "requested in"
+governance_requests ||--o| access_change_request_details : "is a (ACCESS_CHANGE)"
+users ||--o{ access_change_request_details : "targets (target_user_id)"
+governance_requests ||--o| module_change_request_details : "is a (MODULE_CHANGE)"
+service_modules ||--o{ module_change_request_details : "targets (target_module_id)"
+users ||--o{ user_sessions : "holds"
+healthcare_facilities |o--o{ user_sessions : "session context [ON DELETE SET NULL]"
+users |o--o{ user_sessions : "terminates (terminated_by_admin_id)"
+users ||--o{ application_account_associations : "linked to"
+users ||--o| user_professional_profiles : "has professional profile"
+users |o..o{ audit_logs : "acts (actor_user_id) [logical ref]"
+healthcare_facilities |o..o{ audit_logs : "facility context [logical ref]"
+
+note as N_gov
+<b>Governance decision only (Sections 6, 9)</b>
+Approved / Modified_and_Approved records the governance
+decision ONLY. It never automatically creates an account,
+alters access, or changes module availability. A WAH Central
+Administrator applies changes separately (UC-IAL-01, UC-AGA-02,
+UC-FMG-03). No database triggers act on request approval.
+Subtype rows are pinned to their category by the composite
+FK (request_id, request_category).
+end note
+N_gov .. governance_requests
+
+note as N_access
+<b>Access model (Section 7): User -> Facility -> Role -> Module -> Permission</b>
+user_facility_assignments: user-to-facility (many facilities per user).
+user_access_assignments: roles held within a facility (many roles).
+Effective permissions = role_permissions + Grant - Revoke overrides
+(user_assignment_permissions), so a module's permissions can differ
+by facility. Facility module availability is a separate table;
+UC-AGA-07 evaluates both.
+end note
+N_access .. user_access_assignments
+
+note as N_life
+<b>Lifecycle & authentication (Section 5)</b>
+Active -> Inactive after 51 consecutive days without a successful
+login (COALESCE(last_successful_login_at, created_at)); sessions,
+roles and access are kept. Deactivated invalidates active sessions
+(Invalidated_By_Deactivation). Provisional: 5 failed attempts ->
+temp_restriction_until = now + 15 min, auto-clearing (UC-ASS-03 EF-05).
+end note
+N_life .. users
+
+note as N_audit
+<b>Audit trail (Sections 7, 8) — MongoDB</b>
+Collection wahrden_audit.audit_logs. Success, Denied and Failure
+are all logged, including session termination. actor_type System =
+WAHrden internal automation (e.g. 51-day inactivity). External
+services are actors in UC-IAL-03 and UC-AGA-07. Append-only: the
+API role has insert and find only. actor_user_id and facility_id
+are logical references checked by the API (no cross-store FKs).
+end note
+N_audit .. audit_logs
+
+@enduml

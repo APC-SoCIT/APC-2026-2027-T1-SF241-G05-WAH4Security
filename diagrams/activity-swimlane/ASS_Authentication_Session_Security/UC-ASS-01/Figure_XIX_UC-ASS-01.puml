@@ -1,0 +1,136 @@
+@startuml UC-ASS-01
+' =====================================================================
+' UC-ASS-01 — Change Authentication Credential | Activity Swimlane | WAHrden v10.4
+' Source: WAHrden_UCDFD_v10.4 Table 4; Questionnaire Section 5
+' Stack: Next.js portal -> NestJS API -> MySQL 8.0 / MongoDB (audit)
+' =====================================================================
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam conditionStyle inside
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #2F5B8C
+skinparam ActivityDiamondBackgroundColor #FFF4D6
+skinparam ActivityDiamondBorderColor #B08900
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #FFF9DB
+skinparam NoteBorderColor #D6B656
+
+title UC-ASS-01 — Change Authentication Credential (Module 2: Authentication & Session Security)
+
+|WAH Service User|
+|WAHrden System (NestJS API)|
+|Database / Audit (MySQL / MongoDB)|
+
+|WAH Service User|
+start
+:1.0 Access the credential-maintenance function
+and request a credential change;
+
+|WAHrden System (NestJS API)|
+:1.1 Establish the user and authentication context
+and verify that credential maintenance may proceed;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL SELECT user_sessions (Active)
+JOIN users WHERE session belongs to the user;
+|WAHrden System (NestJS API)|
+if (Context verified?) then (No [EF-01])
+  |Database / Audit (MySQL / MongoDB)|
+  :MongoDB insertOne audit_logs
+  (outcome Denied);
+  |WAHrden System (NestJS API)|
+  :EF-01 Do not permit the credential change;
+  end
+else (Yes)
+endif
+:1.2 Present credential-change requirements
+and request the required information;
+
+repeat
+  |WAH Service User|
+  :2.0 Provide the required information,
+  including the proposed new credential;
+  |WAHrden System (NestJS API)|
+  :2.1 Verify current authentication information
+  and validate the proposed credential
+  against the security requirements;
+  if (Current information verified?) then (No [EF-02])
+    :EF-02 Reject the attempt —
+    existing credential unchanged;
+    |Database / Audit (MySQL / MongoDB)|
+    :MongoDB insertOne audit_logs
+    (outcome Failure);
+    end
+  else (Yes)
+  endif
+  |WAHrden System (NestJS API)|
+  backward:EF-03 Identify the validation issue —
+  user provides a compliant credential;
+repeat while (Proposed credential non-compliant?) is (Yes [EF-03]) not (No)
+
+if (Additional authentication required\nby the security implementation?) then (Yes)
+  :2.2 Request additional authentication
+  (device authentication);
+  |WAH Service User|
+  :2.3 Complete the additional authentication;
+  |WAHrden System (NestJS API)|
+  :2.4 Verify the additional authentication;
+  if (Verified?) then (No [EF-04])
+    |Database / Audit (MySQL / MongoDB)|
+    :MongoDB insertOne audit_logs
+    (outcome Failure);
+    |WAHrden System (NestJS API)|
+    :EF-04 Existing credential unchanged;
+    end
+  else (Yes)
+  endif
+else (No)
+endif
+
+:3.0 Present the change for final confirmation
+without exposing protected credential information;
+
+|WAH Service User|
+if (Confirm?) then (No [EF-05])
+  :EF-05 Cancel — existing
+  credential unchanged;
+  end
+else (Yes)
+  :3.1 Confirm and submit the
+  credential change;
+endif
+
+|WAHrden System (NestJS API)|
+:4.0 Update the credential associated
+with the centralized identity;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL UPDATE users
+SET password_hash = hash(new credential)
+WHERE user_id = ?;
+if (Update succeeded?) then (No [EF-06])
+  :MongoDB insertOne audit_logs
+  (outcome Failure);
+  |WAHrden System (NestJS API)|
+  :EF-06 Inform the user — existing
+  credential remains unchanged;
+  end
+else (Yes)
+endif
+
+|WAHrden System (NestJS API)|
+:4.1 Record the credential-change action;
+|Database / Audit (MySQL / MongoDB)|
+:MongoDB insertOne audit_logs
+(UC-ASS-01, CHANGE_CREDENTIAL, outcome Success —
+no credential values stored);
+|WAHrden System (NestJS API)|
+:4.2 Present the successful
+credential-change result;
+note right
+  Roles, permissions, facility access,
+  module availability and account_status
+  are not changed by this use case.
+end note
+|WAH Service User|
+stop
+@enduml

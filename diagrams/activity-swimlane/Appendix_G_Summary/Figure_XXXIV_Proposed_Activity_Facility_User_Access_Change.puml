@@ -1,0 +1,105 @@
+@startuml Proposed_Activity_Facility_User_Access_Change
+' =====================================================================
+' Appendix G — Proposed Activity: Facility User Access Change (end-to-end)
+' UC-AGA-05 (request) -> UC-AGA-06 (decision) -> UC-AGA-02 (execution)
+' Source: WAHrden_UCDFD_v10.4 Tables 9, 12, 13; Questionnaire Sections 6, 7
+' Stack: Next.js Admin Portal -> NestJS API -> MySQL 8.0 / MongoDB (audit)
+' =====================================================================
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam conditionStyle inside
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #2F5B8C
+skinparam ActivityDiamondBackgroundColor #FFF4D6
+skinparam ActivityDiamondBorderColor #B08900
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #FFF9DB
+skinparam NoteBorderColor #D6B656
+
+title Appendix G — Proposed Activity: Facility User Access Change (UC-AGA-05 -> UC-AGA-06 -> UC-AGA-02)
+
+|Facility Administrator|
+|WAH Central Administrator|
+|WAHrden System (NestJS API)|
+|Database / Audit (MySQL / MongoDB)|
+
+|Facility Administrator|
+start
+#E8EEF7:<b>Phase 1 — Request (UC-AGA-05)</b>
+Search users within own facility scope
+and specify the requested access change
+and reason;
+|WAHrden System (NestJS API)|
+:Verify authority and facility scope,
+validate the request (EF-01 to EF-04);
+|Facility Administrator|
+:Confirm submission;
+|WAHrden System (NestJS API)|
+:Create the request in Pending state;
+|Database / Audit (MySQL / MongoDB)|
+:INSERT governance_requests
+(FACILITY_USER_ACCESS_CHANGE, 'Pending')
++ access_change_request_details;
+:MongoDB insertOne audit_logs
+(SUBMIT_ACCESS_CHANGE_REQUEST);
+
+note right
+Existing access unchanged
+end note
+
+|WAH Central Administrator|
+#E8EEF7:<b>Phase 2 — Decision (UC-AGA-06)</b>
+Review the Pending request and the user's
+current access in that facility;
+if (Decision?) then (Reject [AF-02])
+  |WAHrden System (NestJS API)|
+  :Set request_status = 'Rejected'
+  (reason required);
+  |Database / Audit (MySQL / MongoDB)|
+  :UPDATE governance_requests
+  + audit REVIEW_ACCESS_CHANGE_REQUEST;
+  |WAH Central Administrator|
+  :Request closed — access unchanged;
+  stop
+else (Approve / Modify and Approve [AF-01])
+  |WAHrden System (NestJS API)|
+  :Set request_status to Approved or
+  Modified_and_Approved (decision only);
+  |Database / Audit (MySQL / MongoDB)|
+  :UPDATE governance_requests
+  (+ modified_approved_changes_json)
+  + audit REVIEW_ACCESS_CHANGE_REQUEST;
+  note right
+  Approval is not execution:
+  user_access_assignments untouched
+  end note
+endif
+
+|WAH Central Administrator|
+#E8EEF7:<b>Phase 3 — Execution (UC-AGA-02,</b>
+<b>separate deliberate action)</b>
+Open user access administration, select the
+user and the request's facility, and specify
+the approved change (AF-01 establish,
+AF-02 modify or AF-03 revoke);
+|WAHrden System (NestJS API)|
+:Validate against the access model,
+limited to (user_id, facility_id);
+|WAH Central Administrator|
+:Confirm the access change;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL transaction on user_facility_assignments,
+user_access_assignments, user_assignment_permissions
+for this facility only (source_request_id = request);
+:MongoDB insertOne audit_logs (ASSIGN_ACCESS);
+|WAHrden System (NestJS API)|
+:Present the resulting facility-specific access;
+
+note right
+Facility A access never
+affects Facility B
+end note
+|WAH Central Administrator|
+stop
+@enduml

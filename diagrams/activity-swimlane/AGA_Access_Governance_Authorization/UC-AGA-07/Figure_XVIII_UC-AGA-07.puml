@@ -1,0 +1,150 @@
+@startuml UC-AGA-07
+' =====================================================================
+' UC-AGA-07 — Authorize Service Access | Activity Swimlane | WAHrden v10.4
+' Source: WAHrden_UCDFD_v10.4 Table 14 (with Step 1 reconciliation text);
+'         Questionnaire Section 7; C4 Level 4 fail-closed design
+' Stack: WAH4C / WAH4H / WAH4PCE -> NestJS PDP -> MySQL 8.0 / MongoDB (audit)
+' =====================================================================
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam conditionStyle inside
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #2F5B8C
+skinparam ActivityDiamondBackgroundColor #FFF4D6
+skinparam ActivityDiamondBorderColor #B08900
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #FFF9DB
+skinparam NoteBorderColor #D6B656
+
+title UC-AGA-07 — Authorize Service Access (Module 3, Submodule 3.3 RTA)
+
+|Participating WAH Service (WAH4C / WAH4H / WAH4PCE)|
+|WAHrden System (NestJS API)|
+|Database / Audit (MySQL / MongoDB)|
+
+|Participating WAH Service (WAH4C / WAH4H / WAH4PCE)|
+start
+:1.0 Submit an authorization request:
+session token, facility_id, module_code,
+permission_code (requested function/action);
+
+|WAHrden System (NestJS API)|
+:1.1 Validate that the request contains
+sufficient information;
+if (Request sufficient and valid?) then (No [EF-01])
+  :Denial reason INVALID_REQUEST;
+else (Yes)
+  :2.0 Establish the authorization context
+  for the requested function/action;
+  |Database / Audit (MySQL / MongoDB)|
+  :MySQL SELECT user_sessions JOIN users
+  WHERE session token is Active;
+  |WAHrden System (NestJS API)|
+  :2.1 Identify and evaluate the centralized
+  identity and the requested facility context;
+  if (Identity and session context established?) then (No [EF-02])
+    :Denial reason CONTEXT_NOT_ESTABLISHED;
+  else (Yes)
+    |Database / Audit (MySQL / MongoDB)|
+    :MySQL SELECT user_facility_assignments
+    WHERE user_id = ? AND facility_id = requested
+    AND assignment_status = 'Active';
+    |WAHrden System (NestJS API)|
+    if (Account not Deactivated and active\nassignment to THIS facility?) then (No [AF-01])
+      :Denial reason NO_FACILITY_ASSIGNMENT
+      or ACCOUNT_NOT_ACTIVE;
+    else (Yes)
+      :2.2 Evaluate the facility-specific access
+      assignment for this facility only;
+      |Database / Audit (MySQL / MongoDB)|
+      :MySQL SELECT user_access_assignments
+      WHERE user_facility_id = (this user, this facility)
+      AND assignment_status = 'Active';
+      |WAHrden System (NestJS API)|
+      if (Active facility role here?) then (No [AF-01])
+        :Denial reason NO_FACILITY_ROLE;
+      else (Yes)
+        :2.3 Evaluate role and permission requirements:
+        effective = role_permissions of these roles
+        + Grant - Revoke overrides of this assignment;
+        |Database / Audit (MySQL / MongoDB)|
+        :MySQL SELECT role_permissions, permissions,
+        user_assignment_permissions
+        WHERE assignment_id IN (this facility's roles);
+        |WAHrden System (NestJS API)|
+        if (Requested permission in effective set?) then (No [AF-01])
+          :Denial reason PERMISSION_NOT_GRANTED;
+        else (Yes)
+          :2.4 Where relevant, evaluate module
+          availability for this facility;
+          |Database / Audit (MySQL / MongoDB)|
+          :MySQL SELECT availability_status
+          FROM facility_module_availabilities
+          WHERE facility_id = ? AND module_id = ?;
+          |WAHrden System (NestJS API)|
+          if (Enabled, or module not relevant?) then (No [AF-01])
+            :Denial reason MODULE_NOT_ENABLED
+            (Disabled, Config_Failed or no row);
+          else (Yes)
+            if (Evaluation completed without error?) then (No [EF-03])
+              :Denial reason EVALUATION_ERROR;
+            else (Yes)
+              :3.0 Determine that the requested
+              function/action is Authorized;
+              :3.1 Record the authorization activity
+              and Authorized decision;
+              |Database / Audit (MySQL / MongoDB)|
+              :MongoDB insertOne audit_logs
+              (actor_type External_Service, UC-AGA-07,
+              AUTHORIZE, facility_id, outcome Success);
+              |WAHrden System (NestJS API)|
+              if (Audit record written?) then (No [EF-03])
+                :Denial reason EVALUATION_ERROR
+                (fail closed — Authorized never returned
+                without its audit record);
+              else (Yes)
+                :3.2 Return the Authorized decision;
+                |Participating WAH Service (WAH4C / WAH4H / WAH4PCE)|
+                :4.0 Enforce the Authorized decision in its
+                own domain and continue the interaction;
+                stop
+              endif
+            endif
+          endif
+        endif
+      endif
+    endif
+  endif
+endif
+
+' ---------------------------------------------------------------------
+' Shared Denied path: AF-01, EF-01, EF-02, EF-03 (fail-closed)
+' ---------------------------------------------------------------------
+|WAHrden System (NestJS API)|
+:AF-01 / EF-01..03 Determine Denied
+(default outcome whenever any check fails
+or context cannot be established);
+|Database / Audit (MySQL / MongoDB)|
+:MongoDB insertOne audit_logs
+(actor_type External_Service, UC-AGA-07,
+AUTHORIZE, denial reason, outcome Denied);
+|WAHrden System (NestJS API)|
+:Return the Denied decision;
+|Participating WAH Service (WAH4C / WAH4H / WAH4PCE)|
+:Enforce the denial in its own domain —
+do not permit the requested function/action
+or treat the request as authorized;
+stop
+
+note right
+  <b>Fail-closed guarantee</b>
+  Authorized is returned only after every check passes
+  and is audited. Every other outcome — invalid request,
+  missing context, failed check or evaluation error —
+  returns Denied. All lookups are keyed by the requested
+  facility_id: access in Facility A never authorizes an
+  action in Facility B. Inactive status alone does not
+  deny; Deactivated does (its sessions are already invalidated).
+end note
+@enduml

@@ -1,0 +1,153 @@
+@startuml UC-AGA-04
+' =====================================================================
+' UC-AGA-04 — Review Facility User Onboarding Request | Activity Swimlane | WAHrden v10.4
+' Source: WAHrden_UCDFD_v10.4 Table 11; Questionnaire Section 6
+' Stack: Next.js Admin Portal -> NestJS API -> MySQL 8.0 / MongoDB (audit)
+' =====================================================================
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam conditionStyle inside
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #2F5B8C
+skinparam ActivityDiamondBackgroundColor #FFF4D6
+skinparam ActivityDiamondBorderColor #B08900
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #FFF9DB
+skinparam NoteBorderColor #D6B656
+
+title UC-AGA-04 — Review Facility User Onboarding Request (Module 3, Submodule 3.2 ARG)
+
+|WAH Central Administrator|
+|WAHrden System (NestJS API)|
+|Database / Audit (MySQL / MongoDB)|
+
+|WAH Central Administrator|
+start
+:1.0 Access the onboarding-request
+review function;
+
+|WAHrden System (NestJS API)|
+:1.1 Verify authority to review and decide
+onboarding requests;
+if (Authorized?) then (No [EF-01])
+  |Database / Audit (MySQL / MongoDB)|
+  :MongoDB insertOne audit_logs
+  (outcome Denied);
+  |WAHrden System (NestJS API)|
+  :EF-01 Do not allow the review
+  decision to proceed;
+  end
+else (Yes)
+endif
+|Database / Audit (MySQL / MongoDB)|
+:MySQL SELECT governance_requests
+WHERE request_category = 'FACILITY_USER_ONBOARDING'
+AND request_status = 'Pending';
+|WAHrden System (NestJS API)|
+:1.2 Present Pending onboarding requests;
+
+|WAH Central Administrator|
+:2.0 Select the request to review;
+
+|WAHrden System (NestJS API)|
+if (Request found and still Pending?) then (No [EF-02])
+  :EF-02 No new decision applied — present
+  current request status where available;
+  end
+else (Yes)
+endif
+:2.1 Present request details, prospective-user
+information, requested facility/access,
+current status and facility context;
+
+|WAH Central Administrator|
+:2.2 Review the request and its context;
+
+|WAHrden System (NestJS API)|
+if (Review information sufficient and valid?) then (No [EF-03])
+  :EF-03 Identify the issue — decision
+  not finalized until review can proceed;
+  end
+else (Yes)
+endif
+
+|WAH Central Administrator|
+if (Decision?) then (Approve)
+  :3.0 Select Approve as submitted;
+elseif (Modify and Approve [AF-01]) then
+  :AF-01 Change permitted request
+  details and submit for approval;
+  |WAHrden System (NestJS API)|
+  :AF-01 Validate the permitted
+  modifications;
+else (Reject [AF-02])
+  |WAH Central Administrator|
+  :AF-02 Select Reject;
+endif
+
+|WAHrden System (NestJS API)|
+:3.1 Present the selected decision for
+confirmation (reason required for
+Modify and Approve and for Reject);
+
+|WAH Central Administrator|
+if (Confirm decision?) then (No [EF-04])
+  :EF-04 Cancel — unconfirmed decision
+  not applied, status unchanged;
+  end
+else (Yes)
+  :3.2 Confirm the decision;
+endif
+
+|WAHrden System (NestJS API)|
+:4.0 Validate request status and review
+information, apply the confirmed decision
+and update the request status;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL UPDATE governance_requests
+SET request_status = Approved | Modified_and_Approved | Rejected,
+reviewed_by_admin_id, reviewed_at, review_decision_reason
+WHERE request_id = ? AND request_status = 'Pending'
+(AF-01 also sets onboarding_request_details.
+modified_approved_details_json);
+if (Row updated?) then (No — no longer Pending [EF-05])
+  |WAHrden System (NestJS API)|
+  :EF-05 Decision not applied — present
+  the current request status;
+  end
+elseif (Write error? [EF-06]) then (Yes)
+  |Database / Audit (MySQL / MongoDB)|
+  :MongoDB insertOne audit_logs
+  (outcome Failure);
+  |WAHrden System (NestJS API)|
+  :EF-06 Request retains its status —
+  no account or access created;
+  end
+else (Updated)
+endif
+
+|WAHrden System (NestJS API)|
+:4.1 Record the review decision
+and resulting status;
+|Database / Audit (MySQL / MongoDB)|
+:MongoDB insertOne audit_logs
+(UC-AGA-04, REVIEW_ONBOARDING_REQUEST,
+decision, previous/resulting status,
+outcome Success);
+|WAHrden System (NestJS API)|
+:4.2 Present the resulting decision
+and request status;
+note right
+  <b>Approval is not execution</b>
+  Only governance_requests (and, for AF-01, the
+  modified details) change. No INSERT into users
+  and no change to user_facility_assignments or
+  user_access_assignments happens here. A WAH Central
+  Administrator separately creates the account
+  (UC-IAL-01) and assigns access (UC-AGA-02),
+  optionally citing source_request_id.
+end note
+|WAH Central Administrator|
+stop
+@enduml

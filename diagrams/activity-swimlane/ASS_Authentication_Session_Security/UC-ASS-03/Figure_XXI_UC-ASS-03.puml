@@ -1,0 +1,196 @@
+@startuml UC-ASS-03
+' =====================================================================
+' UC-ASS-03 — Authenticate User | Activity Swimlane | WAHrden v10.4
+' Source: WAHrden_UCDFD_v10.4 Table 6; Questionnaire Section 5
+'         (email and device authentication; provisional 5 attempts / 15 minutes)
+' Stack: Next.js WAH User Access Portal -> NestJS API -> MySQL 8.0 / MongoDB (audit)
+' =====================================================================
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam conditionStyle inside
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #2F5B8C
+skinparam ActivityDiamondBackgroundColor #FFF4D6
+skinparam ActivityDiamondBorderColor #B08900
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #FFF9DB
+skinparam NoteBorderColor #D6B656
+
+title UC-ASS-03 — Authenticate User (Module 2: Authentication & Session Security)
+
+|WAH Service User|
+|WAHrden System (NestJS API)|
+|Database / Audit (MySQL / MongoDB)|
+
+|WAH Service User|
+start
+:1.0 Access the WAH User Access Portal;
+|WAHrden System (NestJS API)|
+:1.1 Present the available participating
+WAH services;
+|WAH Service User|
+:1.2 Select the intended participating
+WAH service;
+:1.3 Initiate authentication for
+the selected service;
+
+|WAHrden System (NestJS API)|
+:2.0 Establish the authentication context
+for the selected service;
+:2.1 Present the authentication interaction;
+
+|WAH Service User|
+if (Provide credentials or cancel?) then (Cancel [EF-06])
+  :EF-06 Cancel — no authenticated
+  access is established;
+  end
+else (Provide)
+  :3.0 Provide the authentication information
+  (email address and credential);
+endif
+
+|WAHrden System (NestJS API)|
+:3.1 Receive and validate the supplied
+authentication information;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL SELECT user_id, password_hash, account_status,
+failed_login_attempts, temp_restriction_until,
+device_auth_enabled FROM users WHERE email_address = ?;
+|WAHrden System (NestJS API)|
+if (temp_restriction_until > NOW()?) then (Yes [EF-05])
+  |Database / Audit (MySQL / MongoDB)|
+  :MongoDB insertOne audit_logs
+  (UC-ASS-03, outcome Denied, reason
+  "temporary authentication restriction");
+  |WAHrden System (NestJS API)|
+  :EF-05 Do not complete authentication while
+  the restriction applies — it clears automatically
+  at temp_restriction_until (no admin unlock);
+  end
+else (No restriction or expired)
+endif
+if (Restriction time has passed?) then (Yes)
+  |Database / Audit (MySQL / MongoDB)|
+  :MySQL UPDATE users SET temp_restriction_until = NULL,
+  failed_login_attempts = 0 (automatic clearing);
+else (No)
+endif
+
+|WAHrden System (NestJS API)|
+if (Credential valid?) then (No [EF-01])
+  |Database / Audit (MySQL / MongoDB)|
+  :MySQL UPDATE users
+  SET failed_login_attempts = failed_login_attempts + 1;
+  if (failed_login_attempts >= 5?) then (Yes)
+    :MySQL UPDATE users SET
+    temp_restriction_until = NOW() + 15 MINUTE
+    (provisional policy, Section 5/12);
+  else (No)
+  endif
+  :MongoDB insertOne audit_logs
+  (outcome Failure);
+  |WAHrden System (NestJS API)|
+  :EF-01 Inform the user that
+  authentication was unsuccessful;
+  end
+else (Yes)
+endif
+
+:3.2 Determine the centralized identity
+associated with the authentication information;
+if (Identity established?) then (No [EF-02])
+  |Database / Audit (MySQL / MongoDB)|
+  :MongoDB insertOne audit_logs
+  (outcome Failure);
+  |WAHrden System (NestJS API)|
+  :EF-02 Do not establish authenticated
+  access toward the selected service;
+  end
+else (Yes)
+endif
+
+:4.0 Verify that the account is eligible
+based on its account state;
+if (account_status?) then (Deactivated [EF-03])
+  |Database / Audit (MySQL / MongoDB)|
+  :MongoDB insertOne audit_logs
+  (outcome Denied, reason "Deactivated");
+  |WAHrden System (NestJS API)|
+  :EF-03 Account not eligible —
+  no authenticated access;
+  end
+else (Active or Inactive)
+  :Eligible — Inactive status alone is
+  not a basis for rejecting authentication;
+endif
+
+if (Additional authentication required\n(device_auth_enabled)?) then (Yes)
+  :4.1 Initiate the additional
+  authentication interaction;
+  |WAH Service User|
+  if (Complete or cancel?) then (Cancel [EF-06])
+    :EF-06 Cancel — no authenticated
+    access is established;
+    end
+  else (Complete)
+    :4.2 Complete the additional
+    authentication interaction;
+  endif
+  |WAHrden System (NestJS API)|
+  :4.3 Validate the additional
+  authentication result;
+  if (Verified?) then (No [EF-04])
+    |Database / Audit (MySQL / MongoDB)|
+    :MongoDB insertOne audit_logs
+    (outcome Failure);
+    |WAHrden System (NestJS API)|
+    :EF-04 Do not complete authentication;
+    end
+  else (Yes)
+  endif
+else (No)
+endif
+
+:5.0 Complete authentication and establish
+the authenticated identity;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL transaction:
+UPDATE users SET last_successful_login_at = NOW(),
+failed_login_attempts = 0, temp_restriction_until = NULL
+INSERT user_sessions (session_status 'Active', wah_service_app,
+facility_id, login_time, last_activity, device_info,
+browser_info, ip_address);
+note right
+  last_successful_login_at restarts the
+  51-consecutive-day inactivity window.
+  account_status is not changed here.
+end note
+if (Committed?) then (No [EF-07])
+  :MongoDB insertOne audit_logs
+  (outcome Failure);
+  |WAHrden System (NestJS API)|
+  :EF-07 Do not present authentication as
+  completed — inform the user;
+  end
+else (Yes)
+endif
+
+|WAHrden System (NestJS API)|
+:5.1 Record the successful authentication event;
+|Database / Audit (MySQL / MongoDB)|
+:MongoDB insertOne audit_logs
+(UC-ASS-03, AUTHENTICATE, outcome Success);
+|WAHrden System (NestJS API)|
+:5.2 Provide the successful authentication
+result for the selected service;
+|WAH Service User|
+:5.3 Continue toward the selected participating
+WAH service with the authenticated context;
+note right
+  Authentication does not grant authorization.
+  The service requests a decision through
+  UC-AGA-07 before allowing any function.
+end note
+stop
+@enduml

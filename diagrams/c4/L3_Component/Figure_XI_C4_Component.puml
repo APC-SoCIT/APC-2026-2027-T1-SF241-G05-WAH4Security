@@ -1,0 +1,106 @@
+@startuml ComponentDiagram
+' =====================================================================
+' WAHrden v10.4 — C4 Level 3: Components of the Governance & PDP API Service
+' 7 functional components mapped to the 5 v10.4 modules (+ ingress guard)
+' =====================================================================
+!include <C4/C4_Component>
+
+LAYOUT_LEFT_RIGHT()
+skinparam defaultFontName Arial
+skinparam wrapWidth 330
+
+title WAHrden v10.4 — Component Diagram: Governance & PDP API Service (C4 Level 3)
+
+' ---------------------------------------------------------------------
+' Callers (LEFT)
+' ---------------------------------------------------------------------
+Container(admin_portal, "WAHrden Admin & Governance Portal", "Next.js / React", "Administrator UI.")
+Container(user_portal, "WAH User Access Portal", "Next.js / React", "Sign-in, recovery, own profile, service selection.")
+Container(edge, "API Gateway & Reverse Proxy Edge", "Cloudflare + Apache2", "TLS termination and /api/* routing.")
+System_Ext(ext_services, "WAH4C / WAH4H / WAH4PCE", "External services: UC-AGA-07 authorization requests and UC-IAL-03 profile interaction.")
+
+' ---------------------------------------------------------------------
+' API service boundary (CENTER)
+' ---------------------------------------------------------------------
+Container_Boundary(api, "WAHrden Governance & PDP API Service (NestJS)") {
+
+    Component(guard, "API Ingress Guard", "NestJS guard + middleware", "Validates the caller: administrator/user session, or registered external service credential. Routes requests to the owning component. Denies and audits unauthenticated calls. Makes no policy decisions.")
+
+    Component(ial, "Identity & Account Lifecycle Component", "NestJS module — Module 1 (IAL), UC-IAL-01..03", "Creates centralized accounts with required Section 3 fields; changes account status (Active / Inactive / Deactivated); own-profile updates including professional profile; daily 51-consecutive-day inactivity evaluator (Active -> Inactive only).")
+
+    Component(ass, "Authentication & Session Security Component", "NestJS module — Module 2 (ASS), UC-ASS-01..04", "Credential change, email recovery, email and device authentication, provisional 5-attempt / 15-minute auto-clearing restriction, session registry and administrator session termination; invalidates sessions on Deactivation.")
+
+    Component(ama, "Access Model & Assignment Component", "NestJS module — Submodule 3.1 (AMA), UC-AGA-01/02", "Configures roles, permissions and role-permission links; applies user-to-facility assignments, facility roles and Grant/Revoke permission overrides as explicit administrator actions (source_request_id for traceability only).")
+
+    Component(arg, "Access Request Governance Component", "NestJS module — Submodule 3.2 (ARG), UC-AGA-03..06", "Submits and reviews onboarding and access-change requests: Pending -> Approved / Modified_and_Approved / Rejected, reason required for Modify and Reject. Records the decision only; never creates accounts or changes access.")
+
+    Component(pdp, "Runtime Authorization (PDP) Component", "NestJS module — Submodule 3.3 (RTA), UC-AGA-07", "Builds the combined context (identity, account status, session, facility, facility role, effective permissions, module availability) and returns Authorized or Denied. Fail-closed: any missing context, invalid request or evaluation error returns Denied.")
+
+    Component(fmg, "Facility & Module Governance Component", "NestJS module — Module 4 (FMG), UC-FMG-01..05", "Onboards facilities and updates facility information; configures per-facility module availability (Enabled / Disabled / Config_Failed); module-change requests and reviews (decision only; configuration applied separately via UC-FMG-03).")
+
+    Component(oso, "Operational & Security Oversight / Audit Component", "NestJS module — Module 5 (OSO), UC-OSO-01/02", "Append-only audit writer used by every component (Success / Denied / Failure, actor type User / External_Service / System); operational and security review queries; report generation and export.")
+}
+
+' ---------------------------------------------------------------------
+' Data stores (RIGHT)
+' ---------------------------------------------------------------------
+ContainerDb(db, "Centralized Identity & Governance Database", "MySQL 8.0", "WAHrden_Schema_v10.4 (19 tables).")
+ContainerDb(audit, "Central Audit & Activity Log Store", "MongoDB — wahrden_audit.audit_logs", "Append-only: insert and find only.")
+
+' ---------------------------------------------------------------------
+' Ingress
+' ---------------------------------------------------------------------
+Rel(admin_portal, edge, "Governance calls", "HTTPS / JSON")
+Rel(user_portal, edge, "Auth, recovery and profile calls", "HTTPS / JSON")
+Rel(ext_services, edge, "UC-AGA-07 / UC-IAL-03 calls", "HTTPS / REST")
+Rel(edge, guard, "Forwards /api/*", "HTTP (private)")
+
+Rel(guard, ial, "/identities, /profile")
+Rel(guard, ass, "/auth, /sessions")
+Rel(guard, ama, "/access-model, /assignments")
+Rel(guard, arg, "/requests/access")
+Rel(guard, pdp, "POST /authorize (UC-AGA-07)")
+Rel(guard, fmg, "/facilities, /modules, /requests/modules")
+Rel(guard, oso, "/oversight, /reports")
+Rel(guard, ass, "Validates session or service credential")
+
+' ---------------------------------------------------------------------
+' Component collaboration (read-only unless stated)
+' ---------------------------------------------------------------------
+Rel(ial, ass, "Deactivation: invalidate active sessions (not on automatic Inactive)")
+Rel(pdp, ial, "Reads account status")
+Rel(pdp, ass, "Reads session validity")
+Rel(pdp, ama, "Reads facility assignment, facility roles, effective permissions")
+Rel(pdp, fmg, "Reads facility module availability")
+Rel(arg, ama, "Validates request against current access state (read-only)")
+Rel(arg, ial, "Validates target user / identity conflicts (read-only)")
+
+' ---------------------------------------------------------------------
+' Persistence
+' ---------------------------------------------------------------------
+Rel(ial, db, "users, user_professional_profiles", "SQL")
+Rel(ass, db, "users (auth fields), user_sessions, application_account_associations", "SQL")
+Rel(ama, db, "roles, permissions, role_permissions, user_facility_assignments, user_access_assignments, user_assignment_permissions", "SQL")
+Rel(arg, db, "governance_requests, onboarding / access-change details", "SQL")
+Rel(fmg, db, "healthcare_facilities, service_modules, facility_module_availabilities, module-change details", "SQL")
+Rel(pdp, db, "Read-only queries", "SQL")
+Rel(oso, audit, "insertOne audit records; find for review and reports", "MongoDB driver")
+
+note right of oso
+  Every component writes its successful,
+  denied and failed actions through this
+  component (all 21 use cases).
+  Edges omitted for readability.
+end note
+
+note bottom of arg
+  ARG and FMG's request half have no write
+  path to accounts, assignments or module
+  availability. Approved changes are applied
+  only by an administrator through IAL
+  (UC-IAL-01), AMA (UC-AGA-02) or FMG
+  configuration (UC-FMG-03).
+end note
+
+SHOW_LEGEND()
+@enduml

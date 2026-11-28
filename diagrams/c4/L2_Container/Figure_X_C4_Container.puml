@@ -1,0 +1,94 @@
+@startuml ContainerDiagram
+' =====================================================================
+' WAHrden v10.4 — C4 Level 2: Containers
+' Stack: Next.js (portals), NestJS (API), MySQL 8.0 (WAHrden_Schema_v10.4.sql),
+'        MongoDB (audit store, WAHrden_Audit_MongoDB_v10.4.js)
+' =====================================================================
+!include <C4/C4_Container>
+
+LAYOUT_LEFT_RIGHT()
+skinparam defaultFontName Arial
+skinparam wrapWidth 330
+skinparam noteTextAlignment left
+
+title WAHrden v10.4 — Container Diagram (C4 Level 2)
+
+' ---------------------------------------------------------------------
+' Human actors (LEFT)
+' ---------------------------------------------------------------------
+Person(central_admin, "WAH Central Administrator", "Central governance and oversight.")
+Person(facility_admin, "Facility Administrator", "Facility-scoped request submission.")
+Person(service_user, "WAH Service User", "Healthcare personnel.")
+
+' ---------------------------------------------------------------------
+' WAHrden boundary (CENTER)
+' ---------------------------------------------------------------------
+System_Boundary(wahrden, "WAHrden Platform") {
+    Container(admin_portal, "WAHrden Admin & Governance Portal", "Next.js / React, TypeScript", "Administrator UI: accounts and status, roles/permissions, facility access, facilities and module toggles, request queues (submit / review), active sessions, audit review and reports. Entry point for the WAHGYU-UC-02.1 handoff.")
+    Container(user_portal, "WAH User Access Portal", "Next.js / React, TypeScript", "Sign-in with email and device authentication, credential change, email-based recovery, own-profile maintenance, and selection of a permitted WAH service (UC-ASS-01..03, UC-IAL-03).")
+    Container(edge, "API Gateway & Reverse Proxy Edge", "Cloudflare + Apache2", "Public HTTPS entry. Cloudflare DNS/WAF/DDoS protection; Apache2 TLS termination, reverse proxy and routing of /api/* to the API service. Holds no business logic and makes no authorization decisions.")
+    Container(api, "WAHrden Governance & PDP API Service", "NestJS (Node.js / TypeScript), REST/JSON", "Core backend for Modules 1-5: identity and lifecycle, authentication and sessions, access model, request governance, runtime Policy Decision Point (UC-AGA-07), facility and module governance, oversight and reporting. Fail-closed: never returns Authorized without a fully established context.")
+    ContainerDb(db, "Centralized Identity & Governance Database", "MySQL 8.0 (InnoDB, utf8mb4)", "WAHrden_Schema_v10.4: users, professional profiles, sessions, account associations, facilities, service modules, module availability, roles, permissions, facility/role assignments, governance requests. WAHrden-owned; no patient or clinical data.")
+    ContainerDb(audit, "Central Audit & Activity Log Store", "MongoDB — wahrden_audit.audit_logs", "Immutable audit ledger for all 21 use cases: actor (user, external service or system), action, resource, facility, outcome (Success / Denied / Failure), reason, before/after state. $jsonSchema validator; API role has insert and find only (no update or remove).")
+}
+
+' ---------------------------------------------------------------------
+' External systems (RIGHT)
+' ---------------------------------------------------------------------
+System_Ext(wah4c, "WAH4Clinic (WAH4C / WAHgyu)", "Outpatient EMR with its own WAHgyu database.")
+System_Ext(wah4h, "WAH4Hospital (WAH4H)", "Hospital EMR with its own WAH4H database.")
+System_Ext(wah4pce, "WAH4PCE (External Interoperability Service)", "EMR-to-EMR IPaaS with its own interoperability log database.")
+
+' ---------------------------------------------------------------------
+' Human access (left -> portals)
+' ---------------------------------------------------------------------
+Rel(central_admin, admin_portal, "Administers governance, reviews requests, terminates sessions, reviews audit and reports", "HTTPS / Browser")
+Rel(facility_admin, admin_portal, "Submits onboarding, access-change and module-change requests", "HTTPS / Browser")
+Rel(service_user, user_portal, "Signs in, recovers access, updates own profile, selects a WAH service", "HTTPS / Browser")
+
+' ---------------------------------------------------------------------
+' Portals -> edge -> API
+' ---------------------------------------------------------------------
+Rel(admin_portal, edge, "Governance API calls", "HTTPS / JSON")
+Rel(user_portal, edge, "Authentication, recovery and profile API calls", "HTTPS / JSON")
+Rel(edge, api, "Forwards /api/* after TLS termination", "HTTP (private network)")
+
+' ---------------------------------------------------------------------
+' API -> data stores
+' ---------------------------------------------------------------------
+Rel(api, db, "Reads and writes identity, session, access-model, facility/module and request data", "MySQL protocol / TLS")
+Rel(api, audit, "Appends audit records; Oversight queries them read-only", "MongoDB driver / TLS")
+
+' ---------------------------------------------------------------------
+' External systems (right -> edge), drawn back so they rank to the right
+' ---------------------------------------------------------------------
+Rel_Back(edge, wah4c, "UC-AGA-07 authorization requests; UC-IAL-03 profile retrieve/save (WAHGYU-UC-03.1)", "HTTPS / REST")
+Rel_Back(edge, wah4h, "UC-AGA-07 authorization requests; UC-IAL-03 profile interaction (Facility User Management APIs)", "HTTPS / REST")
+Rel_Back(edge, wah4pce, "UC-AGA-07 authorization requests; UC-IAL-03 profile interaction (Decision 1)", "HTTPS / REST")
+Rel_Back(admin_portal, wah4c, "Facility & User Management handoff with verified session and return URL (WAHGYU-UC-02.1)", "HTTPS redirect")
+Rel(user_portal, wah4c, "Redirects authenticated user to selected service", "HTTPS redirect")
+Rel(user_portal, wah4h, "Redirects authenticated user to selected service", "HTTPS redirect")
+
+note right of db
+  <b>Database-per-service isolation</b>
+  WAHrden owns only these stores.
+  No direct cross-database access to or
+  from the WAHgyu, WAH4H or WAH4PCE
+  databases; integration uses secured APIs.
+end note
+
+note bottom of api
+  <b>Decision vs execution</b>
+  Request approval records a decision only.
+  Accounts, access and module availability
+  change only through separate administrator
+  actions (UC-IAL-01, UC-AGA-02, UC-FMG-03).
+  No database triggers act on approval.
+end note
+
+Lay_R(db, wah4h)
+Lay_R(audit, wah4pce)
+Lay_R(db, wah4c)
+
+SHOW_LEGEND()
+@enduml

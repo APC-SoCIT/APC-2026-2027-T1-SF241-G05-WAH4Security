@@ -1,0 +1,64 @@
+@startuml 04_1_Facility_Administration
+' ===== WAHrden v10.4 shared UCD style (identical in all 12 files) =====
+left to right direction
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam titleFontName Arial
+skinparam titleFontSize 16
+skinparam titleFontStyle bold
+skinparam nodesep 45
+skinparam ranksep 90
+skinparam packageStyle rectangle
+skinparam actor {
+  BorderColor #555555
+  BackgroundColor #FFFFFF
+  FontSize 13
+}
+skinparam actor<<external system>> {
+  BorderColor #8C5A2F
+  BackgroundColor #FBF3EA
+  StereotypeFontColor #8C5A2F
+  StereotypeFontSize 10
+}
+skinparam usecase {
+  BorderColor #2F5B8C
+  BackgroundColor #FFFFFF
+  FontSize 13
+}
+skinparam rectangle {
+  BorderColor #333333
+  BackgroundColor #FFFFFF
+  FontStyle bold
+  FontSize 13
+}
+skinparam arrow {
+  Color #333333
+  FontSize 11
+  FontColor #333333
+}
+skinparam legend {
+  BackgroundColor #FFF9DB
+  BorderColor #D6B656
+  FontSize 12
+}
+' ======================================================================
+
+title WAHrden — Submodule 4.1 (FA): Facility Administration
+
+legend top left
+v10.4 keeps facility onboarding and facility-information maintenance separate.
+endlegend
+
+' --- Human actors (LEFT of boundary) ---
+actor "WAH Central\nAdministrator" as CA
+rectangle "Facility Administration" as SYS {
+  usecase "UC-FMG-01:\nOnboard Healthcare Facility" as FMG01
+  usecase "UC-FMG-02:\nUpdate Facility Information" as FMG02
+}
+
+' --- Left connections: Actor --> (UseCase) ---
+CA --> FMG01
+CA --> FMG02
+@enduml

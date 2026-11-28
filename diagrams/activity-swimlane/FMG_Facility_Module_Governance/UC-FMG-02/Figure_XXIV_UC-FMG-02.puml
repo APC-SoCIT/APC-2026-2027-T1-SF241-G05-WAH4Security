@@ -1,0 +1,133 @@
+@startuml UC-FMG-02
+' =====================================================================
+' UC-FMG-02 — Update Facility Information | Activity Swimlane | WAHrden v10.4
+' Source: WAHrden_UCDFD_v10.4 Table 16
+' Stack: Next.js Admin Portal -> NestJS API -> MySQL 8.0 / MongoDB (audit)
+' =====================================================================
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam shadowing false
+skinparam conditionStyle inside
+skinparam ActivityBackgroundColor #FFFFFF
+skinparam ActivityBorderColor #2F5B8C
+skinparam ActivityDiamondBackgroundColor #FFF4D6
+skinparam ActivityDiamondBorderColor #B08900
+skinparam SwimlaneTitleFontStyle bold
+skinparam NoteBackgroundColor #FFF9DB
+skinparam NoteBorderColor #D6B656
+
+title UC-FMG-02 — Update Facility Information (Module 4, Submodule 4.1 Facility Administration)
+
+|WAH Central Administrator|
+|WAHrden System (NestJS API)|
+|Database / Audit (MySQL / MongoDB)|
+
+|WAH Central Administrator|
+start
+:1.0 Access the facility
+administration function;
+
+|WAHrden System (NestJS API)|
+:1.1 Verify authorization for centralized
+healthcare-facility administration;
+if (Authorized?) then (No [EF-01])
+  |Database / Audit (MySQL / MongoDB)|
+  :MongoDB insertOne audit_logs
+  (outcome Denied);
+  |WAHrden System (NestJS API)|
+  :EF-01 Deny the action — facility
+  information not modified;
+  end
+else (Yes)
+endif
+:1.2 Present the facility search
+and selection function;
+
+repeat
+  |WAH Central Administrator|
+  :2.0 Provide search information and select
+  the healthcare facility to be updated;
+  |Database / Audit (MySQL / MongoDB)|
+  :MySQL SELECT healthcare_facilities
+  WHERE search criteria;
+  |WAHrden System (NestJS API)|
+  :2.1 Locate and present the current permitted
+  facility-profile information;
+  if (Facility found?) then (No [EF-02])
+    |WAH Central Administrator|
+    if (Revise search or cancel?) then (Cancel)
+      :EF-02 Cancel the update action;
+      end
+    else (Revise)
+    endif
+  else (Yes)
+  endif
+  |WAHrden System (NestJS API)|
+  backward:EF-02 Facility not found —
+  revise the search criteria;
+repeat while (Facility not found?) is (Yes [EF-02]) not (No)
+
+repeat
+  |WAH Central Administrator|
+  :3.0 Modify the permitted facility
+  information requiring update;
+  |WAHrden System (NestJS API)|
+  :3.1 Validate the proposed information for
+  completeness, validity and applicable conflicts
+  (for example a unique facility_code);
+  backward:EF-03 Incomplete or invalid / EF-04
+  conflicting — identify the issue, administrator
+  revises the proposed changes;
+repeat while (Invalid or conflicting?) is (Yes [EF-03 / EF-04]) not (No)
+
+:3.2 Present the validated proposed
+facility-information changes;
+
+|WAH Central Administrator|
+if (Confirm update?) then (No [EF-05])
+  :EF-05 Cancel — proposed changes not
+  applied, existing information retained;
+  end
+else (Yes)
+  :3.3 Review and confirm the proposed
+  facility-information changes;
+endif
+
+|WAHrden System (NestJS API)|
+:4.0 Apply the confirmed changes to the
+selected healthcare facility;
+|Database / Audit (MySQL / MongoDB)|
+:MySQL UPDATE healthcare_facilities
+SET permitted profile columns
+WHERE facility_id = ?;
+if (Committed?) then (No [EF-06])
+  :Rollback — existing facility
+  information unchanged;
+  :MongoDB insertOne audit_logs
+  (outcome Failure);
+  |WAHrden System (NestJS API)|
+  :EF-06 Inform the administrator that the
+  update could not be completed;
+  end
+else (Yes)
+endif
+
+|WAHrden System (NestJS API)|
+:4.1 Record the facility-information
+update and resulting state;
+|Database / Audit (MySQL / MongoDB)|
+:MongoDB insertOne audit_logs
+(UC-FMG-02, UPDATE_FACILITY, facility_id,
+previous/resulting state, outcome Success);
+|WAHrden System (NestJS API)|
+:4.2 Present the updated
+facility information;
+note right
+  Profile information only. This use case
+  never writes facility_module_availabilities;
+  module availability is configured through
+  UC-FMG-03.
+end note
+|WAH Central Administrator|
+stop
+@enduml

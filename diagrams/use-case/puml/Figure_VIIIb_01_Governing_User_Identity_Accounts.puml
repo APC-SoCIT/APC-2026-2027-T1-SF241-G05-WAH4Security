@@ -1,0 +1,79 @@
+@startuml 01_Governing_User_Identity_Accounts
+' ===== WAHrden v10.4 shared UCD style (identical in all 12 files) =====
+left to right direction
+skinparam defaultFontName Arial
+skinparam defaultFontSize 13
+skinparam shadowing false
+skinparam backgroundColor #FFFFFF
+skinparam titleFontName Arial
+skinparam titleFontSize 16
+skinparam titleFontStyle bold
+skinparam nodesep 45
+skinparam ranksep 90
+skinparam packageStyle rectangle
+skinparam actor {
+  BorderColor #555555
+  BackgroundColor #FFFFFF
+  FontSize 13
+}
+skinparam actor<<external system>> {
+  BorderColor #8C5A2F
+  BackgroundColor #FBF3EA
+  StereotypeFontColor #8C5A2F
+  StereotypeFontSize 10
+}
+skinparam usecase {
+  BorderColor #2F5B8C
+  BackgroundColor #FFFFFF
+  FontSize 13
+}
+skinparam rectangle {
+  BorderColor #333333
+  BackgroundColor #FFFFFF
+  FontStyle bold
+  FontSize 13
+}
+skinparam arrow {
+  Color #333333
+  FontSize 11
+  FontColor #333333
+}
+skinparam legend {
+  BackgroundColor #FFF9DB
+  BorderColor #D6B656
+  FontSize 12
+}
+' ======================================================================
+
+title WAHrden — Module 1 (IAL): Governing User Identity & Accounts
+
+legend top left
+Module 1 contains no named submodules.
+WAH4C, WAH4H and WAH4PCE participate in UC-IAL-03 as supporting actors only.
+endlegend
+
+' --- Human actors (LEFT of boundary) ---
+actor "WAH Central\nAdministrator" as CA
+actor "WAH Service\nUser" as SU
+
+' --- External system actors (RIGHT of boundary) ---
+actor "WAH4Clinic\n(WAH4C)" as WAH4C <<external system>>
+actor "WAH4Hospital\n(WAH4H)" as WAH4H <<external system>>
+actor "WAH4PCE\n(External\nInteroperability Service)" as WAH4PCE <<external system>>
+
+rectangle "Governing User Identity & Accounts" as SYS {
+  usecase "UC-IAL-01:\nCreate User Account" as IAL01
+  usecase "UC-IAL-02:\nChange User Account Status" as IAL02
+  usecase "UC-IAL-03:\nUpdate Own Profile" as IAL03
+}
+
+' --- Left connections: Actor --> (UseCase) ---
+CA --> IAL01
+CA --> IAL02
+SU --> IAL03
+
+' --- Right connections: (UseCase) <-- / -- ExternalActor ---
+IAL03 -- WAH4C : "profile interaction"
+IAL03 -- WAH4H : "profile interaction"
+IAL03 -- WAH4PCE : "profile interaction"
+@enduml
