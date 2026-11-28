@@ -6,7 +6,7 @@ import { FactList, ListRow, PageHeader, SectionCard } from '../components/ui/Sur
 import { useToast } from '../lib/toast';
 
 const APPS = [
-  { id: 'wah4hospital', name: 'WAH4Hospital', desc: 'Hospital and outpatient care.', last: 'Today 09:22' },
+  { id: 'wah4hospital', name: 'WAHter', desc: 'WAH4Hospital: hospital and outpatient care.', last: 'Today 09:22' },
   { id: 'itr', name: 'Patient ITR', desc: 'Patient treatment record. View only for physicians.', last: 'Today 14:22' },
   { id: 'consultation', name: 'Consultation', desc: 'Health program module.', last: 'Today 13:40' },
   { id: 'ncd', name: 'NCD', desc: 'Health program module.', last: 'Yesterday 16:45' },

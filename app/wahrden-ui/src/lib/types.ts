@@ -19,7 +19,7 @@ export type AccountStatus = 'active' | 'inactive' | 'deactivated';
 /** Facilities that belong to one WAH group; ecosystem-wide records use 'all'. */
 export type EventGroup = GroupId | 'all';
 
-/** The five facility types the client named (questionnaire Section 13). The WAH central office is not a client facility type. */
+/** The five facility types the client named (questionnaire Section 13). The client head office is not a client facility type. */
 export type FacilityType =
   | 'Rural Health Unit'
   | 'Private YAKAP facility'
@@ -39,7 +39,7 @@ export interface Facility {
   id: string;
   name: string;
   group: GroupId;
-  type: FacilityType | 'WAH central office';
+  type: FacilityType | 'Client head office';
   street: string;
   region: string;
   city: string;

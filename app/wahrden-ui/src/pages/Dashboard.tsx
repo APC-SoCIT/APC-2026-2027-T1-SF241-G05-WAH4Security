@@ -111,7 +111,7 @@ export function Dashboard() {
         <ChartCard title="Facility growth" description="Facilities registered by month. Sample figures." data={GROWTH} tableLabel="Facilities by month" labelHead="Month" valueHead="Facilities" />
       </div>
 
-      <SectionCard title="WAH groups" description="Facilities and people in each group." flush headingId="groups">
+      <SectionCard title="Systems" description="Facilities and people in WAHgyu and WAHter." flush headingId="groups">
         <div className="wah-list">
           {GROUPS.filter((g) => scope === 'all' || g.id === scope).map((g) => {
             const facs = FACILITIES.filter((f) => f.group === g.id && f.id !== 'f-central');

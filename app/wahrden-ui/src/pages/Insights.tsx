@@ -40,7 +40,7 @@ export function Analytics() {
   const adoption = modules.map((m) => ({ label: m.name, value: Math.round((m.facilities / (FACILITIES.length - 1)) * 100) }));
   return (
     <>
-      <PageHeader eyebrow="All WAH groups" title="Analytics" description="Governance insight across the ecosystem. These are sample figures from the wireframe, not live data." />
+      <PageHeader eyebrow="All systems" title="Analytics" description="Governance insight across the ecosystem. These are sample figures from the wireframe, not live data." />
       <Subnav label="More" items={MORE_TABS} current="/analytics" />
       <div className="wah-grid wah-grid--tiles">
         <StatTile icon="person" value="3,842" label="Monthly active users, up 8.4%" />
@@ -128,7 +128,7 @@ export function Reports() {
 
   return (
     <>
-      <PageHeader eyebrow="All WAH groups" title="Reports" description="Generate and download governance reports. Sample reports: no real file is created in this prototype." />
+      <PageHeader eyebrow="All systems" title="Reports" description="Generate and download governance reports. Sample reports: no real file is created in this prototype." />
       <Subnav label="More" items={MORE_TABS} current="/reports" />
       <div className="wah-grid wah-grid--tiles">
         <StatTile icon="document" value="6" label="Reports available" />
@@ -184,7 +184,7 @@ export function Settings() {
   const [geo, setGeo] = useState(true); const [allow, setAllow] = useState(false);
   return (
     <>
-      <PageHeader eyebrow="All WAH groups" title="System settings" description="Sign-in, password, session and security policies from the wireframe." />
+      <PageHeader eyebrow="All systems" title="System settings" description="Sign-in, password, session and security policies from the wireframe." />
       <Subnav label="More" items={MORE_TABS} current="/settings" />
       <Alert tone="warning" title="Preview only">System settings are not part of the v10.4 use cases yet. Changes here are not saved or applied, and nothing is written to the audit log. The client has not yet answered the password, lockout and session rules, so the values shown are placeholders from the wireframe.</Alert>
       <div className="wah-grid wah-grid--two">

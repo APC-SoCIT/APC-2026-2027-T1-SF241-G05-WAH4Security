@@ -1,6 +1,8 @@
-# WAH4Security (WAHrden)
+# WAHrden (the WAH4Security system)
 
-Centralized identity, single sign-on, role-based access control (RBAC) and module governance for all WAH groups:
+Names: WAHrden is the system of the WAH4Security group, WAHgyu is WAH4Clinic's system and WAHter is WAH4Hospital's. There is one client. Super Admins are the client's people who manage access across WAHgyu and WAHter; the clinic and hospital staff are the client's people too.
+
+Centralized identity, single sign-on, role-based access control (RBAC) and module governance for every WAH system (WAHgyu and WAHter):
 WAH4Clinic (WAHgyu) and WAH4Hospital (WAHter). WAH4PCE (External Interoperability Service) works through the backend only, so it has no screens or group in this UI.
 
 This repository currently holds the **initial UI/UX foundation**, built from the *WAH Batch 2 UI Guidelines* (Figma).
@@ -22,7 +24,7 @@ router (`src/lib/router.tsx`) keeps it deployable on any static host.
 
 | Route | View |
 |---|---|
-| `#/login` | SSO entry. Step 1 email and password, step 2 confirm this device with a code. Scope follows the account role: Supervisory (WAH Central Administrator) sees every group, Administrators see their own, everyone else goes to the portal |
+| `#/login` | SSO entry. Step 1 email and password, step 2 confirm this device with a code. Scope follows the account role: Super Admin (Supervisory in the client's questionnaire) sees every group, Administrators see their own, everyone else goes to the portal |
 | `#/` | Command center: stat tiles, needs-attention queue, system health, module use, facility growth, recent events |
 | `#/modules`, `#/modules/assignment` | Module governance (health, version, use, turn off with a reason, ask to turn on) and the facility by module grid |
 | `#/access/users` | Identity governance: search, filter, change role or facility with a reason, deactivate or reactivate |
@@ -74,4 +76,4 @@ Roles, the 13 modules, facility types and fields, facility-module availability, 
 
 ## Who can open what
 
-`src/lib/access.ts` holds the rule. Supervisory (WAH Central Administrator) opens everything. Administrator (facility administrator) opens the people, facilities, sessions and audit log of their own group, and can see but not change access. Every other role signs in and goes to the personnel portal. A person can hold several roles; the rule asks if any of them allows the page. The Administrator limits are an assumption to confirm, and the real check must also run on the server.
+`src/lib/access.ts` holds the rule. Super Admin (Supervisory in the client's questionnaire) opens everything. Administrator (facility administrator) opens the people, facilities, sessions and audit log of their own group, and can see but not change access. Every other role signs in and goes to the personnel portal. A person can hold several roles; the rule asks if any of them allows the page. The Administrator limits are an assumption to confirm, and the real check must also run on the server.
