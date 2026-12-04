@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { AuditEventRow, SessionRow } from '../components/kit/Cards';
 import { ScopeSwitcher, scopeLabel } from '../components/kit/ScopeSwitcher';
-import { EmptyState } from '../components/ui/Feedback';
+import { Alert, EmptyState } from '../components/ui/Feedback';
 import { TextInput } from '../components/ui/Form';
 import { FilterPill, Subnav } from '../components/ui/Nav';
 import { ListRow, PageHeader, SectionCard, StatTile } from '../components/ui/Surface';
@@ -95,6 +95,7 @@ export function AuditLog() {
     <>
       <PageHeader eyebrow={scopeLabel(scope)} title="Audit log explorer" description="Newest first. Each event shows its use case, who acted, how serious it is, and an outcome: Success, Denied or Failure." />
       <Subnav label="More" items={MORE_TABS} current="/audit" />
+      <Alert tone="info" title="Records are kept and cannot be changed quietly">Audit records are kept for at least 1 year. They are tamper-evident: if a record is ever altered, that change is itself recorded, so it can be traced.</Alert>
       <ScopeSwitcher />
       <div className="wah-grid wah-grid--tiles">
         {(['critical', 'high', 'medium', 'low', 'info'] as AuditSeverity[]).map((s) => (

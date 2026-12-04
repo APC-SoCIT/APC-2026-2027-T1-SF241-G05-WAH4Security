@@ -42,6 +42,9 @@ export interface Facility {
   type: FacilityType | 'Client head office';
   street: string;
   region: string;
+  /** Facilities are organised Region, Province, Municipality (client answer). */
+  province: string;
+  /** The municipality or city. */
   city: string;
   barangay: string;
   postalCode: string;
@@ -66,6 +69,8 @@ export interface Role {
   scope: RoleScope;
   summary: string;
   groups: GroupId[];
+  /** Who holds this role at the client, in the client's words (follow-up answer, item 2). */
+  holders: string[];
   /** The closest role name in each app, from the WAH4C prototype and the WAH4H v2 use cases. To be confirmed with those teams. */
   appRoles: { wah4c: string; wah4h: string };
 }
@@ -88,6 +93,30 @@ export interface UserAccount {
   group: GroupId;
   status: AccountStatus;
   lastActive: string;
+  /** Fields from the client's user creation form. Only set for accounts created in this prototype. */
+  designation?: string;
+  employer?: string;
+  phone?: string;
+}
+
+/** The client's user creation form (questionnaire follow-up, item 6). The password is never kept. */
+export interface CreateUserInput {
+  lastName: string;
+  firstName: string;
+  middleName: string;
+  sex: string;
+  birthday: string;
+  email: string;
+  phone: string;
+  designation: string;
+  employer: string;
+  region: string;
+  province: string;
+  municipality: string;
+  facilityId: string;
+  roleId: string;
+  dps: boolean;
+  tac: boolean;
 }
 
 /** facility_module_availabilities.availability_status: Enabled, Disabled, Config_Failed. */

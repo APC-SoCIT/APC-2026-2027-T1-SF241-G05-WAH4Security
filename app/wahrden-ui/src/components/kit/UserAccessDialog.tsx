@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useCan } from '../../lib/access';
-import { FACILITIES, ROLES, ROLE_ACCESS, facilityName, groupName, roleNames } from '../../lib/data';
+import { FACILITIES, NOTIFY_FACILITY, NOTIFY_MAJOR, ROLES, ROLE_ACCESS, facilityName, groupName, roleNames } from '../../lib/data';
 import { formatDateTime } from '../../lib/format';
 import type { UserAccount } from '../../lib/types';
 import { Button } from '../ui/Button';
@@ -37,7 +37,8 @@ function UserAccessForm({ user, onClose, onSave, onSetStatus }: Omit<Props, 'use
   const [reason, setReason] = useState('');
   const [error, setError] = useState('');
 
-  const roles = ROLES.filter((r) => r.groups.includes(user.group));
+  const canEdit = can.editUser(user);
+  const roles = ROLES.filter((r) => r.groups.includes(user.group) && (r.id !== 'supervisory' || can.central));
   const facilities = FACILITIES.filter((f) => f.group === user.group && (f.id !== 'f-central' || user.facilityId === 'f-central'));
   const suspending = user.status !== 'deactivated';
   const sameRoles = [...roleIds].sort().join('|') === [...user.roleIds].sort().join('|');
@@ -83,7 +84,7 @@ function UserAccessForm({ user, onClose, onSave, onSetStatus }: Omit<Props, 'use
         { label: 'Last active', value: formatDateTime(user.lastActive) },
       ]} />
       <div><AccessStatusBadge status={user.status} /></div>
-      {can.changeAccess ? (
+      {canEdit ? (
         <fieldset className="wah-choice-group wah-perm">
           <legend className="wah-perm__name">Roles (a person can have more than one)</legend>
           <div className="wah-perm__choices">
@@ -92,12 +93,12 @@ function UserAccessForm({ user, onClose, onSave, onSetStatus }: Omit<Props, 'use
           {noRole ? <p className="wah-caption">Pick at least one role, or deactivate the account instead.</p> : null}
         </fieldset>
       ) : null}
-      {can.changeAccess ? <Select label="Facility" value={facilityId} options={facilities.map((f) => ({ value: f.id, label: f.name }))} onChange={setFacilityId}
-        hint={`Currently ${facilityName(user.facilityId)}.`} /> : null}
-      {can.changeAccess ? (
+      {canEdit && can.central ? <Select label="Facility" value={facilityId} options={facilities.map((f) => ({ value: f.id, label: f.name }))} onChange={setFacilityId}
+        hint={`Currently ${facilityName(user.facilityId)}. Only a Super Admin can move someone to another facility.`} /> : null}
+      {canEdit ? (
         <>
         <Textarea label="Reason for the change" requirement="required" value={reason} error={error} placeholder="Add a short reason"
-          hint="Saved with the history: who changed it, when and why." onChange={(v) => { setReason(v); setError(''); }} />
+          hint={`Saved with the history: who changed it, when and why. ${can.central ? `${NOTIFY_MAJOR} are told about major changes, and ${NOTIFY_FACILITY} about changes inside the facility.` : `${NOTIFY_FACILITY} is told, and ${NOTIFY_MAJOR} are told about major changes.`}`} onChange={(v) => { setReason(v); setError(''); }} />
         {unchanged ? <p id="why-save" className="wah-caption">Save is off until you change the roles or facility.</p> : null}
         <div className="wah-dialog__actions">
           <Button variant="primary" disabled={unchanged || noRole} describedBy="why-save"
@@ -112,7 +113,7 @@ function UserAccessForm({ user, onClose, onSave, onSetStatus }: Omit<Props, 'use
         </>
       ) : (
         <>
-          <p id="why-readonly" className="wah-caption">You can see this person's access but not change it. The Tech Team reviews access changes. Ask them to make this one.</p>
+          <p id="why-readonly" className="wah-caption">You can see this person's access but not change it. A Facility Admin manages their own facility only. Ask a Super Admin or the Tech Team to make this change.</p>
           <div className="wah-dialog__actions"><Button variant="primary" onClick={onClose}>Close</Button></div>
         </>
       )}

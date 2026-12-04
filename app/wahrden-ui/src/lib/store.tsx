@@ -1,7 +1,7 @@
 import { createContext, useContext, useMemo, useReducer, type ReactNode } from 'react';
 import { AUDIT, FACILITIES, MODULES, REQUESTS, SESSIONS, USERS, ago, facilityName, roleNames } from './data';
 import type {
-  AuditActorType, AuditEvent, AuditSeverity, ChangeRequest, EventGroup, ModuleEntry, Scope, SessionEntry, UserAccount,
+  AuditActorType, AuditEvent, AuditSeverity, ChangeRequest, CreateUserInput, EventGroup, ModuleEntry, Scope, SessionEntry, UserAccount,
 } from './types';
 
 /** The signed-in person. Scope follows the account: the Super Admin role (Supervisory in the client's questionnaire) sees every system; Administrators see their own. */
@@ -30,6 +30,7 @@ type Action =
   | { type: 'requestModule'; moduleId: string; reason: string }
   | { type: 'cancelModuleRequest'; moduleId: string }
   | { type: 'retryModuleSetup'; moduleId: string }
+  | { type: 'createUser'; input: CreateUserInput }
   | { type: 'updateUser'; userId: string; roleIds: string[]; facilityId: string; reason: string }
   | { type: 'setUserStatus'; userId: string; status: 'active' | 'deactivated'; reason: string }
   | { type: 'endSession'; id: string }
@@ -142,6 +143,20 @@ function reducer(state: State, action: Action): State {
         ...state,
         modules: state.modules.map((m) => (m.id === mod.id ? { ...m, state: 'on' as const, facilities: Math.max(1, m.facilities) } : m)),
         audit: logEvent(state, 'UC-FMG-03', `Set up ${mod.name} again`, 'all', 'All facilities', 'The module is now on.'),
+      };
+    }
+    case 'createUser': {
+      const i = action.input;
+      const facility = FACILITIES.find((f) => f.id === i.facilityId);
+      if (!facility) return state;
+      const name = [i.firstName, i.middleName, i.lastName].map((p) => p.trim()).filter(Boolean).join(' ');
+      const user: UserAccount = {
+        id: nextId('u'), name, email: i.email.trim(), recoveryEmail: null, roleIds: [i.roleId], facilityId: i.facilityId, group: facility.group,
+        status: 'active', lastActive: new Date().toISOString(), designation: i.designation.trim(), employer: i.employer.trim(), phone: i.phone.trim(),
+      };
+      return {
+        ...state, users: [...state.users, user],
+        audit: logEvent(state, 'UC-IAL-01', `Created the account of ${name}`, facility.group, facility.name, `${roleNames([i.roleId])}. Designation: ${i.designation.trim()}. Data Privacy Statement and Terms accepted.`),
       };
     }
     case 'updateUser': {

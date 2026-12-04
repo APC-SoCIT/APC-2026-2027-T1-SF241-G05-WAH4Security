@@ -8,7 +8,7 @@ import { EmptyState } from '../components/ui/Feedback';
 import { TextInput } from '../components/ui/Form';
 import { Subnav, TabPanel, Tabs } from '../components/ui/Nav';
 import { FactList, ListRow, PageHeader, SectionCard, StatTile } from '../components/ui/Surface';
-import { FACILITIES, facilityModuleIds, groupName, roleNames } from '../lib/data';
+import { FACILITIES, ONBOARDING_STEPS, facilityModuleIds, groupName, roleNames } from '../lib/data';
 import { plural } from '../lib/format';
 import { useStore } from '../lib/store';
 import type { Facility } from '../lib/types';
@@ -31,7 +31,7 @@ export function Facilities() {
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
     return FACILITIES.filter((f) => f.id !== 'f-central' && (scope === 'all' || f.group === scope)
-      && (q === '' || [f.name, f.type, f.city, f.region, f.dohCode].some((v) => v.toLowerCase().includes(q))));
+      && (q === '' || [f.name, f.type, f.city, f.province, f.region, f.dohCode].some((v) => v.toLowerCase().includes(q))));
   }, [query, scope]);
 
   const registered = FACILITIES.filter((f) => f.id !== 'f-central');
@@ -54,7 +54,7 @@ export function Facilities() {
 
       <SectionCard title="Facilities" description="Select a facility to see its details." flush headingId="facilities">
         <div className="wah-searchbar">
-          <TextInput label="Search facilities" icon="search" type="search" value={query} placeholder="Search by name, type, city, region or DOH code" onChange={setQuery} />
+          <TextInput label="Search facilities" icon="search" type="search" value={query} placeholder="Search by name, type, municipality, province, region or DOH code" onChange={setQuery} />
         </div>
         {list.length === 0 ? (
           <EmptyState title="No facilities match" action={<Button onClick={() => setQuery('')}>Clear search</Button>}>Try a different name or place.</EmptyState>
@@ -62,7 +62,7 @@ export function Facilities() {
           <div className="wah-list" aria-live="polite">
             {list.map((f) => (
               <ListRow key={f.id} onClick={() => show(f)} title={f.name}
-                detail={`${f.type} · ${f.city}, ${f.region} · ${groupName(f.group)} · ${plural(peopleAt(f.id).length, 'person', 'people')} · ${plural(facilityModuleIds(f).length, 'module', 'modules')}`}
+                detail={`${f.type} · ${f.city}, ${f.province}, ${f.region} · ${groupName(f.group)} · ${plural(peopleAt(f.id).length, 'person', 'people')} · ${plural(facilityModuleIds(f).length, 'module', 'modules')}`}
                 status={f.active ? <Chip tone="success">Active</Chip> : <Chip tone="neutral" icon="close">Inactive</Chip>} />
             ))}
           </div>
@@ -78,20 +78,27 @@ export function Facilities() {
                 <FactList facts={[
                   { label: 'Facility type', value: open.type }, { label: 'System', value: groupName(open.group) },
                   { label: 'Status', value: open.active ? 'Active' : 'Inactive' },
-                  { label: 'Address', value: `${open.street}, ${open.barangay}, ${open.city}` },
-                  { label: 'Region or province', value: open.region }, { label: 'Postal code', value: open.postalCode },
+                  { label: 'Address', value: `${open.street}, ${open.barangay}` },
+                  { label: 'Region', value: open.region }, { label: 'Province', value: open.province }, { label: 'Municipality', value: open.city },
+                  { label: 'Postal code', value: open.postalCode },
                   { label: 'Contact number', value: open.phone }, { label: 'Email address', value: open.email },
                   { label: 'Contact person', value: open.contactPerson },
                   { label: open.admins.length === 1 ? 'Administrator' : 'Administrators', value: open.admins.join(', ') },
                 ]} />
               ) : null}
               {tab === 'onboarding' ? (
+                <>
+                <p className="wah-caption">Only a Super Admin creates a facility and chooses which modules it can open. How a facility is onboarded:</p>
+                <ol className="wah-stack wah-stack--tight" style={{ margin: 0, paddingLeft: '1.25rem' }}>
+                  {ONBOARDING_STEPS.map((step) => <li key={step}>{step}</li>)}
+                </ol>
                 <FactList facts={[
                   { label: 'DOH facility code', value: open.dohCode }, { label: 'PhilHealth accreditation', value: open.philhealthAccreditation },
                   { label: 'PhilHealth Cipherkey', value: onFile(open.documents.cipherkey) },
                   { label: 'Memorandum of Agreement', value: onFile(open.documents.moa) }, { label: 'MOA annexes', value: onFile(open.documents.moaAnnexes) },
                   { label: 'User non-disclosure agreement', value: onFile(open.documents.nda) },
                 ]} />
+                </>
               ) : null}
               {tab === 'users' ? (
                 peopleAt(open.id).length === 0

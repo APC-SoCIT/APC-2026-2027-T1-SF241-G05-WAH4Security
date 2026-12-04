@@ -8,10 +8,10 @@ import { useStore } from '../lib/store';
 import { ACCESS_TABS } from './Users';
 
 /**
- * Roles and permissions, from the client's answers (questionnaire Sections 6 and 7). Display-only: the client called the matrix an
- * example, so nothing here is edited or saved until they confirm the real one.
+ * Roles and permissions, from the client's answers (questionnaire Sections 6 and 7 and the follow-up answers). Display-only: the client's
+ * module and function lists are an example, so nothing here is edited or saved until they confirm the real matrix.
  */
-const SCOPE_LABEL = { central: 'All groups', facility: 'Facility', service: 'Service user' } as const;
+const SCOPE_LABEL = { central: 'All systems', facility: 'Facility', service: 'Service user' } as const;
 
 export function Roles() {
   const { users } = useStore();
@@ -24,7 +24,7 @@ export function Roles() {
     <>
       <PageHeader eyebrow="All systems" title="Roles and permissions" description={`${ROLES.length} roles, as the client defined them. Each role has modules it can open and functions it can do.`} />
       <Subnav label="Access" items={ACCESS_TABS} current="/access/roles" />
-      <Alert tone="info" title="Example matrix">The client gave this as an example of their role and permission matrix. It is shown here for review and cannot be edited yet.</Alert>
+      <Alert tone="info" title="Still to be confirmed">The client confirmed that Supervisory is the Super Admin and Administrator is the Facility Admin. The module and function lists below are the client's example, and the final matrix is still to come. Nothing here can be edited yet.</Alert>
 
       <div className="wah-twocol">
         <SectionCard title="Roles" description="Select one to see its access." flush headingId="roles">
@@ -51,6 +51,13 @@ export function Roles() {
               {(access?.functions ?? []).map((f) => <li key={f}>{f}</li>)}
             </ul>
           </SectionCard>
+          {role && role.holders.length > 0 ? (
+            <SectionCard title={`Who holds ${role.name}`} description="From the client's answers." headingId="role-holders">
+              <ul className="wah-stack wah-stack--tight" style={{ margin: 0, paddingLeft: '1.25rem' }}>
+                {role.holders.map((h) => <li key={h}>{h}</li>)}
+              </ul>
+            </SectionCard>
+          ) : null}
           {role ? (
             <SectionCard title="In the other WAH apps" description="The closest role name in each app. To be confirmed with those teams." headingId="role-apps">
               <FactList facts={[{ label: 'WAHgyu (WAH4Clinic)', value: role.appRoles.wah4c }, { label: 'WAHter (WAH4Hospital)', value: role.appRoles.wah4h }]} />
