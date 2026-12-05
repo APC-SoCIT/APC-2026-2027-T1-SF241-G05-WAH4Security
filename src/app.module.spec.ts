@@ -26,9 +26,9 @@ describe('AppModule (Phase 0 scaffold)', () => {
       expect(moduleRef.get(sub)).toBeInstanceOf(sub);
     }
 
-    // Phase 0 builds no use cases, so it must expose no endpoints (CLAUDE.md section 5 / task scope).
-    const controllers = moduleRef.get(DiscoveryService).getControllers();
-    expect(controllers).toHaveLength(0);
+    // Only use cases that have been built expose endpoints (so far: UC-ASS-03).
+    const controllers = moduleRef.get(DiscoveryService).getControllers().map((c) => c.name);
+    expect(controllers).toEqual(['AuthenticationController']);
 
     await app.close();
   });
