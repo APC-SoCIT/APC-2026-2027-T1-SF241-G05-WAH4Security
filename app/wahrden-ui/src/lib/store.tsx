@@ -1,5 +1,6 @@
 import { createContext, useContext, useMemo, useReducer, type ReactNode } from 'react';
 import { AUDIT, FACILITIES, MODULES, REQUESTS, SESSIONS, USERS, ago, facilityName, roleNames } from './data';
+import { activationResult, hasAccessAt } from './onboarding';
 import type {
   AuditActorType, AuditEvent, AuditSeverity, ChangeRequest, CreateUserInput, EventGroup, ModuleEntry, Scope, SessionEntry, UserAccount,
 } from './types';
@@ -31,6 +32,7 @@ type Action =
   | { type: 'cancelModuleRequest'; moduleId: string }
   | { type: 'retryModuleSetup'; moduleId: string }
   | { type: 'createUser'; input: CreateUserInput }
+  | { type: 'batchOnboard'; facilityId: string; rows: CreateUserInput[] }
   | { type: 'updateUser'; userId: string; roleIds: string[]; facilityId: string; reason: string }
   | { type: 'resendActivation'; userId: string }
   | { type: 'setUserStatus'; userId: string; status: 'active' | 'deactivated'; reason: string }
@@ -65,12 +67,29 @@ function logEvent(
 }
 
 /**
- * Prototype stand-in for sending the one-time activation link. There is no mail server here, so an address ending in .invalid or containing
- * "bounce" shows the delivery-failure state the use cases describe. Every other address succeeds.
+ * Onboard one person at one facility (UC-AGA-09). If the personal email already has an account it is reused and given access at this facility
+ * (alternative flow AF-01). If that person already has access here nothing is done (exception EF-03). Otherwise a new account starts as Pending Activation.
  */
-function activationResult(email: string): 'sent' | 'failed' {
-  const e = email.trim().toLowerCase();
-  return e.endsWith('.invalid') || e.includes('bounce') ? 'failed' : 'sent';
+function onboardPerson(users: UserAccount[], i: CreateUserInput):
+  { users: UserAccount[]; outcome: 'created' | 'reused' | 'blocked'; name: string; activation?: 'sent' | 'failed' } {
+  const facility = FACILITIES.find((f) => f.id === i.facilityId);
+  const email = i.email.trim().toLowerCase();
+  const existing = users.find((u) => u.email.toLowerCase() === email);
+  if (!facility) return { users, outcome: 'blocked', name: '' };
+  if (existing) {
+    if (hasAccessAt(existing, i.facilityId)) return { users, outcome: 'blocked', name: existing.name };
+    return {
+      users: users.map((u) => (u.id === existing.id ? { ...u, extraAccess: [...(u.extraAccess ?? []), { facilityId: i.facilityId, roleIds: [i.roleId] }] } : u)),
+      outcome: 'reused', name: existing.name,
+    };
+  }
+  const name = [i.firstName, i.middleName, i.lastName].map((p) => p.trim()).filter(Boolean).join(' ');
+  const activation = activationResult(i.email);
+  const user: UserAccount = {
+    id: nextId('u'), name, email: i.email.trim(), recoveryEmail: null, roleIds: [i.roleId], facilityId: i.facilityId, group: facility.group,
+    status: 'pending', activation, lastActive: new Date().toISOString(), designation: i.designation.trim(), employer: i.employer.trim(), phone: i.phone.trim(),
+  };
+  return { users: [...users, user], outcome: 'created', name, activation };
 }
 
 function reducer(state: State, action: Action): State {
@@ -156,20 +175,35 @@ function reducer(state: State, action: Action): State {
       };
     }
     case 'createUser': {
-      const i = action.input;
-      const facility = FACILITIES.find((f) => f.id === i.facilityId);
-      if (!facility) return state;
-      const name = [i.firstName, i.middleName, i.lastName].map((p) => p.trim()).filter(Boolean).join(' ');
-      const user: UserAccount = {
-        id: nextId('u'), name, email: i.email.trim(), recoveryEmail: null, roleIds: [i.roleId], facilityId: i.facilityId, group: facility.group,
-        status: 'pending', activation: activationResult(i.email), lastActive: new Date().toISOString(), designation: i.designation.trim(), employer: i.employer.trim(), phone: i.phone.trim(),
-      };
-      const failed = user.activation === 'failed';
+      const facility = FACILITIES.find((f) => f.id === action.input.facilityId);
+      const r = onboardPerson(state.users, action.input);
+      if (!facility || r.outcome === 'blocked') return state;
+      const failed = r.activation === 'failed';
       return {
-        ...state, users: [...state.users, user],
-        audit: logEvent(state, 'UC-AGA-09', `Onboarded ${name}`, facility.group, facility.name,
-          `${roleNames([i.roleId])}. Pending Activation. ${failed ? 'The activation link could not be delivered.' : 'Activation link sent to the personal email.'} Data Privacy Statement and Terms accepted.`,
+        ...state, users: r.users,
+        audit: logEvent(state, 'UC-AGA-09', r.outcome === 'reused' ? `Added facility access for ${r.name} (existing account reused)` : `Onboarded ${r.name}`, facility.group, facility.name,
+          r.outcome === 'reused'
+            ? `${roleNames([action.input.roleId])} at ${facility.name}. The existing account was reused and no new activation link was sent.`
+            : `${roleNames([action.input.roleId])}. Pending Activation. ${failed ? 'The activation link could not be delivered.' : 'Activation link sent to the personal email.'} Data Privacy Statement and Terms accepted.`,
           'success', 'User', state.me.name, failed ? 'medium' : 'info'),
+      };
+    }
+    case 'batchOnboard': {
+      const facility = FACILITIES.find((f) => f.id === action.facilityId);
+      if (!facility) return state;
+      // All or nothing (UC-AGA-08): if any row cannot be applied, nothing changes.
+      let users = state.users; let created = 0; let reused = 0; let failedLinks = 0;
+      for (const input of action.rows) {
+        const r = onboardPerson(users, input);
+        if (r.outcome === 'blocked') return state;
+        users = r.users;
+        if (r.outcome === 'reused') reused++; else { created++; if (r.activation === 'failed') failedLinks++; }
+      }
+      return {
+        ...state, users,
+        audit: logEvent(state, 'UC-AGA-08', `Onboarded ${action.rows.length} ${action.rows.length === 1 ? 'person' : 'people'} in a batch`, facility.group, facility.name,
+          `${created} new ${created === 1 ? 'account' : 'accounts'} in Pending Activation, ${reused} existing ${reused === 1 ? 'account' : 'accounts'} reused. ${failedLinks > 0 ? `${failedLinks} activation ${failedLinks === 1 ? 'link' : 'links'} could not be delivered.` : 'All activation links were sent.'}`,
+          'success', 'User', state.me.name, failedLinks > 0 ? 'medium' : 'info'),
       };
     }
     case 'resendActivation': {

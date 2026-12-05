@@ -8,6 +8,7 @@ import { EmptyState } from '../components/ui/Feedback';
 import { TextInput } from '../components/ui/Form';
 import { Subnav, TabPanel, Tabs } from '../components/ui/Nav';
 import { FactList, ListRow, PageHeader, SectionCard, StatTile } from '../components/ui/Surface';
+import { hasAccessAt } from '../lib/onboarding';
 import { FACILITIES, ONBOARDING_STEPS, facilityModuleIds, groupName, roleNames } from '../lib/data';
 import { plural } from '../lib/format';
 import { useStore } from '../lib/store';
@@ -35,7 +36,7 @@ export function Facilities() {
   }, [query, scope]);
 
   const registered = FACILITIES.filter((f) => f.id !== 'f-central');
-  const peopleAt = (id: string) => users.filter((u) => u.facilityId === id);
+  const peopleAt = (id: string) => users.filter((u) => hasAccessAt(u, id));
   const show = (f: Facility) => { setTab('overview'); setOpen(f); };
   const activity = open ? audit.filter((a) => a.facility === open.name).slice(0, 4) : [];
 

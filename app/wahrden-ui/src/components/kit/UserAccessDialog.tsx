@@ -83,6 +83,7 @@ function UserAccessForm({ user, onClose, onSave, onSetStatus, onResend }: Omit<P
         { label: user.roleIds.length === 1 ? 'Current role' : 'Current roles', value: roleNames(user.roleIds) },
         { label: 'Modules', value: [...new Set(user.roleIds.flatMap((r) => ROLE_ACCESS[r]?.modules ?? []))].join(', ') || 'Not set' },
         { label: 'What they can do', value: [...new Set(user.roleIds.flatMap((r) => ROLE_ACCESS[r]?.functions ?? []))].join(', ') || 'Not set' },
+        ...((user.extraAccess ?? []).length > 0 ? [{ label: 'Also has access at', value: (user.extraAccess ?? []).map((a) => `${facilityName(a.facilityId)} (${roleNames(a.roleIds)})`).join(', ') }] : []),
         { label: 'Last active', value: formatDateTime(user.lastActive) },
       ]} />
       <div><AccessStatusBadge status={user.status} /></div>
