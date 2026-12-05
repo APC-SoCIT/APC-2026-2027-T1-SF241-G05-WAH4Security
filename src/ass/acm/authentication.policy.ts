@@ -7,12 +7,7 @@
 export const MAX_FAILED_ATTEMPTS = 5;
 export const LOCKOUT_MINUTES = 15;
 
-/**
- * TODO(session-lifetime): INTERIM values; no source fixes them yet. Chosen conservatively
- * (OWASP-style defaults for a staff portal); confirm with the lead developers.
- */
-export const SESSION_IDLE_MINUTES = 30;
-export const SESSION_ABSOLUTE_HOURS = 8;
+export { SESSION_ABSOLUTE_HOURS, SESSION_IDLE_MINUTES } from '../../common/auth/session-policy';
 
 /** Request-size limits: bound argon2 work per request and reject junk early. */
 export const MAX_EMAIL_LENGTH = 254;

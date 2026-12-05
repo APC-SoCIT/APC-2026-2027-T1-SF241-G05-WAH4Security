@@ -2,7 +2,7 @@ import { HttpException } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { AuthenticationController, clientIp, signInSchema } from './authentication.controller';
 import type { AuthenticateUserResult, AuthenticationService } from './authentication.service';
-import { hashSessionToken, newSessionToken } from './session-token';
+import { hashSessionToken, newSessionToken } from '../../common/auth/session-token';
 
 describe('session tokens', () => {
   it('are 256-bit, unique, and stored only as their SHA-256', () => {

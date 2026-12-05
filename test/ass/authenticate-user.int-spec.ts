@@ -9,7 +9,7 @@ import { Client } from 'pg';
 import { AppModule } from '../../src/app.module';
 import type { AuditRecord } from '../../src/common/audit/audit-record';
 import { AUDIT_SINK, AuditService } from '../../src/common/audit/audit.service';
-import { hashSessionToken } from '../../src/ass/acm/session-token';
+import { hashSessionToken } from '../../src/common/auth/session-token';
 import { createTestDatabase } from '../support/databases';
 import { migrate } from '../support/migrations';
 

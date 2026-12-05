@@ -11,7 +11,7 @@ import {
   SESSION_ABSOLUTE_HOURS,
   SESSION_IDLE_MINUTES,
 } from './authentication.policy';
-import { newSessionToken } from './session-token';
+import { newSessionToken } from '../../common/auth/session-token';
 
 const UC = 'UC-ASS-03';
 

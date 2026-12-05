@@ -1,6 +1,7 @@
 import { BadRequestException, Body, Controller, HttpCode, HttpException, HttpStatus, Post, Req, Res } from '@nestjs/common';
 import type { Request, Response } from 'express';
 import { z } from 'zod';
+import { Public } from '../../common/auth/use-case.decorator';
 import { MAX_EMAIL_LENGTH, MAX_PASSWORD_LENGTH } from './authentication.policy';
 import { AuthenticationService } from './authentication.service';
 
@@ -33,6 +34,7 @@ export class AuthenticationController {
   constructor(private readonly auth: AuthenticationService) {}
 
   @Post('sessions')
+  @Public('UC-ASS-03')
   @HttpCode(HttpStatus.CREATED)
   async signIn(@Body() body: unknown, @Req() req: Request, @Res({ passthrough: true }) res: Response) {
     const parsed = signInSchema.safeParse(body);
