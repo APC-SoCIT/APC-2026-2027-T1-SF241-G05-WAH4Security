@@ -4,6 +4,7 @@ import { FACILITIES, NOTIFY_FACILITY, NOTIFY_MAJOR, ROLES, ROLE_ACCESS, facility
 import { formatDateTime } from '../../lib/format';
 import type { UserAccount } from '../../lib/types';
 import { Button } from '../ui/Button';
+import { Alert } from '../ui/Feedback';
 import { AccessStatusBadge } from '../ui/Chip';
 import { Dialog } from '../ui/Dialog';
 import { Checkbox, Select, Textarea } from '../ui/Form';
@@ -14,22 +15,23 @@ interface Props {
   onClose: () => void;
   onSave: (user: UserAccount, roleIds: string[], facilityId: string, reason: string) => void;
   onSetStatus: (user: UserAccount, status: 'deactivated' | 'active', reason: string) => void;
+  onResend: (user: UserAccount) => void;
 }
 
 /**
  * Core pattern 6 (reason-required actions): ask for a reason before the action, record who/when/why,
  * and name the action on the button. WAH4Security stand-in: "Change account, role and facility access with a reason".
  */
-export function UserAccessDialog({ user, onClose, onSave, onSetStatus }: Props) {
+export function UserAccessDialog({ user, onClose, onSave, onSetStatus, onResend }: Props) {
   // The form is keyed by user id so its state resets every time a different person is opened.
   return (
     <Dialog open={user !== null} onClose={onClose} title={user ? `Access for ${user.name}` : 'Access'} size="wide">
-      {user ? <UserAccessForm key={user.id} user={user} onClose={onClose} onSave={onSave} onSetStatus={onSetStatus} /> : null}
+      {user ? <UserAccessForm key={user.id} user={user} onClose={onClose} onSave={onSave} onSetStatus={onSetStatus} onResend={onResend} /> : null}
     </Dialog>
   );
 }
 
-function UserAccessForm({ user, onClose, onSave, onSetStatus }: Omit<Props, 'user'> & { user: UserAccount }) {
+function UserAccessForm({ user, onClose, onSave, onSetStatus, onResend }: Omit<Props, 'user'> & { user: UserAccount }) {
   const [mode, setMode] = useState<'edit' | 'status'>('edit');
   const can = useCan();
   const [roleIds, setRoleIds] = useState<string[]>(user.roleIds);
@@ -84,6 +86,14 @@ function UserAccessForm({ user, onClose, onSave, onSetStatus }: Omit<Props, 'use
         { label: 'Last active', value: formatDateTime(user.lastActive) },
       ]} />
       <div><AccessStatusBadge status={user.status} /></div>
+      {user.status === 'pending' ? (
+        <Alert tone={user.activation === 'failed' ? 'warning' : 'info'} title={user.activation === 'failed' ? 'The activation link was not delivered' : 'Waiting for the person to activate'}
+          action={canEdit ? <Button onClick={() => onResend(user)}>Resend activation link</Button> : undefined}>
+          {user.activation === 'failed'
+            ? 'The link could not reach this email address. The account stays Pending Activation until the person activates it, so check the address and resend.'
+            : 'They got a one-time link that expires. They use it to set their own password. Until then the account cannot sign in.'}
+        </Alert>
+      ) : null}
       {canEdit ? (
         <fieldset className="wah-choice-group wah-perm">
           <legend className="wah-perm__name">Roles (a person can have more than one)</legend>

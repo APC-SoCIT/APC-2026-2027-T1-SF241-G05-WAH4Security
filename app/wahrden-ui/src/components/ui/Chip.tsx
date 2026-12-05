@@ -16,12 +16,13 @@ export function Chip({ tone = 'neutral', icon, children }: { tone?: ChipTone; ic
 }
 
 const ACCOUNT: Record<AccountStatus, { tone: ChipTone; icon: IconName; label: string }> = {
+  pending: { tone: 'info', icon: 'time', label: 'Pending Activation' },
   active: { tone: 'success', icon: 'success', label: 'Active' },
   inactive: { tone: 'warning', icon: 'time', label: 'Inactive' },
   deactivated: { tone: 'neutral', icon: 'close', label: 'Deactivated' },
 };
 
-/** WAH4Security kit: account status. Word plus icon. Inactive alone does not deny access; Deactivated does. */
+/** WAH4Security kit: account status. Word plus icon. Pending Activation has not signed in yet. Inactive alone does not deny access; Deactivated does. */
 export function AccessStatusBadge({ status }: { status: AccountStatus }) {
   const s = ACCOUNT[status];
   return <Chip tone={s.tone} icon={s.icon}>{s.label}</Chip>;

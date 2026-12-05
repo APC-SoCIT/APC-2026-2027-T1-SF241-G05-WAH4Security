@@ -14,7 +14,11 @@ export interface Group {
 }
 
 /** users.account_status. Inactive alone does not deny access; Deactivated does and invalidates sessions (Team Decision 7). */
-export type AccountStatus = 'active' | 'inactive' | 'deactivated';
+/** Pending Activation is new in UCDFD v10.7: a created account stays there until the person uses their activation link and sets a password. */
+export type AccountStatus = 'pending' | 'active' | 'inactive' | 'deactivated';
+
+/** Whether the one-time activation link reached the person's personal email. A failure is recorded and reported; the account stays Pending Activation. */
+export type ActivationEmail = 'sent' | 'failed';
 
 /** Facilities that belong to one WAH group; ecosystem-wide records use 'all'. */
 export type EventGroup = GroupId | 'all';
@@ -97,6 +101,8 @@ export interface UserAccount {
   designation?: string;
   employer?: string;
   phone?: string;
+  /** Only for accounts in Pending Activation. */
+  activation?: ActivationEmail;
 }
 
 /** The client's user creation form (questionnaire follow-up, item 6). The password is never kept. */
