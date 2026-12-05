@@ -103,7 +103,12 @@ export interface UserAccount {
   phone?: string;
   /** Only for accounts in Pending Activation. */
   activation?: ActivationEmail;
+  /** One account can have access at more than one facility (UCDFD v10.7). facilityId and roleIds above are the first facility; these are the others. */
+  extraAccess?: FacilityAccess[];
 }
+
+/** A person's role or roles at one facility. */
+export interface FacilityAccess { facilityId: string; roleIds: string[] }
 
 /** The client's user creation form (questionnaire follow-up, item 6). The password is never kept. */
 export interface CreateUserInput {

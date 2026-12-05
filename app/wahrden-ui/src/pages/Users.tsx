@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { BatchOnboardDialog } from '../components/kit/BatchOnboardDialog';
 import { CreateUserDialog } from '../components/kit/CreateUserDialog';
 import { UserAccessDialog } from '../components/kit/UserAccessDialog';
 import { ScopeSwitcher, scopeLabel } from '../components/kit/ScopeSwitcher';
@@ -44,6 +45,7 @@ export function Users() {
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState<UserAccount | null>(null);
   const [creating, setCreating] = useState(false);
+  const [batching, setBatching] = useState(false);
   const can = useCan();
 
   const scoped = inScope(users, scope);
@@ -80,7 +82,7 @@ export function Users() {
       <ScopeSwitcher />
 
       {can.admin ? (
-        <div className="wah-pills"><Button variant="primary" onClick={() => setCreating(true)}>Onboard user</Button></div>
+        <div className="wah-pills"><Button variant="primary" onClick={() => setCreating(true)}>Onboard user</Button><Button onClick={() => setBatching(true)}>Onboard users in a batch</Button></div>
       ) : null}
 
       {failedLinks > 0 && filter !== 'pending' ? (
@@ -150,9 +152,15 @@ export function Users() {
           toast.show(status === 'deactivated' ? 'info' : 'success', status === 'deactivated' ? 'Account deactivated' : 'Account reactivated', `${u.name}. ${status === 'deactivated' ? 'Active sessions were signed out. ' : ''}It is in the audit log, and ${NOTIFY_MAJOR} was notified.`);
         }}
       />
+      <BatchOnboardDialog open={batching} onClose={() => setBatching(false)} onConfirm={(facilityId, rows) => {
+        dispatch({ type: 'batchOnboard', facilityId, rows });
+        toast.show('success', 'Batch applied', `${rows.length} ${rows.length === 1 ? 'person' : 'people'} onboarded at ${facilityName(facilityId)}. It is in the audit log.`);
+      }} />
       <CreateUserDialog open={creating} onClose={() => setCreating(false)} onCreate={(input) => {
         dispatch({ type: 'createUser', input });
-        const failed = /\.invalid$|bounce/i.test(input.email.trim());
+        const reused = users.some((u) => u.email.toLowerCase() === input.email.trim().toLowerCase());
+        const failed = !reused && /\.invalid$|bounce/i.test(input.email.trim());
+        if (reused) { toast.show('success', 'Access added', `The existing account was reused and now has access at ${facilityName(input.facilityId)}. It is in the audit log.`); return; }
         toast.show(failed ? 'danger' : 'success', failed ? 'Onboarded, link not delivered' : 'User onboarded',
           `${input.firstName} ${input.lastName} is Pending Activation at ${facilityName(input.facilityId)}. ${failed ? 'The activation link could not be delivered, so check the email address and resend it.' : 'An activation link was sent to their email.'} It is in the audit log.`);
       }} />

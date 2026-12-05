@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
 import { useCan } from '../../lib/access';
+import { hasAccessAt } from '../../lib/onboarding';
 import { useStore } from '../../lib/store';
 import { FACILITIES, ROLES, facilityName } from '../../lib/data';
 import type { CreateUserInput } from '../../lib/types';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
+import { Alert } from '../ui/Feedback';
 import { Checkbox, Select, TextInput } from '../ui/Form';
 
 const EMPTY: CreateUserInput = {
@@ -41,6 +43,7 @@ function CreateUserForm({ onClose, onCreate }: Omit<Props, 'open'>) {
   const [errors, setErrors] = useState<Errors>({});
   const set = <K extends keyof CreateUserInput>(k: K, val: CreateUserInput[K]) => { setV((p) => ({ ...p, [k]: val })); setErrors((e) => ({ ...e, [k]: undefined })); };
 
+  const existing = users.find((u) => u.email.toLowerCase() === v.email.trim().toLowerCase());
   const real = useMemo(() => FACILITIES.filter((f) => f.id !== 'f-central'), []);
   const uniq = (xs: string[]) => [...new Set(xs)].sort().map((x) => ({ value: x, label: x }));
   const regions = uniq(real.map((f) => f.region));
@@ -59,7 +62,7 @@ function CreateUserForm({ onClose, onCreate }: Omit<Props, 'open'>) {
     ];
     for (const [k, msg] of need) if (String(v[k]).trim() === '') next[k] = msg;
     if (!next.email && !/^\S+@\S+\.\S+$/.test(v.email.trim())) next.email = 'Enter a complete email address.';
-    else if (!next.email && users.some((u) => u.email.toLowerCase() === v.email.trim().toLowerCase())) next.email = 'An account with this email already exists.';
+    else if (!next.email && existing && v.facilityId !== '' && hasAccessAt(existing, v.facilityId)) next.email = `${existing.name} already has access at this facility. Change it from their access page instead.`;
     if (!v.dps) next.dps = 'The person must accept the Data Privacy Statement.';
     if (!v.tac) next.tac = 'The person must accept the Terms and Conditions.';
     setErrors(next);
@@ -69,6 +72,11 @@ function CreateUserForm({ onClose, onCreate }: Omit<Props, 'open'>) {
   return (
     <>
       <p className="wah-caption">All fields are required. {locked && mine ? `You can add people to ${mine.name} only.` : 'Pick the place first, then the facility.'} The person gets a one-time activation link by email and sets their own password, so you do not enter one.</p>
+      {existing && /^\S+@\S+\.\S+$/.test(v.email.trim()) ? (
+        <Alert tone="info" title="This email already has a WAHrden account">
+          {existing.name}'s account will be reused and given access at the facility you choose. No second account and no new activation link.
+        </Alert>
+      ) : null}
       <div className="wah-grid wah-grid--two">
         <TextInput label="Last name" requirement="required" value={v.lastName} error={errors.lastName} autoComplete="family-name" onChange={(x) => set('lastName', x)} />
         <TextInput label="First name" requirement="required" value={v.firstName} error={errors.firstName} autoComplete="given-name" onChange={(x) => set('firstName', x)} />
@@ -96,7 +104,7 @@ function CreateUserForm({ onClose, onCreate }: Omit<Props, 'open'>) {
       {errors.dps ? <p className="wah-caption" role="alert">{errors.dps}</p> : null}
       <Checkbox label="TAC: the person accepts the Terms and Conditions" checked={v.tac} onChange={(x) => set('tac', x)} />
       {errors.tac ? <p className="wah-caption" role="alert">{errors.tac}</p> : null}
-      {v.facilityId ? <p className="wah-caption">The account will start as Pending Activation at {facilityName(v.facilityId)} and be recorded in the audit log.</p> : null}
+      {v.facilityId ? <p className="wah-caption">{existing ? `Access at ${facilityName(v.facilityId)} will be added to the existing account and recorded in the audit log.` : `The account will start as Pending Activation at ${facilityName(v.facilityId)} and be recorded in the audit log.`}</p> : null}
       <div className="wah-dialog__actions">
         <Button variant="primary" onClick={submit}>Onboard user</Button>
         <Button onClick={onClose}>Cancel</Button>
