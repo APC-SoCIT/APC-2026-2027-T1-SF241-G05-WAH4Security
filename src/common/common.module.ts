@@ -1,9 +1,13 @@
 import { Global, Module } from '@nestjs/common';
+import { DatabaseModule } from './database/database.module';
 
 /**
- * Shared infrastructure (CLAUDE.md section 7): audit writer, actor guards,
- * decision enum and errors. Populated in milestones M0.3 and M0.4.
+ * Shared infrastructure (CLAUDE.md section 7): relational database access, and (to come) the
+ * audit writer, actor guards, decision enum and errors.
  */
 @Global()
-@Module({})
+@Module({
+  imports: [DatabaseModule],
+  exports: [DatabaseModule],
+})
 export class CommonModule {}
