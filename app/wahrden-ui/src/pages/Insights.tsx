@@ -101,7 +101,7 @@ const REPORTS: Report[] = [
   { id: 'RPT-002', name: 'Facility activity report', desc: 'Sign-in counts, module use and administrative actions per facility.', category: 'Operations', schedule: 'Daily', last: 'Today 07:00', size: '1.8 MB', ready: true },
   { id: 'RPT-003', name: 'Module utilization report', desc: 'Module adoption rates, usage statistics and performance metrics.', category: 'Modules', schedule: 'Weekly', last: 'Yesterday 23:00', size: '3.1 MB', ready: true },
   { id: 'RPT-004', name: 'Security audit report', desc: 'Security events, failed sign-ins, anomalies and a threat summary.', category: 'Security', schedule: 'Daily', last: 'Today 06:00', size: '4.2 MB', ready: true },
-  { id: 'RPT-005', name: 'Authentication report', desc: 'Sign-in success and failure rates, device checks and sign-in patterns.', category: 'Security', schedule: 'Weekly', last: 'Yesterday 20:00', size: 'Not ready', ready: false },
+  { id: 'RPT-005', name: 'Authentication report', desc: 'Sign-in success and failure rates, lockouts and sign-in patterns.', category: 'Security', schedule: 'Weekly', last: 'Yesterday 20:00', size: 'Not ready', ready: false },
   { id: 'RPT-006', name: 'User activity report', desc: 'Individual session data, actions performed and activity timeline.', category: 'Users', schedule: 'Monthly', last: 'Two days ago 23:00', size: '8.7 MB', ready: true },
 ];
 
@@ -175,24 +175,20 @@ export function Reports() {
 
 /** System settings (wireframe). Not a v10.4 use case yet, so nothing here is saved or applied. */
 export function Settings() {
-  const [sso, setSso] = useState(true); const [saml, setSaml] = useState(true); const [oidc, setOidc] = useState(false);
-  const [ldap, setLdap] = useState(false); const [brand, setBrand] = useState(true);
+  const [sso, setSso] = useState(true); const [brand, setBrand] = useState(true);
   const [minLen, setMinLen] = useState('12'); const [complex, setComplex] = useState(true); const [history, setHistory] = useState('12'); const [maxAge, setMaxAge] = useState('90');
-  const [mfa, setMfa] = useState(true);
   const [timeout, setTimeoutMin] = useState('480'); const [extend, setExtend] = useState(true); const [concurrent, setConcurrent] = useState('1'); const [retain, setRetain] = useState('365');
-  const [brute, setBrute] = useState(true); const [attempts, setAttempts] = useState('5'); const [rate, setRate] = useState(true); const [rpm, setRpm] = useState('500');
+  const [brute, setBrute] = useState(true); const [attempts, setAttempts] = useState('3'); const [lockMin, setLockMin] = useState('1'); const [rate, setRate] = useState(true); const [rpm, setRpm] = useState('500');
   const [geo, setGeo] = useState(true); const [allow, setAllow] = useState(false);
   return (
     <>
       <PageHeader eyebrow="All systems" title="System settings" description="Sign-in, password, session and security policies from the wireframe." />
       <Subnav label="More" items={MORE_TABS} current="/settings" />
-      <Alert tone="warning" title="Preview only">System settings are not part of the v10.4 use cases yet. Changes here are not saved or applied, and nothing is written to the audit log. The client has not yet answered the password, lockout and session rules, so the values shown are placeholders from the wireframe.</Alert>
+      <Alert tone="warning" title="Preview only">System settings are not part of the v10.4 use cases yet. Changes here are not saved or applied, and nothing is written to the audit log. The client has confirmed there is no multi-factor authentication and set the lockout rule (3 wrong passwords, 1 minute, longer each time). The password and session values are still placeholders from the wireframe.</Alert>
       <div className="wah-grid wah-grid--two">
         <SectionCard title="Single sign-on" headingId="sso">
           <Switch label="Single sign-on" checked={sso} onChange={setSso} />
-          <Switch label="SAML" checked={saml} onChange={setSaml} />
-          <Switch label="OpenID Connect" checked={oidc} onChange={setOidc} />
-          <Switch label="LDAP directory" checked={ldap} onChange={setLdap} />
+          <p className="wah-caption">WAHrden is the identity provider. WAHgyu and WAHter sign people in through it; no outside provider handles sign-in.</p>
           <Switch label="WAH branding on the sign-in page" checked={brand} onChange={setBrand} />
         </SectionCard>
         <SectionCard title="Password policy" headingId="password">
@@ -202,8 +198,8 @@ export function Settings() {
           <TextInput label="Maximum age (days)" value={maxAge} onChange={setMaxAge} />
         </SectionCard>
         <SectionCard title="Sign-in method" headingId="mfa">
-          <Switch label="Confirm each new device by email" checked={mfa} onChange={setMfa} />
-          <p className="wah-caption">The client's answer is email and device authentication. Whether a second factor is also required is still open.</p>
+          <p>Email and password only.</p>
+          <p className="wah-caption">The client confirmed WAH does not use multi-factor authentication. A forgotten password goes through Change Password, and anyone still stuck sends a support ticket.</p>
         </SectionCard>
         <SectionCard title="Sessions" headingId="sessions">
           <TextInput label="Timeout (minutes)" value={timeout} onChange={setTimeoutMin} />
@@ -213,7 +209,9 @@ export function Settings() {
         </SectionCard>
         <SectionCard title="Security protection" headingId="protection">
           <Switch label="Brute-force protection" checked={brute} onChange={setBrute} />
-          <TextInput label="Deactivate after failed attempts" value={attempts} onChange={setAttempts} />
+          <TextInput label="Wrong passwords in a row before sign-in pauses" value={attempts} onChange={setAttempts} />
+          <TextInput label="First pause (minutes)" value={lockMin} onChange={setLockMin} />
+          <p className="wah-caption">The pause gets longer with each further failed attempt.</p>
           <Switch label="Rate limiting" checked={rate} onChange={setRate} />
           <TextInput label="Requests per minute" value={rpm} onChange={setRpm} />
           <Switch label="Block sign-ins from outside the Philippines" checked={geo} onChange={setGeo} />

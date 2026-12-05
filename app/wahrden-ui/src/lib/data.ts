@@ -24,7 +24,7 @@ export const GROUPS: Group[] = [
 export const MODULE_LIST: { id: string; name: string; summary: string }[] = [
   { id: 'm-itr', name: 'Patient ITR', summary: 'Patient treatment record.' },
   { id: 'm-consult', name: 'Consultation', summary: 'Health program module.' },
-  { id: 'm-animal', name: 'Animal Bite', summary: 'Health program module.' },
+  { id: 'm-animal', name: 'Animal Bite Treatment Center (ABTC)', summary: 'Health program module.' },
   { id: 'm-tb', name: 'Tuberculosis', summary: 'Health program module.' },
   { id: 'm-dental', name: 'Dental', summary: 'Health program module.' },
   { id: 'm-maternal', name: 'Maternal Care', summary: 'Health program module.' },
@@ -40,8 +40,9 @@ const ALL_MODULE_IDS = MODULE_LIST.map((m) => m.id);
 
 /**
  * Which modules each facility type has (Section 13). Rural Health Unit: all modules. Private facility with MCP: Maternal Care and Patient ITR.
- * Private facility with ABTC: the "ABTC Module", shown here as Animal Bite. The two YAKAP rows were hard to read in the questionnaire and are
- * assumed to share Patient ITR, Consultation and NCD. To confirm with the client.
+ * Private facility with ABTC: the ABTC module, which the client confirmed is the Animal Bite Treatment Center module. A YAKAP facility gets the
+ * YAKAP modules it is accredited for by PhilHealth (activation is based on accreditation). The two YAKAP rows are still assumed to share
+ * Patient ITR, Consultation and NCD until the client lists the exact modules.
  */
 export const TYPE_MODULES: Record<FacilityType, string[]> = {
   'Rural Health Unit': ALL_MODULE_IDS,
@@ -58,39 +59,39 @@ export function facilityModuleIds(f: Facility): string[] {
 }
 
 const fac = (
-  id: string, name: string, group: Facility['group'], type: Facility['type'], address: [string, string, string, string, string],
+  id: string, name: string, group: Facility['group'], type: Facility['type'], address: [string, string, string, string, string], province: string,
   phone: string, email: string, contactPerson: string, admins: string[], dohCode: string, philhealth: string,
   documents: Facility['documents'], active = true,
 ): Facility => ({
-  id, name, group, type, street: address[0], barangay: address[1], city: address[2], region: address[3], postalCode: address[4],
+  id, name, group, type, street: address[0], barangay: address[1], city: address[2], region: address[3], province, postalCode: address[4],
   phone, email, contactPerson, admins, dohCode, philhealthAccreditation: philhealth, documents, active,
 });
 const ALL_DOCS = { cipherkey: true, moa: true, moaAnnexes: true, nda: true };
 
 export const FACILITIES: Facility[] = [
-  fac('f-qc', 'Quezon City Health Department', 'wah4h', 'OPD Hospital with YAKAP', ['12 Sample Street', 'Sample Barangay A', 'Quezon City', 'NCR', '1100'], '(02) 5550 0101', 'records@qch.example', 'Ms. Rosa Aquino', ['Admin Luz Dela Cruz', 'Admin Mario Lopez'], 'DOH-000101', 'PH-ACC-0101', ALL_DOCS),
-  fac('f-marikina', 'Marikina Maternal Clinic', 'wah4c', 'Private facility with MCP', ['45 Sample Avenue', 'Sample Barangay B', 'Marikina City', 'NCR', '1800'], '(02) 5550 0102', 'admin@mmc.example', 'Dr. Fe Soriano', ['Dr. Fe Soriano'], 'DOH-000102', 'PH-ACC-0102', ALL_DOCS),
-  fac('f-sanjose', 'San Jose Rural Health Unit', 'wah4c', 'Rural Health Unit', ['Sample Road', 'Sample Barangay C', 'San Jose', 'Region III', '3121'], '(044) 555 0103', 'rhu@sanjose.example', 'Nurse Carla Mana', ['Nurse Carla Mana'], 'DOH-000103', 'PH-ACC-0103', ALL_DOCS),
-  fac('f-rizal', 'Rizal Animal Bite Center', 'wah4c', 'Private facility with ABTC', ['8 Sample Lane', 'Sample Barangay D', 'Antipolo', 'Region IV-A', '1870'], '(02) 5550 0104', 'abtc@rizal.example', 'Dr. Mark Reyes', ['Dr. Mark Reyes'], 'DOH-000104', 'PH-ACC-0104', ALL_DOCS),
-  fac('f-pasig', 'Pasig Valley Clinic', 'wah4c', 'Private YAKAP facility', ['21 Sample Boulevard', 'Sample Barangay E', 'Pasig City', 'NCR', '1600'], '(02) 5550 0105', 'info@pvh.example', 'Admin Gloria Santos', ['Admin Gloria Santos'], 'DOH-000105', 'PH-ACC-0105', ALL_DOCS),
-  fac('f-taguig', 'Taguig Health Center', 'wah4c', 'Rural Health Unit', ['3 Sample Street', 'Sample Barangay F', 'Taguig City', 'NCR', '1630'], '(02) 5550 0106', 'rhu@taguig.example', 'Nurse Pia Lim', ['Nurse Pia Lim'], 'DOH-000106', 'PH-ACC-0106', ALL_DOCS),
-  fac('f-nueva', 'Nueva Ecija Provincial Hospital', 'wah4h', 'OPD Hospital with YAKAP', ['Sample Highway', 'Sample Barangay G', 'Cabanatuan', 'Region III', '3100'], '(044) 555 0107', 'opd@neph.example', 'Dr. Ben Castro', ['Dr. Ben Castro'], 'DOH-000107', 'PH-ACC-0107', ALL_DOCS),
-  fac('f-bataan', 'Bataan Maternal Clinic', 'wah4c', 'Private facility with MCP', ['17 Sample Street', 'Sample Barangay H', 'Balanga', 'Region III', '2100'], '(047) 555 0108', 'mcp@bataan.example', 'Admin Susan Tan', ['Admin Susan Tan'], 'DOH-000108', 'PH-ACC-0108', { cipherkey: true, moa: true, moaAnnexes: false, nda: false }, false),
-  fac('f-central', 'Client Head Office', 'wah4c', 'Client head office', ['Sample Building', 'Sample Barangay', 'Quezon City', 'NCR', '1100'], '(02) 5550 0100', 'headoffice@client.example', 'Super Administrator', ['Super Administrator'], 'Not applicable', 'Not applicable', ALL_DOCS),
+  fac('f-qc', 'Quezon City Health Department', 'wah4h', 'OPD Hospital with YAKAP', ['12 Sample Street', 'Sample Barangay A', 'Quezon City', 'NCR', '1100'], 'Metro Manila', '(02) 5550 0101', 'records@qch.example', 'Ms. Rosa Aquino', ['Admin Luz Dela Cruz', 'Admin Mario Lopez'], 'DOH-000101', 'PH-ACC-0101', ALL_DOCS),
+  fac('f-marikina', 'Marikina Maternal Clinic', 'wah4c', 'Private facility with MCP', ['45 Sample Avenue', 'Sample Barangay B', 'Marikina City', 'NCR', '1800'], 'Metro Manila', '(02) 5550 0102', 'admin@mmc.example', 'Dr. Fe Soriano', ['Dr. Fe Soriano'], 'DOH-000102', 'PH-ACC-0102', ALL_DOCS),
+  fac('f-sanjose', 'San Jose Rural Health Unit', 'wah4c', 'Rural Health Unit', ['Sample Road', 'Sample Barangay C', 'San Jose', 'Region III', '3121'], 'Nueva Ecija', '(044) 555 0103', 'rhu@sanjose.example', 'Nurse Carla Mana', ['Nurse Carla Mana'], 'DOH-000103', 'PH-ACC-0103', ALL_DOCS),
+  fac('f-rizal', 'Rizal Animal Bite Center', 'wah4c', 'Private facility with ABTC', ['8 Sample Lane', 'Sample Barangay D', 'Antipolo', 'Region IV-A', '1870'], 'Rizal', '(02) 5550 0104', 'abtc@rizal.example', 'Dr. Mark Reyes', ['Dr. Mark Reyes'], 'DOH-000104', 'PH-ACC-0104', ALL_DOCS),
+  fac('f-pasig', 'Pasig Valley Clinic', 'wah4c', 'Private YAKAP facility', ['21 Sample Boulevard', 'Sample Barangay E', 'Pasig City', 'NCR', '1600'], 'Metro Manila', '(02) 5550 0105', 'info@pvh.example', 'Admin Gloria Santos', ['Admin Gloria Santos'], 'DOH-000105', 'PH-ACC-0105', ALL_DOCS),
+  fac('f-taguig', 'Taguig Health Center', 'wah4c', 'Rural Health Unit', ['3 Sample Street', 'Sample Barangay F', 'Taguig City', 'NCR', '1630'], 'Metro Manila', '(02) 5550 0106', 'rhu@taguig.example', 'Nurse Pia Lim', ['Nurse Pia Lim'], 'DOH-000106', 'PH-ACC-0106', ALL_DOCS),
+  fac('f-nueva', 'Nueva Ecija Provincial Hospital', 'wah4h', 'OPD Hospital with YAKAP', ['Sample Highway', 'Sample Barangay G', 'Cabanatuan', 'Region III', '3100'], 'Nueva Ecija', '(044) 555 0107', 'opd@neph.example', 'Dr. Ben Castro', ['Dr. Ben Castro'], 'DOH-000107', 'PH-ACC-0107', ALL_DOCS),
+  fac('f-bataan', 'Bataan Maternal Clinic', 'wah4c', 'Private facility with MCP', ['17 Sample Street', 'Sample Barangay H', 'Balanga', 'Region III', '2100'], 'Bataan', '(047) 555 0108', 'mcp@bataan.example', 'Admin Susan Tan', ['Admin Susan Tan'], 'DOH-000108', 'PH-ACC-0108', { cipherkey: true, moa: true, moaAnnexes: false, nda: false }, false),
+  fac('f-central', 'Client Head Office', 'wah4c', 'Client head office', ['Sample Building', 'Sample Barangay', 'Quezon City', 'NCR', '1100'], 'Metro Manila', '(02) 5550 0100', 'headoffice@client.example', 'Super Administrator', ['Super Administrator'], 'Not applicable', 'Not applicable', ALL_DOCS),
 ];
 
 /** Number of facilities that have each module available, from the facility types above. */
 const facilitiesWith = (moduleId: string): number => FACILITIES.filter((f) => f.id !== 'f-central' && facilityModuleIds(f).includes(moduleId)).length;
 
 export const ROLES: Role[] = [
-  { id: 'supervisory', name: 'Super Admin', scope: 'central', summary: 'Sees all systems. All modules and all functions. Owned by the client, who can have several. The client questionnaire calls this role Supervisory.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'None', wah4h: 'System Administrator (possibly)' } },
-  { id: 'administrator', name: 'Administrator', scope: 'facility', summary: 'The facility admin. All modules and all functions. Manages the people of their own facility, or several facilities.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'Facility Administrator', wah4h: 'Hospital Administrator' } },
-  { id: 'physician', name: 'Physician', scope: 'service', summary: 'Views and edits all modules. Patient ITR is view only.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'Physician', wah4h: 'Doctor' } },
-  { id: 'nurse', name: 'Nurse', scope: 'service', summary: 'Registers and profiles patients, takes vital signs, generates reports.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'Healthcare Facility User', wah4h: 'Nurse' } },
-  { id: 'encoder', name: 'Encoder', scope: 'service', summary: 'Registers patients and submits PhilHealth claims.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'Healthcare Facility User', wah4h: 'Patient Registrar or Billing Staff' } },
-  { id: 'dentist', name: 'Dentist', scope: 'service', summary: 'Full access to the oral health module.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'Dentist', wah4h: 'None' } },
-  { id: 'medical-technologist', name: 'Medical Technologist', scope: 'service', summary: 'Encodes laboratory results and views consultations.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'Ancillary Staff', wah4h: 'Ancillary Staff' } },
-  { id: 'pharmacy', name: 'Pharmacy', scope: 'service', summary: 'Dispenses medicine and views consultations.', groups: ['wah4c', 'wah4h'], appRoles: { wah4c: 'Pharmacist', wah4h: 'Pharmacist' } },
+  { id: 'supervisory', name: 'Super Admin', scope: 'central', summary: 'Works across more than one facility and sees all systems. All modules and all functions. The client questionnaire calls this role Supervisory, and the client confirmed it is the Super Admin.', groups: ['wah4c', 'wah4h'], holders: ['Department Head', 'Medical Health Officer', 'WAH Health Program Partner', 'These can all transfer people to different facilities.'], appRoles: { wah4c: 'None', wah4h: 'System Administrator (possibly)' } },
+  { id: 'administrator', name: 'Facility Admin', scope: 'facility', summary: 'The Facility Admin, for one facility. All modules and all functions. Responsible for that facility\'s roles and access (RBAC), its people and its administrative work.', groups: ['wah4c', 'wah4h'], holders: ['Physician (RBAC Manager)', 'Admin Point Person (RBAC Manager)'], appRoles: { wah4c: 'Facility Administrator', wah4h: 'Hospital Administrator' } },
+  { id: 'physician', name: 'Physician', scope: 'service', summary: 'Views and edits all modules. Patient ITR is view only.', groups: ['wah4c', 'wah4h'], holders: [], appRoles: { wah4c: 'Physician', wah4h: 'Doctor' } },
+  { id: 'nurse', name: 'Nurse', scope: 'service', summary: 'Registers and profiles patients, takes vital signs, generates reports.', groups: ['wah4c', 'wah4h'], holders: [], appRoles: { wah4c: 'Healthcare Facility User', wah4h: 'Nurse' } },
+  { id: 'encoder', name: 'Encoder', scope: 'service', summary: 'Registers patients and submits PhilHealth claims.', groups: ['wah4c', 'wah4h'], holders: [], appRoles: { wah4c: 'Healthcare Facility User', wah4h: 'Patient Registrar or Billing Staff' } },
+  { id: 'dentist', name: 'Dentist', scope: 'service', summary: 'Full access to the oral health module.', groups: ['wah4c', 'wah4h'], holders: [], appRoles: { wah4c: 'Dentist', wah4h: 'None' } },
+  { id: 'medical-technologist', name: 'Medical Technologist', scope: 'service', summary: 'Encodes laboratory results and views consultations.', groups: ['wah4c', 'wah4h'], holders: [], appRoles: { wah4c: 'Ancillary Staff', wah4h: 'Ancillary Staff' } },
+  { id: 'pharmacy', name: 'Pharmacy', scope: 'service', summary: 'Dispenses medicine and views consultations.', groups: ['wah4c', 'wah4h'], holders: [], appRoles: { wah4c: 'Pharmacist', wah4h: 'Pharmacist' } },
 ];
 
 /**
@@ -114,16 +115,32 @@ export const ROLE_ACCESS: Record<string, RoleAccess> = {
   pharmacy: { modules: ['Prescription module'], functions: ['Dispense medicine', 'View consultation'] },
 };
 
-/** Questionnaire Section 6: who is responsible for what. The facility-onboarding approver is left out: Sections 2 and 6 name different offices. */
+/**
+ * Who is responsible for what. Section 6 of the questionnaire plus the client's follow-up answers (items 2 to 4 and the policy decisions).
+ * "Boss Myk" is how the client named the lead Super Admin; the questionnaire also calls this person "Sir Mike".
+ */
 export const RESPONSIBILITIES: { task: string; office: string }[] = [
-  { task: 'Manage WAH facilities', office: 'Tech Supervisor' },
-  { task: 'Manage users', office: 'Tech Team' },
-  { task: 'Approve user onboarding', office: 'Tech Team' },
-  { task: 'Review access changes', office: 'Tech Team' },
+  { task: 'Create facilities and choose which modules each facility can open', office: 'Super Admin (Boss Myk) alone' },
+  { task: 'Activate and deactivate facilities, transfer accounts, assign an RBAC Manager and grant permission', office: 'Super Admin: Boss Myk and the Tech Team' },
+  { task: 'Access to every YAKAP and E-Claims module', office: 'WAH Health Program Partner' },
+  { task: 'The same as the Health Program Partner, and also add user accounts to facilities', office: 'Tech Team' },
+  { task: 'Manage the roles, access, people and administrative work of one facility', office: 'Facility Admin' },
+  { task: 'Approve and apply an access change', office: 'Super Admin (the same person may do both)' },
   { task: 'Review operational and security information', office: 'Tech Team' },
-  { task: 'Manage facility module availability', office: 'Health Program Partner' },
   { task: 'Generate and review reports', office: 'Health Program Partner' },
 ];
+
+/** The facility onboarding process the client described (follow-up answer, item 3). */
+export const ONBOARDING_STEPS: string[] = [
+  'A WAH facility refers the new facility.',
+  'The new facility gives a proposal presentation.',
+  'When the proposal is accepted, the Super Admin starts the onboarding.',
+  'Special cases, for example facilities that were not referred, go to the Executive Director.',
+];
+
+/** Who is told when access changes (follow-up answer, item 7). A major change is a move to another facility, a role change that adds or removes admin rights, or a deactivation. */
+export const NOTIFY_MAJOR = 'the Tech Team and Boss Myk';
+export const NOTIFY_FACILITY = 'the Facility Admin';
 
 export const USERS: UserAccount[] = [
   { id: 'u1', name: 'Dr. Maria Santos', email: 'm.santos@qdh.gov.ph', recoveryEmail: 'maria.santos@personal.example', roleIds: ['physician'], facilityId: 'f-qc', group: 'wah4h', status: 'active', lastActive: ago(10 * MIN) },
@@ -176,7 +193,7 @@ const ev = (
 export const AUDIT: AuditEvent[] = [
   ev('a1', 0, 'info', 'UC-AGA-02', 'Assigned Administrator to Quezon City Health Department', 'User', 'Super Administrator', 'WAHrden System', 'all', 'success', 'Administrator role assigned for Quezon City Health Department.', '10.0.1.1', 'Chrome / Windows 10'),
   ev('a2', 4, 'medium', 'UC-FMG-03', 'Turned on Maternal Care at San Jose Rural Health Unit', 'User', 'Super Administrator', 'San Jose Rural Health Unit', 'wah4c', 'success', 'Module activation recorded.', '10.0.1.1', 'Chrome / Windows 10'),
-  ev('a3', 17, 'critical', 'UC-ASS-03', 'Sign-in refused for d.santos@rizal.doh.gov.ph', 'User', 'Unknown', 'Rizal Animal Bite Center', 'wah4c', 'denied', 'Repeated failed sign-in from an unrecognised device.', '103.25.89.41', 'Firefox / Android'),
+  ev('a3', 17, 'critical', 'UC-ASS-03', 'Sign-in refused for d.santos@rizal.doh.gov.ph', 'User', 'Unknown', 'Rizal Animal Bite Center', 'wah4c', 'denied', 'Three wrong passwords in a row; sign-in paused for 1 minute.', '103.25.89.41', 'Firefox / Android'),
   ev('a4', 23, 'info', 'UC-IAL-01', 'Created user p.bautista', 'User', 'fa.reyes@mmc.gov.ph', 'Marikina Maternal Clinic', 'wah4c', 'success', 'New account created by the facility administrator.', '192.168.1.45', 'Chrome / macOS'),
   ev('a5', 34, 'high', 'UC-AGA-01', 'Changed access for the Nurse role: report generation', 'User', 'Super Administrator', 'WAHrden System', 'all', 'success', 'Reason recorded with the change.', '10.0.1.1', 'Chrome / Windows 10'),
   ev('a6', 48, 'critical', 'UC-IAL-02', 'Deactivated account d.santos@rizal.doh.gov.ph', 'User', 'Super Administrator', 'WAHrden System', 'all', 'success', 'Account deactivated. Open sessions were ended.', '10.0.1.1', 'Chrome / Windows 10'),
@@ -185,7 +202,7 @@ export const AUDIT: AuditEvent[] = [
   ev('a9', 104, 'medium', 'UC-OSO-02', 'Generated the Patient Report for June', 'User', 'm.santos@qdh.gov.ph', 'Quezon City Health Department', 'wah4h', 'success', 'Export recorded.', '192.168.10.22', 'Chrome / Windows 11'),
   ev('a10', 122, 'high', 'UC-IAL-02', 'Deactivated account temp.user@qdh.gov.ph', 'User', 'fa.delacruz@qdh.gov.ph', 'Quezon City Health Department', 'wah4h', 'success', 'Temporary account deactivated.', '192.168.10.10', 'Edge / Windows 10'),
   ev('a11', 152, 'info', 'UC-OSO-01', 'Reviewed the operational overview', 'User', 'Super Administrator', 'WAHrden System', 'all', 'success', 'Overview opened by the administrator.', '10.0.1.1', 'Chrome / Windows 10'),
-  ev('a12', 170, 'critical', 'UC-ASS-03', 'Sign-in refused for c.villanueva@pvh.gov.ph', 'User', 'Unknown', 'Pasig Valley Clinic', 'wah4c', 'denied', 'Repeated failed sign-in from an unrecognised device.', '45.32.11.98', 'Chrome / Android'),
+  ev('a12', 170, 'critical', 'UC-ASS-03', 'Sign-in refused for c.villanueva@pvh.gov.ph', 'User', 'Unknown', 'Pasig Valley Clinic', 'wah4c', 'denied', 'Three wrong passwords in a row; sign-in paused for 1 minute.', '45.32.11.98', 'Chrome / Android'),
 ];
 
 export function groupName(id: string): string {

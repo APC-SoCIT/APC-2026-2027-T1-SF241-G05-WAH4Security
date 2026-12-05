@@ -4,8 +4,7 @@ import { Alert } from '../components/ui/Feedback';
 import { Button } from '../components/ui/Button';
 import { Chip } from '../components/ui/Chip';
 import { Dialog } from '../components/ui/Dialog';
-import { Checkbox, TextInput } from '../components/ui/Form';
-import { StepHeader } from '../components/ui/Surface';
+import { TextInput } from '../components/ui/Form';
 import { isAdminRole, isCentral } from '../lib/access';
 import { USERS, roleNames } from '../lib/data';
 import { navigate } from '../lib/router';
@@ -13,7 +12,9 @@ import { DEFAULT_ME, useStore, type Me } from '../lib/store';
 import { useToast } from '../lib/toast';
 import type { Scope, UserAccount } from '../lib/types';
 
-type Step = 'credentials' | 'code';
+/** Client answer: three wrong passwords in a row lock sign-in for 1 minute, and each further failed attempt locks it for longer. */
+const FAILS_BEFORE_LOCK = 3;
+const lockSeconds = (rounds: number) => 60 * 2 ** (rounds - 1);
 
 const TIERS = [
   { label: 'WAHrden core platform', sub: 'Governance and identity authority', icon: 'security' as const },
@@ -23,12 +24,13 @@ const TIERS = [
 ];
 
 /**
- * Centralized SSO entry (Midterm Wireframe content, our design system). One step at a time in a single card:
- * 1 email and password, 2 confirm this device. The client's answer is "email and device authentication"; the exact device step is assumed.
+ * Centralized SSO entry. Email and password only: the client confirmed WAH has no multi-factor authentication.
+ * Three wrong passwords in a row lock sign-in for 1 minute; each later failed attempt locks it for longer.
+ * Forgotten password: use Change Password, or send a support ticket if that does not work.
  * Nobody picks their scope: the account's role decides it. Super Admin accounts (several, owned by the client)
  * see every system; Administrators see their own; everyone else goes to the personnel portal.
  * PROTOTYPE: no real authentication. Any email and password works; the password "wrong" shows the error state.
- * Any 6 digits work as the code except 000000. Demo access skips straight to a role.
+ * Demo access skips straight to a role.
  */
 /** Prototype lookup: a known demo email gets that account. Otherwise "admin" is a Super Admin account and "facility" an Administrator. */
 function accountFor(email: string): UserAccount | null {
@@ -43,38 +45,48 @@ function accountFor(email: string): UserAccount | null {
 export function Login() {
   const { dispatch } = useStore();
   const toast = useToast();
-  const [step, setStep] = useState<Step>('credentials');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [revealed, setRevealed] = useState(false);
-  const [remember, setRemember] = useState(false);
   const [errors, setErrors] = useState<{ email?: string; password?: string; form?: boolean }>({});
-  const [code, setCode] = useState('');
-  const [codeError, setCodeError] = useState('');
+  const [fails, setFails] = useState(0);
+  const [rounds, setRounds] = useState(0);
+  const [lockLeft, setLockLeft] = useState(0);
+  const [ticketOpen, setTicketOpen] = useState(false);
+  const [ticketText, setTicketText] = useState('');
+  const [ticketError, setTicketError] = useState('');
   const [loading, setLoading] = useState<string | null>(null);
   const [forgotOpen, setForgotOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
   const [resetError, setResetError] = useState('');
   const timer = useRef<number | undefined>(undefined);
   useEffect(() => () => window.clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (lockLeft <= 0) return;
+    const id = window.setTimeout(() => setLockLeft((n) => n - 1), 1000);
+    return () => window.clearTimeout(id);
+  }, [lockLeft]);
+  const locked = lockLeft > 0;
+  const clock = `${Math.floor(lockLeft / 60)}:${String(lockLeft % 60).padStart(2, '0')}`;
 
   const later = (what: string, fn: () => void) => { setLoading(what); timer.current = window.setTimeout(() => { setLoading(null); fn(); }, 700); };
 
   const submit = (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (locked) return;
     const next: typeof errors = {};
     if (email.trim() === '') next.email = 'Enter your email address.';
     if (password === '') next.password = 'Enter your password.';
-    if (Object.keys(next).length === 0 && password === 'wrong') next.form = true;
+    if (Object.keys(next).length === 0 && password === 'wrong') {
+      next.form = true;
+      const count = fails + 1;
+      if (count >= FAILS_BEFORE_LOCK) {
+        const r = rounds + 1;
+        setRounds(r); setLockLeft(lockSeconds(r)); setFails(FAILS_BEFORE_LOCK - 1);
+      } else setFails(count);
+    }
     setErrors(next);
-    if (Object.keys(next).length === 0) later('credentials', () => setStep('code'));
-  };
-
-  const verify = (e: FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    if (!/^\d{6}$/.test(code)) { setCodeError('Enter the 6-digit code we emailed you.'); return; }
-    if (code === '000000') { setCodeError('That code is not right. Check your email and try again.'); return; }
-    later('code', () => finish(accountFor(email)));
+    if (Object.keys(next).length === 0) later('credentials', () => { setFails(0); setRounds(0); finish(accountFor(email)); });
   };
 
   const finish = (user: UserAccount | null) => {
@@ -92,10 +104,14 @@ export function Login() {
   const sendReset = () => {
     if (resetEmail.trim() === '') { setResetError('Enter the email you use to sign in.'); return; }
     setForgotOpen(false);
-    toast.show('success', 'Check your email', 'If that email has an account, we sent a link to set a new password.');
+    toast.show('success', 'Check your email', 'If that email has an account, we sent a link to change your password.');
   };
 
-  const stepNo = step === 'credentials' ? 1 : 2;
+  const sendTicket = () => {
+    if (ticketText.trim() === '') { setTicketError('Tell us what went wrong so support can help.'); return; }
+    setTicketOpen(false); setTicketText('');
+    toast.show('success', 'Support ticket sent', 'The support team will reply to the email you gave. Keep it handy.');
+  };
 
   return (
     <div className="wah-login">
@@ -118,38 +134,28 @@ export function Login() {
         <div className="wah-login__panel">
           <Alert tone="warning" title="Authorized access only">This system is monitored and every session is logged. Unauthorized access attempts are recorded and reported.</Alert>
 
-          {step === 'credentials' ? (
-            <form className="wah-login__step" onSubmit={submit} noValidate aria-labelledby="page-title">
+          <form className="wah-login__step" onSubmit={submit} noValidate aria-labelledby="page-title">
               <h1 id="page-title" tabIndex={-1}>Sign in to WAHrden</h1>
-              <StepHeader step={1} title="Enter your credentials" />
-              {errors.form ? <Alert tone="danger" title="That email or password is not right">Check them and try again, or reset your password.</Alert> : null}
+              {locked ? (
+                <Alert tone="danger" title="Sign-in is paused">
+                  Too many wrong passwords. Try again in <strong>{clock}</strong>. Each further failed attempt pauses sign-in for longer. If you forgot your password, use Change Password.
+                </Alert>
+              ) : errors.form ? (
+                <Alert tone="danger" title="That email or password is not right">
+                  {FAILS_BEFORE_LOCK - fails === 1 ? 'One more wrong password pauses sign-in for a while. ' : ''}Check them and try again, or use Change Password.
+                </Alert>
+              ) : null}
               <div className="wah-login__form">
                 <TextInput label="Email address" requirement="required" type="email" value={email} autoComplete="username" placeholder="you@wah.gov.ph" error={errors.email}
                   onChange={(v) => { setEmail(v); setErrors({}); }} />
                 <TextInput label="Password" requirement="required" value={password} type="password" autoComplete="current-password" error={errors.password}
                   revealable revealed={revealed} onToggleReveal={() => setRevealed((r) => !r)} onChange={(v) => { setPassword(v); setErrors({}); }} />
-                <Checkbox label="Remember this device" checked={remember} onChange={setRemember} />
-                <Button type="submit" variant="primary" block disabled={loading !== null}>{loading === 'credentials' ? 'Signing in...' : 'Sign in'}</Button>
-                <Button variant="link" onClick={() => { setResetEmail(email); setResetError(''); setForgotOpen(true); }}>Forgot password?</Button>
+                <Button type="submit" variant="primary" block disabled={loading !== null || locked}>{loading === 'credentials' ? 'Signing in...' : locked ? `Try again in ${clock}` : 'Sign in'}</Button>
+                <Button variant="link" onClick={() => { setResetEmail(email); setResetError(''); setForgotOpen(true); }}>Change Password</Button>
+                <Button variant="link" onClick={() => { setTicketError(''); setTicketOpen(true); }}>Cannot sign in? Send a support ticket</Button>
               </div>
             </form>
-          ) : null}
 
-          {step === 'code' ? (
-            <form className="wah-login__step" onSubmit={verify} noValidate aria-labelledby="page-title">
-              <h1 id="page-title" tabIndex={-1}>Confirm this device</h1>
-              <StepHeader step={2} title="Enter your code" />
-              <div className="wah-login__form">
-                <TextInput label="6-digit code" requirement="required" value={code} autoComplete="one-time-code" error={codeError} placeholder="000000"
-                  hint={`We sent a 6-digit code to ${email.trim() || 'your email'}. Enter it to confirm this device.`}
-                  onChange={(v) => { setCode(v.replace(/\D/g, '').slice(0, 6)); setCodeError(''); }} />
-                <Button type="submit" variant="primary" block disabled={loading !== null}>{loading === 'code' ? 'Verifying...' : 'Verify and continue'}</Button>
-                <Button variant="link" onClick={() => { setStep('credentials'); setCode(''); setCodeError(''); }}>Back to sign in</Button>
-              </div>
-            </form>
-          ) : null}
-
-          <p className="wah-caption" aria-live="polite">Step {stepNo} of 2</p>
 
           <section aria-labelledby="demo-title" className="wah-stack wah-stack--tight">
             <h2 id="demo-title" className="wah-caption">Prototype demo access (remove before handover)</h2>
@@ -163,12 +169,21 @@ export function Login() {
       </main>
 
       <Dialog
-        open={forgotOpen} onClose={() => setForgotOpen(false)} title="Reset your password"
-        actions={<><Button variant="primary" onClick={sendReset}>Send reset link</Button><Button onClick={() => setForgotOpen(false)}>Cancel</Button></>}
+        open={forgotOpen} onClose={() => setForgotOpen(false)} title="Change Password"
+        actions={<><Button variant="primary" onClick={sendReset}>Send link</Button><Button onClick={() => setForgotOpen(false)}>Cancel</Button></>}
       >
-        <p>We will email you a link to set a new password. If you also need to verify your email, the link does that too.</p>
+        <p>We will email you a link to change your password. If that does not work, send a support ticket from the sign-in page.</p>
         <TextInput label="Email" requirement="required" type="email" value={resetEmail} error={resetError} autoComplete="email"
           onChange={(v) => { setResetEmail(v); setResetError(''); }} />
+      </Dialog>
+
+      <Dialog
+        open={ticketOpen} onClose={() => setTicketOpen(false)} title="Send a support ticket"
+        actions={<><Button variant="primary" onClick={sendTicket}>Send ticket</Button><Button onClick={() => setTicketOpen(false)}>Cancel</Button></>}
+      >
+        <p>Use this if Change Password did not solve it. Tell us the email you sign in with and what happened.</p>
+        <TextInput label="What went wrong" requirement="required" value={ticketText} error={ticketError}
+          onChange={(v) => { setTicketText(v); setTicketError(''); }} />
       </Dialog>
     </div>
   );

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { CreateUserDialog } from '../components/kit/CreateUserDialog';
 import { UserAccessDialog } from '../components/kit/UserAccessDialog';
 import { ScopeSwitcher, scopeLabel } from '../components/kit/ScopeSwitcher';
 import { Alert, EmptyState } from '../components/ui/Feedback';
@@ -7,7 +8,8 @@ import { AccessStatusBadge, Chip } from '../components/ui/Chip';
 import { Select, TextInput } from '../components/ui/Form';
 import { FilterPill, Subnav } from '../components/ui/Nav';
 import { ListRow, PageHeader, SectionCard } from '../components/ui/Surface';
-import { facilityName, groupName, roleNames } from '../lib/data';
+import { useCan } from '../lib/access';
+import { NOTIFY_FACILITY, NOTIFY_MAJOR, facilityName, groupName, roleNames } from '../lib/data';
 import { formatDate, plural } from '../lib/format';
 import { currentQuery } from '../lib/router';
 import { inScope, useStore } from '../lib/store';
@@ -41,6 +43,8 @@ export function Users() {
   const [sort, setSort] = useState('name-asc');
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState<UserAccount | null>(null);
+  const [creating, setCreating] = useState(false);
+  const can = useCan();
 
   const scoped = inScope(users, scope);
   const noRecovery = scoped.filter((u) => u.recoveryEmail === null && u.status !== 'deactivated').length;
@@ -72,6 +76,10 @@ export function Users() {
       <PageHeader eyebrow={scopeLabel(scope)} title="Identity governance" description="Everyone with a WAH account across the ecosystem: role, facility and account status. Inactive means no sign-in for 51 days or more. Deactivated accounts cannot be used." />
       <Subnav label="Access" items={ACCESS_TABS} current="/access/users" />
       <ScopeSwitcher />
+
+      {can.admin ? (
+        <div className="wah-pills"><Button variant="primary" onClick={() => setCreating(true)}>Create user</Button></div>
+      ) : null}
 
       {noRecovery > 0 && filter !== 'no-recovery' ? (
         <Alert tone="warning" title={`${plural(noRecovery, 'account has', 'accounts have')} no recovery email`}
@@ -120,13 +128,18 @@ export function Users() {
         user={open} onClose={() => setOpen(null)}
         onSave={(u, roleIds, facilityId, reason) => {
           dispatch({ type: 'updateUser', userId: u.id, roleIds, facilityId, reason });
-          toast.show('success', 'Access saved', `${u.name} is now ${roleNames(roleIds)} at ${facilityName(facilityId)}. It is in the audit log.`);
+          const major = facilityId !== u.facilityId || roleIds.includes('supervisory') !== u.roleIds.includes('supervisory') || roleIds.includes('administrator') !== u.roleIds.includes('administrator');
+          toast.show('success', 'Access saved', `${u.name} is now ${roleNames(roleIds)} at ${facilityName(facilityId)}. It is in the audit log, and ${major ? NOTIFY_MAJOR : NOTIFY_FACILITY} was notified.`);
         }}
         onSetStatus={(u, status, reason) => {
           dispatch({ type: 'setUserStatus', userId: u.id, status, reason });
-          toast.show(status === 'deactivated' ? 'info' : 'success', status === 'deactivated' ? 'Account deactivated' : 'Account reactivated', `${u.name}. ${status === 'deactivated' ? 'Active sessions were signed out. ' : ''}It is in the audit log.`);
+          toast.show(status === 'deactivated' ? 'info' : 'success', status === 'deactivated' ? 'Account deactivated' : 'Account reactivated', `${u.name}. ${status === 'deactivated' ? 'Active sessions were signed out. ' : ''}It is in the audit log, and ${NOTIFY_MAJOR} was notified.`);
         }}
       />
+      <CreateUserDialog open={creating} onClose={() => setCreating(false)} onCreate={(input) => {
+        dispatch({ type: 'createUser', input });
+        toast.show('success', 'User created', `${input.firstName} ${input.lastName} now has an account at ${facilityName(input.facilityId)}. It is in the audit log.`);
+      }} />
     </>
   );
 }
