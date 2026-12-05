@@ -22,9 +22,9 @@ export const ACCESS_TABS = [
   { href: '/access/facilities', label: 'Facilities' },
 ];
 
-type Filter = 'all' | 'active' | 'inactive' | 'deactivated' | 'no-recovery';
+type Filter = 'all' | 'pending' | 'active' | 'inactive' | 'deactivated' | 'no-recovery';
 const FILTERS: { id: Filter; label: string }[] = [
-  { id: 'all', label: 'All' }, { id: 'active', label: 'Active' }, { id: 'inactive', label: 'Inactive' },
+  { id: 'all', label: 'All' }, { id: 'pending', label: 'Pending Activation' }, { id: 'active', label: 'Active' }, { id: 'inactive', label: 'Inactive' },
   { id: 'deactivated', label: 'Deactivated' }, { id: 'no-recovery', label: 'No recovery email' },
 ];
 const PAGE_SIZE = 5;
@@ -47,7 +47,9 @@ export function Users() {
   const can = useCan();
 
   const scoped = inScope(users, scope);
-  const noRecovery = scoped.filter((u) => u.recoveryEmail === null && u.status !== 'deactivated').length;
+  const noRecovery = scoped.filter((u) => u.recoveryEmail === null && u.status !== 'deactivated' && u.status !== 'pending').length;
+
+  const failedLinks = scoped.filter((u) => u.status === 'pending' && u.activation === 'failed').length;
 
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -73,12 +75,19 @@ export function Users() {
 
   return (
     <>
-      <PageHeader eyebrow={scopeLabel(scope)} title="Identity governance" description="Everyone with a WAH account across the ecosystem: role, facility and account status. Inactive means no sign-in for 51 days or more. Deactivated accounts cannot be used." />
+      <PageHeader eyebrow={scopeLabel(scope)} title="Identity governance" description="Everyone with a WAH account across the ecosystem: role, facility and account status. Pending Activation means the person has not yet used their activation link. Inactive means no sign-in for 51 days or more. Deactivated accounts cannot be used." />
       <Subnav label="Access" items={ACCESS_TABS} current="/access/users" />
       <ScopeSwitcher />
 
       {can.admin ? (
-        <div className="wah-pills"><Button variant="primary" onClick={() => setCreating(true)}>Create user</Button></div>
+        <div className="wah-pills"><Button variant="primary" onClick={() => setCreating(true)}>Onboard user</Button></div>
+      ) : null}
+
+      {failedLinks > 0 && filter !== 'pending' ? (
+        <Alert tone="warning" title={`${plural(failedLinks, 'activation link was', 'activation links were')} not delivered`}
+          action={<Button onClick={() => { setFilter('pending'); setPage(0); }}>Show these accounts</Button>}>
+          These people cannot activate their accounts yet. Check the email address or resend the link.
+        </Alert>
       ) : null}
 
       {noRecovery > 0 && filter !== 'no-recovery' ? (
@@ -110,7 +119,7 @@ export function Users() {
             {visible.map((u) => (
               <ListRow key={u.id} onClick={() => setOpen(u)} title={u.name}
                 detail={`${roleNames(u.roleIds)} · ${facilityName(u.facilityId)} · ${groupName(u.group)} · Last active ${formatDate(u.lastActive)}`}
-                status={<><AccessStatusBadge status={u.status} />{u.recoveryEmail === null ? <Chip tone="warning">No recovery email</Chip> : null}</>} />
+                status={<><AccessStatusBadge status={u.status} />{u.recoveryEmail === null && u.status !== 'pending' ? <Chip tone="warning">No recovery email</Chip> : null}</>} />
             ))}
           </div>
         )}
@@ -131,6 +140,11 @@ export function Users() {
           const major = facilityId !== u.facilityId || roleIds.includes('supervisory') !== u.roleIds.includes('supervisory') || roleIds.includes('administrator') !== u.roleIds.includes('administrator');
           toast.show('success', 'Access saved', `${u.name} is now ${roleNames(roleIds)} at ${facilityName(facilityId)}. It is in the audit log, and ${major ? NOTIFY_MAJOR : NOTIFY_FACILITY} was notified.`);
         }}
+        onResend={(u) => {
+          dispatch({ type: 'resendActivation', userId: u.id });
+          const failed = /\.invalid$|bounce/i.test(u.email);
+          toast.show(failed ? 'danger' : 'success', failed ? 'Link not delivered' : 'Activation link sent', failed ? `${u.name}'s email could not be reached. The account stays Pending Activation.` : `${u.name} can now activate their account from their email.`);
+        }}
         onSetStatus={(u, status, reason) => {
           dispatch({ type: 'setUserStatus', userId: u.id, status, reason });
           toast.show(status === 'deactivated' ? 'info' : 'success', status === 'deactivated' ? 'Account deactivated' : 'Account reactivated', `${u.name}. ${status === 'deactivated' ? 'Active sessions were signed out. ' : ''}It is in the audit log, and ${NOTIFY_MAJOR} was notified.`);
@@ -138,7 +152,9 @@ export function Users() {
       />
       <CreateUserDialog open={creating} onClose={() => setCreating(false)} onCreate={(input) => {
         dispatch({ type: 'createUser', input });
-        toast.show('success', 'User created', `${input.firstName} ${input.lastName} now has an account at ${facilityName(input.facilityId)}. It is in the audit log.`);
+        const failed = /\.invalid$|bounce/i.test(input.email.trim());
+        toast.show(failed ? 'danger' : 'success', failed ? 'Onboarded, link not delivered' : 'User onboarded',
+          `${input.firstName} ${input.lastName} is Pending Activation at ${facilityName(input.facilityId)}. ${failed ? 'The activation link could not be delivered, so check the email address and resend it.' : 'An activation link was sent to their email.'} It is in the audit log.`);
       }} />
     </>
   );

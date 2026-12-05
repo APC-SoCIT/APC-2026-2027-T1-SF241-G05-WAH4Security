@@ -31,7 +31,7 @@ export function Dashboard() {
   const denied = inScope(audit.filter((a) => a.outcome === 'denied'), scope);
   const scopedModules = modules;
   const modulesOn = scopedModules.filter((m) => m.state === 'on').length;
-  const noRecovery = inScope(users.filter((u) => u.recoveryEmail === null && u.status !== 'deactivated'), scope);
+  const noRecovery = inScope(users.filter((u) => u.recoveryEmail === null && u.status !== 'deactivated' && u.status !== 'pending'), scope);
   const failedModules = scopedModules.filter((m) => m.state === 'config-failed');
   const recent = [...inScope(audit, scope)].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 4);
 

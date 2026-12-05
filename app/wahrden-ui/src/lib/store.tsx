@@ -32,6 +32,7 @@ type Action =
   | { type: 'retryModuleSetup'; moduleId: string }
   | { type: 'createUser'; input: CreateUserInput }
   | { type: 'updateUser'; userId: string; roleIds: string[]; facilityId: string; reason: string }
+  | { type: 'resendActivation'; userId: string }
   | { type: 'setUserStatus'; userId: string; status: 'active' | 'deactivated'; reason: string }
   | { type: 'endSession'; id: string }
   | { type: 'turnModuleOff'; moduleId: string; reason: string };
@@ -61,6 +62,15 @@ function logEvent(
     severity, ip: '10.0.1.1', device: 'This browser',
   };
   return [event, ...state.audit];
+}
+
+/**
+ * Prototype stand-in for sending the one-time activation link. There is no mail server here, so an address ending in .invalid or containing
+ * "bounce" shows the delivery-failure state the use cases describe. Every other address succeeds.
+ */
+function activationResult(email: string): 'sent' | 'failed' {
+  const e = email.trim().toLowerCase();
+  return e.endsWith('.invalid') || e.includes('bounce') ? 'failed' : 'sent';
 }
 
 function reducer(state: State, action: Action): State {
@@ -152,11 +162,26 @@ function reducer(state: State, action: Action): State {
       const name = [i.firstName, i.middleName, i.lastName].map((p) => p.trim()).filter(Boolean).join(' ');
       const user: UserAccount = {
         id: nextId('u'), name, email: i.email.trim(), recoveryEmail: null, roleIds: [i.roleId], facilityId: i.facilityId, group: facility.group,
-        status: 'active', lastActive: new Date().toISOString(), designation: i.designation.trim(), employer: i.employer.trim(), phone: i.phone.trim(),
+        status: 'pending', activation: activationResult(i.email), lastActive: new Date().toISOString(), designation: i.designation.trim(), employer: i.employer.trim(), phone: i.phone.trim(),
       };
+      const failed = user.activation === 'failed';
       return {
         ...state, users: [...state.users, user],
-        audit: logEvent(state, 'UC-IAL-01', `Created the account of ${name}`, facility.group, facility.name, `${roleNames([i.roleId])}. Designation: ${i.designation.trim()}. Data Privacy Statement and Terms accepted.`),
+        audit: logEvent(state, 'UC-AGA-09', `Onboarded ${name}`, facility.group, facility.name,
+          `${roleNames([i.roleId])}. Pending Activation. ${failed ? 'The activation link could not be delivered.' : 'Activation link sent to the personal email.'} Data Privacy Statement and Terms accepted.`,
+          'success', 'User', state.me.name, failed ? 'medium' : 'info'),
+      };
+    }
+    case 'resendActivation': {
+      const user = state.users.find((u) => u.id === action.userId);
+      if (!user || user.status !== 'pending') return state;
+      const result = activationResult(user.email);
+      return {
+        ...state,
+        users: state.users.map((u) => (u.id === user.id ? { ...u, activation: result } : u)),
+        audit: logEvent(state, 'UC-IAL-01', `Resent the activation link to ${user.name}`, user.group, facilityName(user.facilityId),
+          result === 'sent' ? 'Activation link sent to the personal email. The account stays Pending Activation.' : 'The activation link could not be delivered. The account stays Pending Activation.',
+          'success', 'User', state.me.name, result === 'sent' ? 'info' : 'medium'),
       };
     }
     case 'updateUser': {
@@ -179,7 +204,7 @@ function reducer(state: State, action: Action): State {
         : state.sessions;
       return {
         ...state, sessions,
-        users: state.users.map((u) => (u.id === user.id ? { ...u, status: action.status } : u)),
+        users: state.users.map((u) => (u.id === user.id ? { ...u, status: action.status, activation: undefined } : u)),
         audit: logEvent(state, 'UC-IAL-02', `${deactivating ? 'Deactivated' : 'Reactivated'} the account of ${user.name}`, user.group, facilityName(user.facilityId), `Reason: ${action.reason}`),
       };
     }

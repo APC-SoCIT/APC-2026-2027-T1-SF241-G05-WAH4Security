@@ -151,6 +151,8 @@ export const USERS: UserAccount[] = [
   { id: 'u6', name: 'Dr. Carmen Villanueva', email: 'c.villanueva@pvh.gov.ph', recoveryEmail: 'carmen.v@personal.example', roleIds: ['physician'], facilityId: 'f-pasig', group: 'wah4c', status: 'inactive', lastActive: ago((INACTIVE_AFTER_DAYS + 3) * DAY) },
   { id: 'u7', name: 'Nurse Pedro Bautista', email: 'p.bautista@mmc.gov.ph', recoveryEmail: 'pedro.b@personal.example', roleIds: ['nurse', 'encoder'], facilityId: 'f-marikina', group: 'wah4c', status: 'active', lastActive: ago(35 * MIN) },
   { id: 'u8', name: 'Dr. Ramon Garcia', email: 'r.garcia@taguig.doh.ph', recoveryEmail: 'ramon.garcia@personal.example', roleIds: ['physician'], facilityId: 'f-taguig', group: 'wah4c', status: 'active', lastActive: ago(3 * HOUR) },
+  { id: 'u11', name: 'Nurse Lea Mercado', email: 'lea.mercado@personal.example', recoveryEmail: null, roleIds: ['nurse'], facilityId: 'f-taguig', group: 'wah4c', status: 'pending', activation: 'sent', lastActive: ago(2 * HOUR) },
+  { id: 'u12', name: 'Mark Dizon', email: 'mark.dizon@personal.invalid', recoveryEmail: null, roleIds: ['encoder'], facilityId: 'f-marikina', group: 'wah4c', status: 'pending', activation: 'failed', lastActive: ago(1 * DAY) },
   { id: 'u9', name: 'Super Administrator', email: 'admin@wah.gov.ph', recoveryEmail: 'admin.recovery@wah.gov.ph', roleIds: ['supervisory'], facilityId: 'f-central', group: 'wah4c', status: 'active', lastActive: ago(1 * MIN) },
   { id: 'u10', name: 'Rafael Mendoza', email: 'r.mendoza@wah.gov.ph', recoveryEmail: 'rafael.m@personal.example', roleIds: ['supervisory'], facilityId: 'f-central', group: 'wah4c', status: 'active', lastActive: ago(3 * HOUR) },
 ];
