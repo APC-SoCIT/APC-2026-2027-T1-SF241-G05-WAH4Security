@@ -1,0 +1,10 @@
+node_modules/
+dist/
+coverage/
+.env
+.tmp/
+*.log
+.DS_Store
+.neon
+.env.local
+.env.*.local

@@ -1,0 +1,4 @@
+onlyBuiltDependencies:
+  - '@embedded-postgres/darwin-arm64'
+  - '@embedded-postgres/linux-x64'
+  - argon2

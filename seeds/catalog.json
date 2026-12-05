@@ -1,0 +1,9 @@
+{
+  "$comment": "Participating services and their modules (C7: seed/ops only, no portal endpoint). Names follow the revised UCDs where known; WAH4PCE's name is open (C3), so its code stands in. The module list is still to be confirmed by the lead developers.",
+  "services": [
+    { "code": "WAH4C", "name": "WAH4Clinic" },
+    { "code": "WAH4H", "name": "WAH4H" },
+    { "code": "WAH4PCE", "name": "WAH4PCE" }
+  ],
+  "modules": []
+}
