@@ -28,8 +28,10 @@ const EXPECTED_TABLES = [
   'service_api_credentials',
   'user_credentials',
   'user_facilities',
+  'user_professional_profiles',
   'user_sessions',
   'users',
+  'verification_challenges',
 ];
 
 /** ERD tables deliberately not built (decisions 5 and 6, Q3, Q5, Q7, Q9). */

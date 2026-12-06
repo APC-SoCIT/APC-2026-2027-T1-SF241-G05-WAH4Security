@@ -45,6 +45,12 @@ export type RequestStatus = "Approved" | "ModifiedApproved" | "Pending" | "Rejec
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
+export type VerificationChannel = "Email" | "Mobile";
+
+export type VerificationCloseReason = "Consumed" | "Exhausted" | "Superseded";
+
+export type VerificationPurpose = "AccountRecovery" | "AdditionalAuth";
+
 export interface AccessAssignments {
   created_at: Generated<Timestamp>;
   granted_by: string;
@@ -268,6 +274,17 @@ export interface UserFacilities {
   user_id: string;
 }
 
+export interface UserProfessionalProfiles {
+  contact_number: string | null;
+  created_at: Generated<Timestamp>;
+  license_number: string | null;
+  profession: string | null;
+  specialty: string | null;
+  updated_at: Generated<Timestamp>;
+  updated_via_service_id: string | null;
+  user_id: string;
+}
+
 export interface Users {
   created_at: Generated<Timestamp>;
   created_by: string | null;
@@ -277,6 +294,7 @@ export interface Users {
   email: string;
   id: Generated<string>;
   last_login_at: Timestamp | null;
+  mobile_number: string | null;
   sessions_valid_after: Timestamp | null;
   status: Generated<AccountStatus>;
   status_changed_at: Timestamp | null;
@@ -296,6 +314,21 @@ export interface UserSessions {
   revoked_by: string | null;
   service_id: string | null;
   token_hash: string;
+  user_id: string;
+}
+
+export interface VerificationChallenges {
+  attempts: Generated<number>;
+  channel: VerificationChannel;
+  close_reason: VerificationCloseReason | null;
+  closed_at: Timestamp | null;
+  code_hash: string;
+  created_at: Generated<Timestamp>;
+  destination: string;
+  expires_at: Timestamp;
+  id: Generated<string>;
+  max_attempts: number;
+  purpose: VerificationPurpose;
   user_id: string;
 }
 
@@ -320,6 +353,8 @@ export interface DB {
   service_api_credentials: ServiceApiCredentials;
   user_credentials: UserCredentials;
   user_facilities: UserFacilities;
+  user_professional_profiles: UserProfessionalProfiles;
   user_sessions: UserSessions;
   users: Users;
+  verification_challenges: VerificationChallenges;
 }

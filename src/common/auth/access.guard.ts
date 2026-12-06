@@ -4,8 +4,9 @@ import { sql } from 'kysely';
 import { hashSessionToken } from './session-token';
 import { AuditService } from '../audit/audit.service';
 import { DATABASE, type Database } from '../database/database';
+import { findLiveSession } from './live-session';
 import type { Principal, RequestWithPrincipal } from './principal';
-import { SESSION_IDLE_MINUTES, SESSION_TOUCH_INTERVAL_SECONDS } from './session-policy';
+import { SESSION_IDLE_MINUTES } from './session-policy';
 import { PUBLIC_KEY, USE_CASE_KEY, type Actor, type UseCaseMeta } from './use-case.decorator';
 
 /** `Authorization: Bearer <43-char base64url token>`; anything else is malformed. */
@@ -67,52 +68,23 @@ export class AccessGuard implements CanActivate {
     if (token === 'missing') return this.deny(req, meta, null, 'MissingSessionToken', 'unauthenticated');
     if (token === 'malformed') return this.deny(req, meta, null, 'MalformedAuthorization', 'unauthenticated');
 
-    const row = await this.db
-      .selectFrom('user_sessions as s')
-      .innerJoin('users as u', 'u.id', 's.user_id')
-      .leftJoin('administrative_assignments as a', (j) => j.onRef('a.user_id', '=', 'u.id').on('a.revoked_at', 'is', null))
-      .leftJoin('facilities as f', 'f.id', 'a.facility_id')
-      .select([
-        's.id as session_id',
-        's.user_id',
-        's.service_id',
-        'a.scope',
-        'a.facility_id',
-        'f.status as facility_status',
-        sql<boolean>`s.last_seen_at < now() - make_interval(secs => ${SESSION_TOUCH_INTERVAL_SECONDS})`.as('needs_touch'),
-      ])
-      .where('s.token_hash', '=', hashSessionToken(token))
-      .where('s.revoked_at', 'is', null)
-      .where('s.idle_expires_at', '>', sql<Date>`now()`)
-      .where('s.absolute_expires_at', '>', sql<Date>`now()`)
-      .where('u.status', '<>', 'Deactivated')
-      .where((eb) => eb.or([eb('u.sessions_valid_after', 'is', null), eb('s.created_at', '>=', eb.ref('u.sessions_valid_after'))]))
-      .executeTakeFirst();
-    if (!row) return this.deny(req, meta, null, 'InvalidOrExpiredSession', 'unauthenticated');
-
-    // A Facility Administrator of an Inactive facility holds no usable scope (conservative interim).
-    const facilityScopeUsable = row.scope !== 'Facility' || row.facility_status === 'Active';
-    const principal: Principal = {
-      userId: row.user_id,
-      sessionId: row.session_id,
-      serviceId: row.service_id,
-      adminScope: facilityScopeUsable ? (row.scope ?? null) : null,
-      adminFacilityId: facilityScopeUsable && row.scope === 'Facility' ? row.facility_id : null,
-    };
+    const live = await findLiveSession(this.db, { tokenHash: hashSessionToken(token) });
+    if (!live) return this.deny(req, meta, null, 'InvalidOrExpiredSession', 'unauthenticated');
+    const { principal } = live;
 
     if (!actorAllowed(principal, meta.actors)) {
       const reason = principal.serviceId !== null && meta.actors.some((a) => a !== 'ServiceUser') ? 'AppSessionOnPortalEndpoint' : 'WrongActor';
       return this.deny(req, meta, principal, reason, 'forbidden');
     }
 
-    if (row.needs_touch) {
+    if (live.needsTouch) {
       await this.db
         .updateTable('user_sessions')
         .set({
           last_seen_at: sql`now()`,
           idle_expires_at: sql`least(now() + make_interval(mins => ${SESSION_IDLE_MINUTES}), absolute_expires_at)`,
         })
-        .where('id', '=', row.session_id)
+        .where('id', '=', principal.sessionId)
         .execute();
     }
 
