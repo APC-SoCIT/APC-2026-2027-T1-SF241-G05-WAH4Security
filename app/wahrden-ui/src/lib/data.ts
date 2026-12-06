@@ -160,7 +160,8 @@ export const USERS: UserAccount[] = [
 export const MODULES: ModuleEntry[] = MODULE_LIST.map((m) => ({ ...m, state: 'on' as const, facilities: facilitiesWith(m.id) }));
 
 /** Facilities shown in the module assignment grid: every client facility, not the central office. */
-export const MATRIX_FACILITIES = FACILITIES.filter((f) => f.id !== 'f-central').map((f) => f.id);
+/** Facilities shown in the module grid. A function, so facilities added while the app runs are included. */
+export const matrixFacilities = (): string[] => FACILITIES.filter((f) => f.id !== 'f-central').map((f) => f.id);
 
 export const REQUESTS: ChangeRequest[] = [
   { id: 'r1', category: 'FACILITY_USER_ACCESS_CHANGE', title: 'Facility user access change', subject: 'Nurse Ana Reyes at Marikina Maternal Clinic', detail: 'Role changes from Nurse to Encoder.', requestedBy: 'Dr. Fe Soriano, facility administrator', group: 'wah4c', facility: 'Marikina Maternal Clinic', requestedAt: ago(5 * DAY + 2 * HOUR), dueAt: ago(3 * DAY), status: 'pending', applied: false, userId: 'u2', newRoleId: 'encoder' },
@@ -218,4 +219,13 @@ export function roleName(id: string): string {
 }
 export function roleNames(ids: string[]): string {
   return ids.map(roleName).join(', ');
+}
+
+/**
+ * The prototype's facility registry. Facilities onboarded or edited in the browser are written here, by id, so every screen that reads FACILITIES
+ * sees them. Writing the same facility twice gives the same result, which keeps the store's reducer safe to run twice.
+ */
+export function upsertFacility(f: Facility): void {
+  const i = FACILITIES.findIndex((x) => x.id === f.id);
+  if (i === -1) FACILITIES.push(f); else FACILITIES[i] = f;
 }

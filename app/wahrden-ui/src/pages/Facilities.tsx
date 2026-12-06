@@ -2,12 +2,15 @@ import { useMemo, useState } from 'react';
 import { ScopeSwitcher, scopeLabel } from '../components/kit/ScopeSwitcher';
 import { AuditEventRow } from '../components/kit/Cards';
 import { Button } from '../components/ui/Button';
+import { useToast } from '../lib/toast';
 import { AccessStatusBadge, Chip } from '../components/ui/Chip';
 import { Dialog } from '../components/ui/Dialog';
 import { EmptyState } from '../components/ui/Feedback';
 import { TextInput } from '../components/ui/Form';
 import { Subnav, TabPanel, Tabs } from '../components/ui/Nav';
 import { FactList, ListRow, PageHeader, SectionCard, StatTile } from '../components/ui/Surface';
+import { FacilityFormDialog } from '../components/kit/FacilityFormDialog';
+import { useCan } from '../lib/access';
 import { hasAccessAt } from '../lib/onboarding';
 import { FACILITIES, ONBOARDING_STEPS, facilityModuleIds, groupName, roleNames } from '../lib/data';
 import { plural } from '../lib/format';
@@ -24,16 +27,19 @@ const onFile = (yes: boolean) => (yes ? 'On file' : 'Not received yet');
 
 /** Facility governance. Read-only registry using the fields the client requires (questionnaire Sections 1 and 2). */
 export function Facilities() {
-  const { scope, audit, users, modules } = useStore();
+  const { scope, audit, users, modules, facilityRev } = useStore();
+  const toast = useToast();
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<Facility | null>(null);
   const [tab, setTab] = useState('overview');
+  const [editing, setEditing] = useState<Facility | 'new' | null>(null);
+  const can = useCan();
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
     return FACILITIES.filter((f) => f.id !== 'f-central' && (scope === 'all' || f.group === scope)
       && (q === '' || [f.name, f.type, f.city, f.province, f.region, f.dohCode].some((v) => v.toLowerCase().includes(q))));
-  }, [query, scope]);
+  }, [query, scope, facilityRev]);
 
   const registered = FACILITIES.filter((f) => f.id !== 'f-central');
   const peopleAt = (id: string) => users.filter((u) => hasAccessAt(u, id));
@@ -45,6 +51,8 @@ export function Facilities() {
       <PageHeader eyebrow={scopeLabel(scope)} title="Facility governance" description="Every registered healthcare facility, its administrators, people and modules." />
       <Subnav label="Access" items={ACCESS_TABS} current="/access/facilities" />
       <ScopeSwitcher />
+
+      {can.central ? <div className="wah-pills"><Button variant="primary" onClick={() => setEditing('new')}>Onboard facility</Button></div> : null}
 
       <div className="wah-grid wah-grid--tiles">
         <StatTile icon="facility" value={String(registered.length)} label="Registered facilities" />
@@ -76,6 +84,7 @@ export function Facilities() {
             <Tabs label="Facility details" tabs={TABS} value={tab} onChange={setTab} />
             <TabPanel id={tab}>
               {tab === 'overview' ? (
+                <>
                 <FactList facts={[
                   { label: 'Facility type', value: open.type }, { label: 'System', value: groupName(open.group) },
                   { label: 'Status', value: open.active ? 'Active' : 'Inactive' },
@@ -84,8 +93,10 @@ export function Facilities() {
                   { label: 'Postal code', value: open.postalCode },
                   { label: 'Contact number', value: open.phone }, { label: 'Email address', value: open.email },
                   { label: 'Contact person', value: open.contactPerson },
-                  { label: open.admins.length === 1 ? 'Administrator' : 'Administrators', value: open.admins.join(', ') },
+                  { label: open.admins.length === 1 ? 'Administrator' : 'Administrators', value: open.admins.join(', ') || 'None yet' },
                 ]} />
+                {can.central ? <div><Button onClick={() => setEditing(open)}>Edit information</Button></div> : null}
+                </>
               ) : null}
               {tab === 'onboarding' ? (
                 <>
@@ -120,6 +131,11 @@ export function Facilities() {
           </>
         ) : null}
       </Dialog>
+      <FacilityFormDialog open={editing !== null} facility={editing === 'new' ? null : editing} onClose={() => setEditing(null)}
+        onSaved={(f, mode) => {
+          if (mode === 'updated') setOpen(f);
+          toast.show('success', mode === 'created' ? 'Facility registered' : 'Facility updated', `${f.name} ${mode === 'created' ? 'is now registered' : 'was updated'}. It is in the audit log.`);
+        }} />
     </>
   );
 }
