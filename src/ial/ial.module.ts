@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AccountStatusService } from './account-status.service';
+import { ProfileService } from './profile.service';
 
 /**
  * Module 1 (IAL): Governing User Identity & Accounts. No submodules.
@@ -7,7 +8,7 @@ import { AccountStatusService } from './account-status.service';
  * Service layer only (no endpoints yet): the API layer is owned by another developer.
  */
 @Module({
-  providers: [AccountStatusService],
-  exports: [AccountStatusService],
+  providers: [AccountStatusService, ProfileService],
+  exports: [AccountStatusService, ProfileService],
 })
 export class IalModule {}
