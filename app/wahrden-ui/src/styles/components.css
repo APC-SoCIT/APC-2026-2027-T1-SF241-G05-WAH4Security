@@ -82,7 +82,8 @@
 
 .wah-input-wrap { position: relative; display: flex; align-items: center; }
 .wah-input-wrap > .wah-icon { position: absolute; left: var(--space-3); pointer-events: none; color: var(--color-text-secondary); }
-.wah-input-wrap .wah-input { padding-left: calc(var(--space-3) + var(--icon-size) + var(--space-2)); }
+/* Make room on the left only when the field really has an icon. */
+.wah-input-wrap--icon .wah-input { padding-left: calc(var(--space-3) + var(--icon-size) + var(--space-2)); }
 .wah-input-wrap--trailing .wah-input { padding-right: calc(var(--control-height) + var(--space-2)); padding-left: var(--space-4); }
 .wah-input-wrap__trailing { position: absolute; right: 0; top: 0; }
 
