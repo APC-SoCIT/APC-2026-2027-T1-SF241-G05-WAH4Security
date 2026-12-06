@@ -35,6 +35,8 @@ export type JsonPrimitive = boolean | number | string | null;
 
 export type JsonValue = JsonArray | JsonObject | JsonPrimitive;
 
+export type Numeric = ColumnType<string, number | string, number | string>;
+
 export type OverrideType = "Grant" | "Revoke";
 
 export type RequestItemAction = "AddRole" | "CreateUser" | "GrantPermission" | "RemoveOverride" | "RemoveRole" | "RevokePermission";
@@ -120,12 +122,20 @@ export interface AssignmentPermissionOverrides {
 }
 
 export interface Facilities {
+  address_line: string | null;
+  barangay: string | null;
+  city_municipality: string | null;
   code: string;
   created_at: Generated<Timestamp>;
   created_by: string | null;
   facility_type: string | null;
   id: Generated<string>;
+  latitude: Numeric | null;
+  longitude: Numeric | null;
   name: string;
+  postal_code: string | null;
+  province: string | null;
+  region: string | null;
   status: Generated<FacilityStatus>;
   updated_at: Generated<Timestamp>;
   updated_by: string | null;

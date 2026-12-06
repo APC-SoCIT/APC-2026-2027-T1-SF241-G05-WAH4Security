@@ -29,6 +29,20 @@ describe('UC-FMG-01 / UC-FMG-02 Facility Administration (integration)', () => {
       expect((await h.outbox()).find((x) => x.use_case_code === 'UC-FMG-01' && x.target?.id === r.facilityId)).toMatchObject({ outcome: 'Success', facility_id: r.facilityId });
     });
 
+    it('stores the address hierarchy and coordinates', async () => {
+      const admin = await h.fx.central();
+      const r = await onboard.onboardHealthcareFacility(admin, {
+        code: code(),
+        name: 'Sample Health Center',
+        address: { addressLine: '1 Sample St.', barangay: 'Poblacion', cityMunicipality: 'Makati', region: 'NCR', postalCode: '1210', latitude: 14.5547, longitude: 121.0244 },
+      });
+      const a = (await h.pg.query(`SELECT address_line, barangay, city_municipality, province, region, postal_code, latitude::float8 AS lat, longitude::float8 AS lng FROM facilities WHERE id = $1`, [r.facilityId])).rows[0];
+      expect(a).toEqual({ address_line: '1 Sample St.', barangay: 'Poblacion', city_municipality: 'Makati', province: null, region: 'NCR', postal_code: '1210', lat: 14.5547, lng: 121.0244 });
+      await expectUseCaseError(onboard.onboardHealthcareFacility(admin, { code: code(), name: 'X', address: { latitude: 14.5 } }), 'Invalid', 'InvalidInput');
+      await expectUseCaseError(onboard.onboardHealthcareFacility(admin, { code: code(), name: 'X', address: { postalCode: '12' } }), 'Invalid', 'InvalidInput');
+      await expectUseCaseError(onboard.onboardHealthcareFacility(admin, { code: code(), name: 'X', address: { street: 'x' } }), 'Invalid', 'InvalidInput');
+    });
+
     it('refuses duplicate codes, bad input, Facility Administrators and plain users', async () => {
       const admin = await h.fx.central();
       const c = code();
@@ -64,6 +78,16 @@ describe('UC-FMG-01 / UC-FMG-02 Facility Administration (integration)', () => {
       const rec = (await h.outbox()).filter((x) => x.use_case_code === 'UC-FMG-02' && x.target?.id === f);
       expect(rec[1]).toMatchObject({ before: { status: 'Active' }, after: { status: 'Inactive' } });
       await expectUseCaseError(update.updateFacilityInformation(admin, { facilityId: f, code: 'NEW-CODE' }), 'Invalid', 'InvalidInput');
+    });
+
+    it('updates only the address fields given, and null clears one', async () => {
+      const admin = await h.fx.central();
+      const f = await h.fx.facility();
+      await update.updateFacilityInformation(admin, { facilityId: f, address: { barangay: 'Kapitolyo', cityMunicipality: 'Pasig', postalCode: '1603' } });
+      await update.updateFacilityInformation(admin, { facilityId: f, address: { postalCode: null, latitude: 14.5764, longitude: 121.0851 } });
+      const a = (await h.pg.query(`SELECT barangay, city_municipality, postal_code, latitude::float8 AS lat FROM facilities WHERE id = $1`, [f])).rows[0];
+      expect(a).toEqual({ barangay: 'Kapitolyo', city_municipality: 'Pasig', postal_code: null, lat: 14.5764 });
+      await expectUseCaseError(update.updateFacilityInformation(admin, { facilityId: f, address: { latitude: 14.5764, longitude: 121.0851 } }), 'Conflict', 'NothingChanged');
     });
 
     it('deactivating a facility makes its Facility Administrator scope unusable', async () => {
