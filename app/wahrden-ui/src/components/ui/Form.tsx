@@ -61,7 +61,7 @@ export function TextInput({
   const effectiveType = revealable && revealed ? 'text' : type;
   return (
     <FieldFrame label={label} requirement={requirement} hint={hint} error={error} inputId={id}>
-      <div className={`wah-input-wrap${revealable ? ' wah-input-wrap--trailing' : ''}`}>
+      <div className={`wah-input-wrap${icon ? ' wah-input-wrap--icon' : ''}${revealable ? ' wah-input-wrap--trailing' : ''}`}>
         {icon ? <Icon name={icon} /> : null}
         <input
           id={id} className="wah-input" type={effectiveType} value={value} placeholder={placeholder} disabled={disabled}
