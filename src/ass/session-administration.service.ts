@@ -1,0 +1,119 @@
+import { Inject, Injectable } from '@nestjs/common';
+import { sql } from 'kysely';
+import { z } from 'zod';
+import { AuditService } from '../common/audit/audit.service';
+import { DATABASE, type Database } from '../common/database/database';
+import { loadActor, requireActor, type UserCaller } from '../common/use-case/caller';
+import { conflict, notFound } from '../common/use-case/errors';
+import { parseInput, rawId, runUseCase, uuid } from '../common/use-case/run-use-case';
+
+const terminateSchema = z
+  .object({
+    sessionId: uuid(),
+    reason: z.string().trim().min(1).max(500).optional(),
+  })
+  .strict();
+
+const listSchema = z.object({ userId: uuid().optional(), limit: z.number().int().min(1).max(500).default(100) }).strict();
+
+export interface ActiveSessionView {
+  id: string;
+  userId: string;
+  email: string;
+  serviceCode: string | null;
+  createdAt: Date;
+  lastSeenAt: Date;
+  idleExpiresAt: Date;
+  absoluteExpiresAt: Date;
+}
+
+@Injectable()
+export class SessionAdministrationService {
+  constructor(
+    @Inject(DATABASE) private readonly db: Database,
+    private readonly audit: AuditService,
+  ) {}
+
+  /**
+   * UC-ASS-04 Terminate Active Session. Actor: WAH Central Administrator.
+   * Ends one live session immediately (revoked_at, revoked_by, reason). The token itself is never
+   * shown or stored; sessions are identified by id.
+   */
+  terminateActiveSession(caller: UserCaller, input: unknown): Promise<{ sessionId: string; userId: string }> {
+    return runUseCase(
+      { db: this.db, audit: this.audit },
+      {
+        useCase: 'UC-ASS-04',
+        action: 'TerminateActiveSession',
+        actor: { type: 'User', id: caller.userId },
+        client: caller.client,
+        target: { type: 'session', id: rawId(input, 'sessionId') },
+      },
+      async (tx) => {
+        const actor = await loadActor(tx, caller);
+        requireActor(actor, 'CentralAdministrator');
+        const cmd = parseInput(terminateSchema, input);
+
+        const before = await tx
+          .selectFrom('user_sessions')
+          .select(['id', 'user_id', 'service_id', 'revoked_at', 'idle_expires_at', 'absolute_expires_at'])
+          .select(sql<boolean>`revoked_at IS NULL AND idle_expires_at > now() AND absolute_expires_at > now()`.as('live'))
+          .where('id', '=', cmd.sessionId)
+          .forUpdate()
+          .executeTakeFirst();
+        if (!before) throw notFound('SessionNotFound');
+        if (!before.live) throw conflict('SessionAlreadyEnded');
+
+        const after = await tx
+          .updateTable('user_sessions')
+          .set({ revoked_at: sql`now()`, revoked_by: actor.userId, revoke_reason: `TerminatedByAdministrator${cmd.reason ? `: ${cmd.reason}` : ''}` })
+          .where('id', '=', cmd.sessionId)
+          .returning(['id', 'revoked_at', 'revoke_reason'])
+          .executeTakeFirstOrThrow();
+
+        return {
+          result: { sessionId: before.id, userId: before.user_id },
+          audit: { target: { type: 'session', id: before.id, user_id: before.user_id }, session_id: actor.sessionId, before, after },
+        };
+      },
+    );
+  }
+
+  /**
+   * UC-ASS-04 supporting query: lists live sessions so the administrator can pick one to end
+   * (decision G4: each use case gets the reads its flow needs). Central Administrator only.
+   * Refusals are audited; successful reads are not state changes and are not audited.
+   */
+  listActiveSessions(caller: UserCaller, input: unknown = {}): Promise<ActiveSessionView[]> {
+    return runUseCase(
+      { db: this.db, audit: this.audit },
+      { useCase: 'UC-ASS-04', action: 'ListActiveSessions', actor: { type: 'User', id: caller.userId }, client: caller.client },
+      async (tx) => {
+        const actor = await loadActor(tx, caller);
+        requireActor(actor, 'CentralAdministrator');
+        const q = parseInput(listSchema, input);
+        let query = tx
+          .selectFrom('user_sessions as s')
+          .innerJoin('users as u', 'u.id', 's.user_id')
+          .leftJoin('participating_services as p', 'p.id', 's.service_id')
+          .select([
+            's.id',
+            's.user_id as userId',
+            'u.email',
+            'p.code as serviceCode',
+            's.created_at as createdAt',
+            's.last_seen_at as lastSeenAt',
+            's.idle_expires_at as idleExpiresAt',
+            's.absolute_expires_at as absoluteExpiresAt',
+          ])
+          .where('s.revoked_at', 'is', null)
+          .where('s.idle_expires_at', '>', sql<Date>`now()`)
+          .where('s.absolute_expires_at', '>', sql<Date>`now()`)
+          .orderBy('s.last_seen_at', 'desc')
+          .limit(q.limit);
+        if (q.userId) query = query.where('s.user_id', '=', q.userId);
+        return { readOnly: await query.execute() };
+      },
+    );
+  }
+}

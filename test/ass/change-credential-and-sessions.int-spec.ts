@@ -1,0 +1,116 @@
+/** UC-ASS-01 Change Authentication Credential and UC-ASS-04 Terminate Active Session. */
+import { verify } from 'argon2';
+import { CredentialService } from '../../src/ass/acm/credential.service';
+import { SessionAdministrationService } from '../../src/ass/session-administration.service';
+import { expectUseCaseError, type Harness, PASSWORD, startHarness } from '../support/use-case-harness';
+
+const NEW = 'a brand new long passphrase';
+
+describe('UC-ASS-01 Change Authentication Credential (integration)', () => {
+  let h: Harness;
+  let svc: CredentialService;
+  beforeAll(async () => {
+    h = await startHarness();
+    svc = h.get(CredentialService);
+  });
+  afterAll(() => h.close());
+
+  const cred = async (id: string) =>
+    (await h.pg.query(`SELECT password_hash, failed_attempts, locked_until FROM user_credentials WHERE user_id = $1`, [id])).rows[0];
+  const sessions = async (id: string) =>
+    (await h.pg.query(`SELECT id, revoke_reason FROM user_sessions WHERE user_id = $1 ORDER BY created_at, id`, [id])).rows;
+
+  it('changes the password, keeps the current session, ends the others, resets counters, audits without secrets', async () => {
+    const u = await h.fx.user();
+    const other = await h.fx.session(u, { serviceId: await h.fx.service() }); // e.g. a WAH4C session
+    const me = await h.fx.session(u);
+    await h.pg.query(`UPDATE user_credentials SET failed_attempts = 2 WHERE user_id = $1`, [u]);
+
+    const r = await svc.changeAuthenticationCredential(me, { currentPassword: PASSWORD, newPassword: NEW });
+    expect(r.endedSessions).toBe(1);
+    const c = await cred(u);
+    expect(await verify(c.password_hash, NEW)).toBe(true);
+    expect(c.failed_attempts).toBe(0);
+    expect(await sessions(u)).toEqual([
+      { id: other.sessionId, revoke_reason: 'PasswordChanged' },
+      { id: me.sessionId, revoke_reason: null },
+    ]);
+    const all = JSON.stringify([await h.outbox(), h.direct]);
+    expect(all).not.toContain(NEW);
+    expect(all).not.toContain(PASSWORD);
+    expect(all).not.toContain(c.password_hash);
+  });
+
+  it('counts a wrong current password toward the lockout (committed), and refuses while locked', async () => {
+    const u = await h.fx.user();
+    const me = await h.fx.session(u);
+    for (let i = 1; i <= 4; i++) {
+      await expectUseCaseError(svc.changeAuthenticationCredential(me, { currentPassword: 'nope', newPassword: NEW }), 'Forbidden', 'WrongCurrentPassword');
+      expect((await cred(u)).failed_attempts).toBe(i);
+    }
+    await expectUseCaseError(svc.changeAuthenticationCredential(me, { currentPassword: 'nope', newPassword: NEW }), 'Forbidden', 'WrongCurrentPasswordLockedOut');
+    expect((await cred(u)).locked_until).not.toBeNull();
+    await expectUseCaseError(svc.changeAuthenticationCredential(me, { currentPassword: PASSWORD, newPassword: NEW }), 'Forbidden', 'AccountLocked');
+    expect(await verify((await cred(u)).password_hash, PASSWORD)).toBe(true);
+  });
+
+  it('enforces the interim policy: at least 12 characters, and different from the current password', async () => {
+    const me = await h.fx.plainUser();
+    await expectUseCaseError(svc.changeAuthenticationCredential(me, { currentPassword: PASSWORD, newPassword: 'short' }), 'Invalid', 'InvalidInput');
+    await expectUseCaseError(svc.changeAuthenticationCredential(me, { currentPassword: PASSWORD, newPassword: PASSWORD }), 'Invalid', 'NewPasswordSameAsCurrent');
+    expect(JSON.stringify(h.direct)).not.toContain('short');
+  });
+
+  it('rejects an ended session (Unauthenticated) and a user with no password credential', async () => {
+    const u = await h.fx.user();
+    const me = await h.fx.session(u);
+    await h.pg.query(`UPDATE user_sessions SET revoked_at = now(), revoke_reason = 'x' WHERE id = $1`, [me.sessionId]);
+    await expectUseCaseError(svc.changeAuthenticationCredential(me, { currentPassword: PASSWORD, newPassword: NEW }), 'Unauthenticated');
+    const noCred = await h.fx.session(await h.fx.user({ password: false }));
+    await expectUseCaseError(svc.changeAuthenticationCredential(noCred, { currentPassword: PASSWORD, newPassword: NEW }), 'Forbidden', 'NoPasswordCredential');
+  });
+});
+
+describe('UC-ASS-04 Terminate Active Session (integration)', () => {
+  let h: Harness;
+  let svc: SessionAdministrationService;
+  beforeAll(async () => {
+    h = await startHarness();
+    svc = h.get(SessionAdministrationService);
+  });
+  afterAll(() => h.close());
+
+  it('lets a Central Administrator list live sessions and end one', async () => {
+    const admin = await h.fx.central();
+    const victim = await h.fx.user();
+    const s = await h.fx.session(victim);
+
+    const list = await svc.listActiveSessions(admin, { userId: victim });
+    expect(list.map((x) => x.id)).toEqual([s.sessionId]);
+    expect(Object.keys(list[0]!)).not.toContain('token_hash');
+
+    await expect(svc.terminateActiveSession(admin, { sessionId: s.sessionId, reason: 'suspicious' })).resolves.toEqual({ sessionId: s.sessionId, userId: victim });
+    const row = (await h.pg.query(`SELECT revoked_at, revoked_by, revoke_reason FROM user_sessions WHERE id = $1`, [s.sessionId])).rows[0];
+    expect(row).toMatchObject({ revoked_by: admin.userId, revoke_reason: 'TerminatedByAdministrator: suspicious' });
+    expect(await svc.listActiveSessions(admin, { userId: victim })).toEqual([]);
+    expect((await h.outbox()).find((r) => r.action === 'TerminateActiveSession')).toMatchObject({ outcome: 'Success', target: { id: s.sessionId } });
+  });
+
+  it('refuses Facility Administrators and plain users, for terminating and for listing', async () => {
+    const s = await h.fx.session(await h.fx.user());
+    for (const caller of [await h.fx.facilityAdmin(), await h.fx.plainUser()]) {
+      await expectUseCaseError(svc.terminateActiveSession(caller, { sessionId: s.sessionId }), 'Forbidden', 'WrongActor');
+      await expectUseCaseError(svc.listActiveSessions(caller), 'Forbidden', 'WrongActor');
+    }
+    expect(h.direct.filter((r) => r.target?.id === s.sessionId && r.reason === 'WrongActor')).toHaveLength(2);
+  });
+
+  it('reports unknown and already-ended sessions', async () => {
+    const admin = await h.fx.central();
+    await expectUseCaseError(svc.terminateActiveSession(admin, { sessionId: '00000000-0000-7000-8000-000000000000' }), 'NotFound', 'SessionNotFound');
+    const s = await h.fx.session(await h.fx.user());
+    await svc.terminateActiveSession(admin, { sessionId: s.sessionId });
+    await expectUseCaseError(svc.terminateActiveSession(admin, { sessionId: s.sessionId }), 'Conflict', 'SessionAlreadyEnded');
+    await expectUseCaseError(svc.terminateActiveSession(admin, { sessionId: 'x' }), 'Invalid', 'InvalidInput');
+  });
+});
