@@ -2,7 +2,7 @@
 
 _Last updated 6 December 2026, 14:50 PHT, branch `feat/remaining-use-cases`. Covers work up to 14:13 PHT._
 
-All times in this report are Philippine time (PHT, UTC+8), taken from the commit times in git and, for database changes, from the Neon `dev` records.
+All times in this report are Philippine time (PHT, UTC+8), taken from the commit times in git and, for database changes, from the Neon `dev` records. The migration times are stored in UTC on Neon (`pgmigrations.run_on`) and are converted here.
 
 This summary covers what has been built in the PostgreSQL / service layer of WAHrden so far, how it was tested, and what is still open. The API layer (controllers and endpoints) is owned by another developer, so the work since UC-ASS-03 is service-layer only.
 
@@ -132,7 +132,7 @@ Most recent first. Commit ids are on GitHub (https://github.com/avfama/WAHrden).
 
 | Time (PHT) | What was done | Commit |
 |---|---|---|
-| 14:50 | This summary: time labels on every use case and this timeline | (this commit) |
+| 14:50 | This summary: time labels on every use case and this timeline | `1b2f06e` |
 | 14:13 | Diagrams regenerated (schema with migration 9; architecture with all 21 use cases) and this summary updated | `27bafee` |
 | 14:12 | Smoke test extended to every use case; run `mxbg1nl0` on Neon `dev`: 62 of 62 steps passed. Its WAH4C service credential was revoked at the end | `b56cdaf` |
 | 14:10 | Full test run: typecheck and lint clean, 46 unit tests, 189 integration tests in 20 suites | — |
@@ -188,4 +188,4 @@ Most recent first. Commit ids are on GitHub (https://github.com/avfama/WAHrden).
 | 6 Dec 00:44 | Global session check and actor guard (deny by default) | `a8f83fd` |
 | 5 Dec 21:27 | UC-ASS-03 Authenticate User: sign-in with lockout and hashed sessions (`POST /auth/sessions`) | `0338a3a` |
 | 5 Dec 21:06 | Postgres database layer (Kysely) with generated table types | `f462020` |
-| 5 Dec 11:24 | Migrations 1–7 applied to Neon `dev` (24 tables, including the audit outbox) | — |
+| 5 Dec 19:24 | Migrations 1–7 applied to Neon `dev` (24 tables, including the audit outbox) | — |
