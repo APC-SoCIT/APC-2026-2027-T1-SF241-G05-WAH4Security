@@ -89,7 +89,7 @@ It left marked test data on `dev`: emails ending in `@example.test` and codes st
 
 - **Password:** at least 12 characters. **Recovery code:** expires in 10 minutes; 5 tries; 3 codes per hour.
 - **Email/SMS sending:** a stub that logs only a masked address, never the code.
-- **First password:** set by the user through the recovery flow; nobody sets another person's password.
+- **First password:** set by the user through the recovery flow; nobody sets another person's password. Accepted by the project owner as the interim approach on 6 December 2026; still to be confirmed with the lead developers.
 - **License number:** set only at account creation; users can't edit it themselves.
 - **Own access:** nobody can change their own facility access.
 - **Facility Administrators:** can only add access, can't fulfil requests, and can't change administrators' access.

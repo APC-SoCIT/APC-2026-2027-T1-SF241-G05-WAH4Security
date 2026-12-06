@@ -47,10 +47,11 @@ export class UserAccountService {
    * for their own facility (decision 14 / C10), through this same method.
    *
    * Creates the identity (email, display name, mobile recovery channel) and, optionally, the
-   * professional profile, in one transaction. The account starts Active with NO credential:
-   * TODO(initial-credential): the safest interim choice is that nobody ever chooses or sees another
-   * person's password, so the user sets the first one through UC-ASS-02 (OTP to their own email or
-   * mobile). Creating an account grants no access anywhere: facility access is UC-AGA-02.
+   * professional profile, in one transaction. The account starts Active with NO credential: nobody
+   * ever chooses or sees another person's password, and the user sets the first one through
+   * UC-ASS-02 (OTP to their own email or mobile). Accepted by the project owner as the interim
+   * approach (6 Dec 2026); TODO(initial-credential): confirm with the lead developers.
+   * Creating an account grants no access anywhere: facility access is UC-AGA-02.
    *
    * Facility Administrator caller: their facility (from their scope) is recorded on the audit
    * record; they cannot use `sourceRequestId` (fulfilment is a Central step, as in UC-AGA-02).
