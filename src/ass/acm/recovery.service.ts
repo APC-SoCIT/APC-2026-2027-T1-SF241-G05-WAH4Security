@@ -61,7 +61,6 @@ export class RecoveryService {
           ctx.setTarget({ type: 'user', id: null, email: cmd.email });
           const user = await tx
             .selectFrom('users as u')
-            .innerJoin('user_credentials as c', 'c.user_id', 'u.id')
             .select(['u.id', 'u.email', 'u.status', 'u.mobile_number'])
             .where('u.email', '=', cmd.email)
             .forUpdate('u')
@@ -134,7 +133,8 @@ export class RecoveryService {
    * Checks the code against an open, unexpired challenge. A wrong code uses up an attempt (committed);
    * the last attempt closes the challenge. Any problem answers the same `InvalidOrExpiredCode`.
    * On success: new argon2id password, lockout cleared (this is how a locked-out user recovers),
-   * challenge consumed, and every session of the user ended.
+   * challenge consumed, and every session of the user ended. For an account created by UC-IAL-01
+   * (no credential yet) this is how the person sets their first password (TODO(initial-credential)).
    */
   completeAccountRecovery(input: unknown, client?: Client): Promise<{ userId: string }> {
     return runUseCase<{ userId: string }>(
@@ -176,10 +176,14 @@ export class RecoveryService {
         }
 
         await tx.updateTable('verification_challenges').set({ closed_at: sql`now()`, close_reason: 'Consumed' }).where('id', '=', ch.id).execute();
+        const passwordHash = await hash(cmd.newPassword, ARGON2_OPTIONS);
+        const firstPassword = !(await tx.selectFrom('user_credentials').select('user_id').where('user_id', '=', ch.user_id).executeTakeFirst());
         await tx
-          .updateTable('user_credentials')
-          .set({ password_hash: await hash(cmd.newPassword, ARGON2_OPTIONS), password_changed_at: sql`now()`, failed_attempts: 0, locked_until: null })
-          .where('user_id', '=', ch.user_id)
+          .insertInto('user_credentials')
+          .values({ user_id: ch.user_id, password_hash: passwordHash })
+          .onConflict((oc) =>
+            oc.column('user_id').doUpdateSet({ password_hash: passwordHash, password_changed_at: sql`now()`, failed_attempts: 0, locked_until: null }),
+          )
           .execute();
         await tx.updateTable('users').set({ sessions_valid_after: sql`now()`, updated_at: sql`now()` }).where('id', '=', ch.user_id).execute();
         const ended = await tx
@@ -194,7 +198,7 @@ export class RecoveryService {
           result: { userId: ch.user_id },
           audit: {
             target: { type: 'user', id: ch.user_id },
-            after: { challenge_id: ch.id, password_reset: true, lockout_cleared: true, ended_session_ids: ended.map((s) => s.id) },
+            after: { challenge_id: ch.id, password_reset: true, first_password: firstPassword, lockout_cleared: true, ended_session_ids: ended.map((s) => s.id) },
           },
         };
       },
