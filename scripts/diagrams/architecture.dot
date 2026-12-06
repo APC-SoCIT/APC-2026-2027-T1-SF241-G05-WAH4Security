@@ -1,0 +1,67 @@
+// WAHrden backend architecture. Render: dot -Tpng -Gdpi=110 scripts/diagrams/architecture.dot -o docs/diagrams/wahrden-backend-architecture.png
+digraph ARCH {
+graph [rankdir=LR, fontname="Helvetica", splines=spline, nodesep=0.3, ranksep=0.9, pad=0.4, compound=true, newrank=true,
+ label=<<FONT POINT-SIZE="26"><B>WAHrden backend — architecture (current version)</B></FONT><BR/><FONT POINT-SIZE="13" COLOR="#555555">NestJS 11 · TypeScript · Kysely 0.28 + pg · PostgreSQL 18 on Neon · branches (unmerged): main ← feat/postgres-module ← feat/authenticate-user ← feat/session-guard ← feat/use-cases-2-11 ← feat/uc-ial-01 · 2026-12-06<BR/>✓ = built · 12 use cases built as service methods · <B>sign-in is the only HTTP endpoint</B> (the API layer is owned by another developer)</FONT>>, labelloc=t];
+node [fontname="Helvetica", fontsize=12, shape=box, style="rounded,filled", fillcolor=white, color="#5F6368"];
+edge [fontname="Helvetica", fontsize=10, color="#555555"];
+
+subgraph cluster_clients { label=<<B>Callers</B>>; style="rounded,dashed"; color="#888888"; fontcolor="#444444";
+  portal [label=<<B>Admin &amp; governance portal</B><BR/><FONT POINT-SIZE="10">Next.js · WAH Central / Facility Administrators</FONT>>];
+  apps [label=<<B>WAH4C · WAH4H · WAH4PCE</B><BR/><FONT POINT-SIZE="10">participating apps (HTTPS/JSON)</FONT>>];
+}
+edge_ [label=<<B>Cloudflare</B> (TLS, WAF)<BR/>→ <B>Apache2</B> reverse proxy<BR/><FONT POINT-SIZE="10">forwards X-Forwarded-For, User-Agent</FONT>>, shape=box, style="rounded,filled", fillcolor="#F1F3F4"];
+portal -> edge_; apps -> edge_;
+
+subgraph cluster_api { label=<<B>NestJS API  (src/)</B>>; style="rounded,filled"; fillcolor="#FAFAFA"; color="#202124"; penwidth=1.6; fontsize=16;
+  guard [label=<<B>AccessGuard</B> (global, deny by default) ✓<BR/><FONT POINT-SIZE="10">@Public / @UseCase(code, actors) · Bearer token → SHA-256 → live session<BR/>actor check: Central · Facility (facility from assignment) · ServiceUser<BR/>slides idle expiry · audits every 401/403</FONT>>, fillcolor="#E8F0FE", color="#1A56DB", penwidth=1.6];
+
+  subgraph cluster_ucd { label=<<B>Use-case modules</B> (one NestJS module per UCD module)>; style="rounded"; color="#888888";
+    ial [label=<<B>ial/</B>  Module 1 IAL<BR/><FONT POINT-SIZE="10" COLOR="#137333"><B>UC-IAL-01 Create User Account ✓<BR/>UC-IAL-02 Change Account Status ✓ (+ 51-day job)<BR/>UC-IAL-03 Update Own Profile ✓</B><BR/>service methods, no endpoints</FONT>>, fillcolor="#E6F4EA", color="#137333", penwidth=1.6];
+    subgraph cluster_ass { label=<<B>ass/</B> Module 2 ASS>; style="rounded"; color="#1A56DB"; fontcolor="#1A56DB";
+      acm [label=<<B>acm/</B>  2.1 ACM<BR/><FONT POINT-SIZE="10" COLOR="#137333"><B>UC-ASS-03 Authenticate User ✓</B><BR/>POST /auth/sessions (only endpoint)<BR/><B>UC-ASS-01 Change Credential ✓<BR/>UC-ASS-02 Recover Access ✓</B> (OTP, stub delivery)</FONT>>, fillcolor="#E6F4EA", color="#137333", penwidth=1.6];
+      ass4 [label=<<FONT POINT-SIZE="10" COLOR="#137333"><B>UC-ASS-04 Terminate Active Session ✓</B><BR/>service method</FONT>>, fillcolor="#E6F4EA", color="#137333"];
+    }
+    subgraph cluster_aga { label=<<B>aga/</B> Module 3 AGA>; style="rounded"; color="#7B1FA2"; fontcolor="#7B1FA2";
+      ama [label=<<B>ama/</B>  3.1 AMA<BR/><FONT POINT-SIZE="10" COLOR="#137333"><B>UC-AGA-01 Roles, Permissions, Allowlist ✓<BR/>UC-AGA-02 Assign User Access ✓</B><BR/>(decision-14 Facility Admin checks)</FONT>>, fillcolor="#E6F4EA", color="#137333", penwidth=1.6];
+      arg [label=<<B>arg/</B>  3.2 ARG<BR/><FONT POINT-SIZE="10" COLOR="#137333"><B>UC-AGA-03 Request Onboarding ✓<BR/>UC-AGA-04 Review Onboarding ✓</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#888888">UC-AGA-05, 06 — planned</FONT>>, fillcolor="#E6F4EA", color="#137333", penwidth=1.6];
+      rta [label=<<B>rta/</B>  3.3 RTA<BR/><FONT POINT-SIZE="10" COLOR="#888888">UC-AGA-07 POST /authorize — planned</FONT>>];
+    }
+    subgraph cluster_fmg { label=<<B>fmg/</B> Module 4 FMG>; style="rounded"; color="#888888";
+      fa [label=<<B>fa/</B>  4.1 FA<BR/><FONT POINT-SIZE="10" COLOR="#888888">UC-FMG-01, 02 — planned</FONT>>];
+      mag [label=<<B>mag/</B>  4.2 MAG<BR/><FONT POINT-SIZE="10" COLOR="#888888">UC-FMG-03..05 — planned</FONT>>];
+    }
+    oso [label=<<B>oso/</B>  Module 5 OSO<BR/><FONT POINT-SIZE="10" COLOR="#888888">UC-OSO-01, 02 — planned (needs MongoDB)</FONT>>];
+  }
+
+  subgraph cluster_common { label=<<B>common/  &amp;  config/</B>  (shared infrastructure)>; style="rounded,filled"; fillcolor="#F1F3F4"; color="#5F6368";
+    config [label=<<B>ConfigModule</B> ✓<BR/><FONT POINT-SIZE="10">zod-validated env: NODE_ENV, PORT,<BR/>DATABASE_URL, MONGO_URL, …</FONT>>];
+    db [label=<<B>DatabaseModule</B> ✓<BR/><FONT POINT-SIZE="10">one pg Pool → Kysely&lt;DB&gt; (DATABASE token)<BR/>withTransaction() · generated table types</FONT>>, fillcolor="#E6F4EA", color="#137333"];
+    audit [label=<<B>AuditService</B> ✓<BR/><FONT POINT-SIZE="10">Success → outbox (same transaction)<BR/>Denied / Failure → direct sink<BR/><I>interim sink: structured log</I></FONT>>, fillcolor="#FEF7E0", color="#B06000"];
+  }
+}
+
+subgraph cluster_data { label=<<B>Data stores</B>>; style="rounded,dashed"; color="#888888";
+  neon [label=<<B>Neon PostgreSQL 18</B><BR/><FONT POINT-SIZE="10">project purple-pond-76180391<BR/>branches: <B>production</B> · <B>dev</B> (used by .env)<BR/>24 tables (incl. outbox_events) · 8 migrations · see schema PNG</FONT>>, shape=cylinder, fillcolor="#E6F4EA", color="#137333", penwidth=1.6];
+  mongo [label=<<B>MongoDB audit store</B><BR/><FONT POINT-SIZE="10">append-only (insert/find only)<BR/><I>deferred — not connected yet</I></FONT>>, shape=cylinder, style="dashed,filled", fillcolor="#F1F3F4"];
+}
+
+subgraph cluster_ops { label=<<B>Ops tooling</B> (scripts, no endpoints: C5, C7)>; style="rounded,dashed"; color="#888888";
+  ops [label=<<FONT POINT-SIZE="11"><B>pnpm db:migrate</B> node-pg-migrate (direct URL)<BR/><B>pnpm db:codegen</B> kysely-codegen → db.types.ts<BR/><B>pnpm db:seed</B> participating services<BR/><B>pnpm ops:bootstrap-admin</B> first Central Admin<BR/><B>pnpm ops:inactivity-job</B> daily 51-day job (UC-IAL-02)<BR/>scripts/dev/smoke.ts: end-to-end check on Neon dev</FONT>>, shape=note, fillcolor="#FFFFFF"];
+}
+
+edge_ -> guard [label="every request", lhead=cluster_api];
+guard -> acm [label="@Public sign-in\n(no session)", color="#137333"];
+guard -> ama [style=dashed]; guard -> fa [style=dashed]; guard -> rta [style=dashed, label="service credentials\n(planned)"];
+acm -> db [color="#137333"]; acm -> audit [color="#137333"];
+ial -> db [color="#137333"]; ama -> db [color="#137333"]; arg -> audit [color="#137333"]; guard -> db; guard -> audit;
+config -> db [style=dotted];
+db -> neon [label="pooled DATABASE_URL", color="#137333", penwidth=1.4];
+audit -> neon [label="outbox_events", color="#B06000"];
+audit -> mongo [label="relay + direct writes\n(TODO)", style=dashed, color="#B06000"];
+ops -> neon [label="DATABASE_URL_UNPOOLED", style=dashed];
+
+legend [shape=plain, label=<<TABLE BORDER="1" CELLBORDER="0" CELLPADDING="4" COLOR="#888888"><TR><TD COLSPAN="2"><B>Legend</B></TD></TR>
+<TR><TD BGCOLOR="#E6F4EA">  </TD><TD ALIGN="LEFT">built and tested (✓)</TD></TR>
+<TR><TD BGCOLOR="#FEF7E0">  </TD><TD ALIGN="LEFT">built, with an interim part</TD></TR>
+<TR><TD BGCOLOR="white"><FONT COLOR="#888888">··</FONT></TD><TD ALIGN="LEFT"><FONT COLOR="#888888">grey text / dashed = planned or deferred</FONT></TD></TR></TABLE>>];
+}
