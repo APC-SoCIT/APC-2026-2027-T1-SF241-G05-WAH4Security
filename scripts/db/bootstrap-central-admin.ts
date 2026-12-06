@@ -14,11 +14,11 @@ import { createInterface } from 'node:readline';
 import { parseArgs } from 'node:util';
 import { hash } from 'argon2';
 import { Client, type ClientBase } from 'pg';
+import { MIN_PASSWORD_LENGTH } from '../../src/common/auth/password-policy';
 import { auditOpsChange } from './outbox';
 
 const SCRIPT = 'bootstrap-central-admin';
-/** Interim minimum until the password policy is decided. */
-export const MIN_PASSWORD_LENGTH = 12;
+export { MIN_PASSWORD_LENGTH };
 
 export class BootstrapRefusedError extends Error {
   override name = 'BootstrapRefusedError';

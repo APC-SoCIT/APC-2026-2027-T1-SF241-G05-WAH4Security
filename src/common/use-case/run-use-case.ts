@@ -28,6 +28,11 @@ export interface DeniedAfterCommit {
   audit?: Partial<AuditDetails>;
 }
 
+/** A read with no state change: refusals are still audited, a successful read writes no record. */
+export interface ReadOnly<T> {
+  readOnly: T;
+}
+
 export interface UseCaseMeta {
   /** e.g. 'UC-IAL-02' */
   useCase: string;
@@ -56,7 +61,7 @@ export interface UseCaseContext {
 export async function runUseCase<T>(
   deps: { db: Database; audit: AuditService },
   meta: UseCaseMeta,
-  body: (tx: Tx, ctx: UseCaseContext) => Promise<Done<T> | DeniedAfterCommit>,
+  body: (tx: Tx, ctx: UseCaseContext) => Promise<Done<T> | DeniedAfterCommit | ReadOnly<T>>,
 ): Promise<T> {
   let actor = meta.actor;
   let facilityId = meta.facilityId ?? null;
@@ -86,7 +91,7 @@ export async function runUseCase<T>(
     ...(meta.client ? { client: { ip: meta.client.ip, user_agent: meta.client.userAgent } } : {}),
   });
 
-  let outcome: Done<T> | DeniedAfterCommit;
+  let outcome: Done<T> | DeniedAfterCommit | ReadOnly<T>;
   try {
     outcome = await withTransaction(deps.db, async (tx) => {
       const out = await body(tx, ctx);
@@ -105,6 +110,7 @@ export async function runUseCase<T>(
     await deps.audit.recordDirect(record('Denied', outcome.audit ?? {}, outcome.deniedAfterCommit.code));
     throw outcome.deniedAfterCommit;
   }
+  if ('readOnly' in outcome) return outcome.readOnly;
   return outcome.result;
 }
 
