@@ -1,5 +1,6 @@
 import { Module } from '@nestjs/common';
 import { AUDIT_QUERY } from './audit-query';
+import { OperationalReportService } from './operational-report.service';
 import { OutboxAuditQuery } from './outbox-audit-query';
 import { OversightReviewService } from './oversight-review.service';
 
@@ -9,7 +10,7 @@ import { OversightReviewService } from './oversight-review.service';
  * AUDIT_QUERY is the interim outbox reader; TODO(audit-mongo): bind the MongoDB reader instead.
  */
 @Module({
-  providers: [{ provide: AUDIT_QUERY, useClass: OutboxAuditQuery }, OversightReviewService],
-  exports: [OversightReviewService],
+  providers: [{ provide: AUDIT_QUERY, useClass: OutboxAuditQuery }, OversightReviewService, OperationalReportService],
+  exports: [OversightReviewService, OperationalReportService],
 })
 export class OsoModule {}

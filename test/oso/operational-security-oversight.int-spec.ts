@@ -1,4 +1,6 @@
 /** UC-OSO-01 Review Operational & Security Information, UC-OSO-02 Generate Operational Report. */
+import { AuditService } from '../../src/common/audit/audit.service';
+import { OperationalReportService } from '../../src/oso/operational-report.service';
 import { OversightReviewService } from '../../src/oso/oversight-review.service';
 import { FacilityOnboardingService } from '../../src/fmg/fa/facility-onboarding.service';
 import { DATABASE, type Database } from '../../src/common/database/database';
@@ -7,9 +9,11 @@ import { expectUseCaseError, type Harness, startHarness } from '../support/use-c
 describe('Module 5 OSO (integration)', () => {
   let h: Harness;
   let review: OversightReviewService;
+  let report: OperationalReportService;
   beforeAll(async () => {
     h = await startHarness();
     review = h.get(OversightReviewService);
+    report = h.get(OperationalReportService);
   });
   afterAll(() => h.close());
   afterEach(() => jest.restoreAllMocks());
@@ -91,6 +95,68 @@ describe('Module 5 OSO (integration)', () => {
       const r = await review.reviewOperationalAndSecurityInformation(c, { audit: { limit: 200 } });
       const text = JSON.stringify(r) + JSON.stringify(await lastOutbox());
       expect(text).not.toMatch(/argon2|token_hash|password_hash|secret_hash|code_hash/);
+    });
+  });
+
+  describe('UC-OSO-02 Generate Operational Report', () => {
+    const period = () => ({ from: new Date(Date.now() - 60 * 60 * 1000).toISOString(), to: new Date(Date.now() + 60 * 1000).toISOString() });
+
+    it('counts audited actions in the period by use case and outcome; returns, does not store', async () => {
+      const c = await h.fx.central();
+      const onboard = h.get(FacilityOnboardingService);
+      const before = await report.generateOperationalReport(c, period());
+      const base = before.activity.find((r) => r.useCase === 'UC-FMG-01')?.count ?? 0;
+      await onboard.onboardHealthcareFacility(c, { code: 'OSO-R1', name: 'Report One' });
+      await onboard.onboardHealthcareFacility(c, { code: 'OSO-R2', name: 'Report Two' });
+      const r = await report.generateOperationalReport(c, period());
+      expect(r.activity).toContainEqual({ useCase: 'UC-FMG-01', outcome: 'Success', count: base + 2 });
+      expect(r.totals.Success).toBe(r.activity.reduce((a, x) => a + x.count, 0));
+      expect(r.totals).toMatchObject({ Denied: 0, Failure: 0 });
+      expect(r.coverage.source).toBe('PostgresOutbox');
+      expect(r.generatedBy).toBe(c.userId);
+      expect(r.csv).toBeUndefined();
+      expect(await lastOutbox()).toMatchObject({ use_case_code: 'UC-OSO-02', outcome: 'Success', target: { type: 'operational_report', id: r.reportId } });
+    });
+
+    it('csv format adds the activity table as CSV', async () => {
+      const c = await h.fx.central();
+      const r = await report.generateOperationalReport(c, { ...period(), format: 'csv' });
+      const lines = r.csv!.trim().split('\n');
+      expect(lines[0]).toBe('use_case,outcome,count');
+      expect(lines).toHaveLength(r.activity.length + 1);
+    });
+
+    it('an empty period gives zero activity', async () => {
+      const c = await h.fx.central();
+      const r = await report.generateOperationalReport(c, { from: '2020-01-01T00:00:00Z', to: '2020-02-01T00:00:00Z' });
+      expect(r.activity).toEqual([]);
+      expect(r.totals).toEqual({ Success: 0, Denied: 0, Failure: 0 });
+    });
+
+    it('rejects a Facility Administrator and a plain user (C8), audited Denied', async () => {
+      for (const who of [await h.fx.facilityAdmin(), await h.fx.plainUser()]) {
+        await expectUseCaseError(report.generateOperationalReport(who, period()), 'Forbidden');
+        expect(lastDirect()).toMatchObject({ use_case_code: 'UC-OSO-02', outcome: 'Denied' });
+      }
+    });
+
+    it('rejects invalid input: missing or reversed period, longer than 366 days, unknown format', async () => {
+      const c = await h.fx.central();
+      for (const bad of [
+        {},
+        { from: '2026-12-02', to: '2026-12-01' },
+        { from: '2024-01-01', to: '2026-01-01' },
+        { ...period(), format: 'xlsx' },
+      ]) {
+        await expectUseCaseError(report.generateOperationalReport(c, bad), 'Invalid');
+      }
+    });
+
+    it('an audit-store failure is a Failure, and nothing is half-reported', async () => {
+      const c = await h.fx.central();
+      jest.spyOn(h.get(AuditService), 'recordInTransaction').mockRejectedValue(new Error('outbox down'));
+      await expect(report.generateOperationalReport(c, period())).rejects.toThrow('outbox down');
+      expect(lastDirect()).toMatchObject({ use_case_code: 'UC-OSO-02', outcome: 'Failure' });
     });
   });
 });
