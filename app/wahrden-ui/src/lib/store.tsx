@@ -1,8 +1,8 @@
 import { createContext, useContext, useMemo, useReducer, type ReactNode } from 'react';
-import { AUDIT, FACILITIES, MODULES, REQUESTS, SESSIONS, USERS, ago, facilityName, roleNames } from './data';
+import { AUDIT, FACILITIES, MODULES, TYPE_MODULES, upsertFacility, REQUESTS, SESSIONS, USERS, ago, facilityName, roleNames } from './data';
 import { activationResult, hasAccessAt } from './onboarding';
 import type {
-  AuditActorType, AuditEvent, AuditSeverity, ChangeRequest, CreateUserInput, EventGroup, ModuleEntry, Scope, SessionEntry, UserAccount,
+  AuditActorType, AuditEvent, AuditSeverity, ChangeRequest, CreateUserInput, EventGroup, Facility, ModuleEntry, Scope, SessionEntry, UserAccount,
 } from './types';
 
 /** The signed-in person. Scope follows the account: the Super Admin role (Supervisory in the client's questionnaire) sees every system; Administrators see their own. */
@@ -18,6 +18,8 @@ interface State {
   requests: ChangeRequest[];
   sessions: SessionEntry[];
   audit: AuditEvent[];
+  /** Goes up when a facility is added or edited, so screens that list facilities refresh. */
+  facilityRev: number;
   lastUpdated: string;
 }
 
@@ -31,6 +33,8 @@ type Action =
   | { type: 'requestModule'; moduleId: string; reason: string }
   | { type: 'cancelModuleRequest'; moduleId: string }
   | { type: 'retryModuleSetup'; moduleId: string }
+  | { type: 'createFacility'; facility: Facility }
+  | { type: 'updateFacility'; facility: Facility }
   | { type: 'createUser'; input: CreateUserInput }
   | { type: 'batchOnboard'; facilityId: string; rows: CreateUserInput[] }
   | { type: 'updateUser'; userId: string; roleIds: string[]; facilityId: string; reason: string }
@@ -49,6 +53,7 @@ const initial: State = {
   sessions: SESSIONS,
   audit: AUDIT,
   lastUpdated: ago(0),
+  facilityRev: 0,
 };
 
 let counter = 100;
@@ -91,6 +96,13 @@ function onboardPerson(users: UserAccount[], i: CreateUserInput):
   };
   return { users: [...users, user], outcome: 'created', name, activation };
 }
+
+/** Facility fields an administrator may edit, with the name shown in the audit log. */
+export const FACILITY_FIELDS: [keyof Facility, string][] = [
+  ['name', 'name'], ['dohCode', 'DOH code'], ['philhealthAccreditation', 'PhilHealth accreditation'], ['street', 'street'], ['barangay', 'barangay'],
+  ['region', 'region'], ['province', 'province'], ['city', 'municipality'], ['postalCode', 'postal code'], ['phone', 'phone'], ['email', 'email'],
+  ['contactPerson', 'contact person'], ['documents', 'documents received'],
+];
 
 function reducer(state: State, action: Action): State {
   switch (action.type) {
@@ -172,6 +184,30 @@ function reducer(state: State, action: Action): State {
         ...state,
         modules: state.modules.map((m) => (m.id === mod.id ? { ...m, state: 'on' as const, facilities: Math.max(1, m.facilities) } : m)),
         audit: logEvent(state, 'UC-FMG-03', `Set up ${mod.name} again`, 'all', 'All facilities', 'The module is now on.'),
+      };
+    }
+    case 'createFacility': {
+      const f = action.facility;
+      if (FACILITIES.some((x) => x.id === f.id)) return state; // already registered: running twice changes nothing
+      upsertFacility(f);
+      const gets = f.type === 'Client head office' ? [] : TYPE_MODULES[f.type];
+      return {
+        ...state, facilityRev: state.facilityRev + 1,
+        modules: state.modules.map((m) => (gets.includes(m.id) ? { ...m, facilities: m.facilities + 1 } : m)),
+        audit: logEvent(state, 'UC-FMG-01', `Onboarded the facility ${f.name}`, f.group, f.name,
+          `${f.type} in ${f.city}, ${f.province}, ${f.region}. DOH code ${f.dohCode}. Initial modules: ${gets.length === 0 ? 'none' : gets.map((id) => state.modules.find((m) => m.id === id)?.name ?? id).join(', ')}.`),
+      };
+    }
+    case 'updateFacility': {
+      const f = action.facility;
+      const before = FACILITIES.find((x) => x.id === f.id);
+      if (!before) return state;
+      const changed = FACILITY_FIELDS.filter(([k]) => JSON.stringify(before[k]) !== JSON.stringify(f[k])).map(([, label]) => label);
+      if (changed.length === 0) return state;
+      upsertFacility(f);
+      return {
+        ...state, facilityRev: state.facilityRev + 1,
+        audit: logEvent(state, 'UC-FMG-02', `Updated the information of ${f.name}`, f.group, f.name, `Changed: ${changed.join(', ')}.`),
       };
     }
     case 'createUser': {

@@ -6,7 +6,7 @@ import { Dialog } from '../components/ui/Dialog';
 import { Alert } from '../components/ui/Feedback';
 import { Subnav } from '../components/ui/Nav';
 import { FactList, MeterList, PageHeader, SectionCard, StatTile } from '../components/ui/Surface';
-import { FACILITIES, FACILITY_TYPES, MATRIX_FACILITIES, TYPE_MODULES, facilityModuleIds } from '../lib/data';
+import { FACILITIES, FACILITY_TYPES, matrixFacilities, TYPE_MODULES, facilityModuleIds } from '../lib/data';
 import { Icon } from '../lib/icons';
 import { useStore } from '../lib/store';
 import { useToast } from '../lib/toast';
@@ -124,7 +124,7 @@ export function Modules() {
 /** Facility by module grid. Availability follows the facility type (questionnaire Section 13). Read-only: changes go through requests and approvals. */
 export function ModuleAssignment() {
   const { modules } = useStore();
-  const facilities = MATRIX_FACILITIES.map((id) => FACILITIES.find((f) => f.id === id)).filter((f): f is NonNullable<typeof f> => Boolean(f));
+  const facilities = matrixFacilities().map((id) => FACILITIES.find((f) => f.id === id)).filter((f): f is NonNullable<typeof f> => Boolean(f));
   return (
     <>
       <PageHeader eyebrow="All systems" title="Module assignment" description="Which module is available at which facility. Yes means it is available there." />
