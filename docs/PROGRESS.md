@@ -1,6 +1,6 @@
 # WAHrden backend: progress summary
 
-_As of 6 December 2026, branch `feat/uc-ial-01`._
+_As of 6 December 2026, branch `feat/remaining-use-cases`._
 
 This summary covers what has been built in the PostgreSQL / service layer of WAHrden so far, how it was tested, and what is still open. The API layer (controllers and endpoints) is owned by another developer, so the work since UC-ASS-03 is service-layer only.
 
@@ -9,13 +9,14 @@ This summary covers what has been built in the PostgreSQL / service layer of WAH
 | Area | Status |
 |---|---|
 | Database | Neon PostgreSQL 18, project `purple-pond-76180391`. The `dev` branch is used for development; `production` has never been touched by this work. |
-| Schema | 8 SQL migrations (node-pg-migrate) with 24 tables. Applied to Neon `dev`, with no pending migrations. |
+| Schema | 9 SQL migrations (node-pg-migrate) with 24 tables. Migration 9 adds Philippine address fields to `facilities`. Applied to Neon `dev`, with no pending migrations. |
 | Data access | Kysely 0.28, with table types generated from the live schema (`pnpm db:codegen`). |
-| Seed data | Participating services WAH4C, WAH4H and WAH4PCE (`pnpm db:seed`). No modules seeded yet: the module list is still to be confirmed. |
+| Seed data | Participating services WAH4C, WAH4H and WAH4PCE (`pnpm db:seed`). No modules seeded yet: the module list is still to be confirmed. Dev only: 10 fictional Metro Manila demo facilities (`DEMO-…`, `pnpm db:seed:dev-facilities`), loaded on `dev` through UC-FMG-01. |
 | First admin | `pnpm ops:bootstrap-admin` creates the first WAH Central Administrator. The owner runs it themselves; the password is never handled by tooling. |
-| Audit | Every use case writes an audit record. Success records go into an `outbox_events` table in the same transaction. Denied and Failure records go to an interim logging sink. MongoDB is not connected yet (`TODO(audit-mongo)`). |
+| Audit | Every use case writes an audit record. Success records go into an `outbox_events` table in the same transaction. Denied and Failure records, and every UC-AGA-07 decision, go to an interim logging sink. MongoDB is not connected yet (`TODO(audit-mongo)`). |
 | Security | argon2id for passwords and OTP codes; only token hashes are stored; nothing secret is ever logged or audited (tested). Every use case rejects the wrong actor and fails closed. |
-| Repository | https://github.com/avfama/WAHrden. Branch chain: `main` ← `feat/postgres-module` ← `feat/authenticate-user` ← `feat/session-guard` ← `feat/use-cases-2-11` ← `feat/uc-ial-01`. None are merged yet. |
+| Service credentials | Participating apps authenticate with a client id and secret; only an argon2id hash of the secret is stored. `pnpm ops:issue-service-credential <CODE>` issues one and shows the secret once (C7: ops only). |
+| Repository | https://github.com/avfama/WAHrden. Branch chain: `main` ← `feat/postgres-module` ← `feat/authenticate-user` ← `feat/session-guard` ← `feat/use-cases-2-11` ← `feat/uc-ial-01` ← `docs/diagrams` ← `feat/remaining-use-cases`. None are merged yet. |
 
 ## 2. Use cases built
 
@@ -34,16 +35,24 @@ There is one service method per use case, each with the use-case code in its doc
 | UC-AGA-02 Assign User Access | `assignUserAccess` (`src/aga/ama/access-assignment.service.ts`) | Central Admin; Facility Admin within the allowlist | All-or-nothing. Fulfils approved requests exactly once. |
 | UC-AGA-03 Request Facility User Onboarding | `requestFacilityUserOnboarding` (`src/aga/arg/onboarding-request.service.ts`) | Facility Admin (own facility) | Creates nothing; it is only a request. |
 | UC-AGA-04 Review Facility User Onboarding Request | `reviewFacilityUserOnboardingRequest` (`src/aga/arg/onboarding-review.service.ts`) | Central Admin | Never applies changes. The decision is only recorded while the request is still Pending. |
+| UC-AGA-05 Request Facility User Access Change | `requestFacilityUserAccessChange` (`src/aga/arg/access-change-request.service.ts`) | Facility Admin (own facility) | Only for users already assigned there; not for themselves or other administrators. One pending request per user. |
+| UC-AGA-06 Review Facility User Access Change Request | `reviewFacilityUserAccessChangeRequest` (`src/aga/arg/access-change-review.service.ts`) | Central Admin | Approve, reject, or approve with changes (original items kept). Fulfilled later through UC-AGA-02. |
+| UC-AGA-07 Authorize Service Access | `authorizeServiceAccess` (`src/aga/rta/authorization.service.ts`) | WAH4C / WAH4H / WAH4PCE (service credentials) | Fails closed; returns only `Authorized` / `Denied` and a decision id. Read-only; its only write is the audit record. A failed audit write means Denied. No endpoint yet (`POST /authorize` is the API layer's). |
+| UC-FMG-01 Onboard Healthcare Facility | `onboardHealthcareFacility` (`src/fmg/fa/facility-onboarding.service.ts`) | Central Admin | Unique code; optional Philippine address (barangay, city, province, region, postal code, coordinates). |
+| UC-FMG-02 Update Facility Information | `updateFacilityInformation` (`src/fmg/fa/facility-information.service.ts`) | Central Admin | Name, type, address, Active/Inactive. Never deletes. |
+| UC-FMG-03 Configure Facility Module Availability | `configureFacilityModuleAvailability` (`src/fmg/mag/module-availability.service.ts`) | Central Admin | Enabled / Disabled / Removed. Fulfils approved module requests exactly once. |
+| UC-FMG-04 Request Facility Module Change | `requestFacilityModuleChange` (`src/fmg/mag/module-change-request.service.ts`) | Facility Admin (own facility) | Changes nothing; it is only a request. One pending request per module. |
+| UC-FMG-05 Review Facility Module Change Request | `reviewFacilityModuleChangeRequest` (`src/fmg/mag/module-change-review.service.ts`) | Central Admin | Status only; a modified approval names the approved status. |
+| UC-OSO-01 Review Operational & Security Information | `reviewOperationalAndSecurityInformation` (`src/oso/oversight-review.service.ts`) | Central Admin (C8) | Operational snapshot (counts only) plus a paged, filtered audit-trail search. |
+| UC-OSO-02 Generate Operational Report | `generateOperationalReport` (`src/oso/operational-report.service.ts`) | Central Admin (C8) | Snapshot plus audited actions by use case and outcome for a period (≤ 366 days), JSON or CSV. Returned, not stored. |
 
 **Also built:**
 - A global session check and access guard that denies by default.
 - The shared use-case runner, which handles the transaction, audit, Denied/Failure handling and rollback.
 
 **Not built yet:**
-- UC-AGA-05, UC-AGA-06, UC-AGA-07 (`POST /authorize`)
-- UC-FMG-01 to UC-FMG-05
-- UC-OSO-01 and UC-OSO-02
-- All other API endpoints
+- All API endpoints other than sign-in (the API layer is another developer's).
+- The MongoDB audit store, and the outbox relay to it.
 
 ### How onboarding fits together
 
@@ -60,8 +69,8 @@ There is one service method per use case, each with the use-case code in its doc
 | Typecheck | clean |
 | Lint | clean |
 | Unit tests | 46 passed in 8 suites |
-| Integration tests (real PostgreSQL 18) | 122 passed in 14 suites |
-| Smoke test against Neon `dev` (`scripts/dev/smoke.ts`) | 39 of 39 steps passed |
+| Integration tests (real PostgreSQL 18) | 189 passed in 20 suites |
+| Smoke test against Neon `dev` (`scripts/dev/smoke.ts`, run `mxbg1nl0`) | 62 of 62 steps passed |
 
 **What the integration tests cover for every use case:**
 - the main flow
@@ -71,17 +80,16 @@ There is one service method per use case, each with the use-case code in its doc
 
 **Tests specific to some use cases:**
 - every Facility Administrator allowlist rejection, plus cross-facility cases
-- reviewer ≠ requester
-- a review never creates accounts or access
-- two simultaneous reviews: exactly one wins
-- fulfilment rules
+- reviewer ≠ requester; a review never applies changes; a request that is no longer Pending cannot be decided again
+- fulfilment rules (exactly once, matching the approved items)
+- UC-AGA-07 fail-closed set: missing field, expired session, Deactivated user, no assignment at the facility, Revoke override, disabled module, database error, audit-write error and timeout all return Denied; access at Facility A gives nothing at Facility B
 - no secrets in any audit record
 
-**The smoke test** ran every built use case end to end against Neon `dev`:
-- the full onboarding flow, from request to sign-in
-- sign-in over HTTP against the running app
-- a profile update through a WAH4C session
-- password change, session termination, deactivation and the inactivity job
+**The smoke test** ran every use case end to end against Neon `dev`:
+- onboarding from request to sign-in; sign-in over HTTP against the running app
+- facility onboarding and update, access-change request → review → fulfilment, module change request → review → fulfilment
+- UC-AGA-07 with a WAH4C credential issued for the run (secret never printed; revoked afterwards): Authorized at the facility, Denied at another facility, Denied once the module was disabled
+- UC-OSO-01 and UC-OSO-02 as a Central Administrator, refused for a Facility Administrator
 
 It left marked test data on `dev`: emails ending in `@example.test` and codes starting with `SMOKE-` or `smoke.`. The schema forbids deleting users, facilities and requests, so that data stays.
 
@@ -96,13 +104,16 @@ It left marked test data on `dev`: emails ending in `@example.test` and codes st
 - **Approve and fulfil:** the person who approves a request may also fulfil it.
 - **Inactive accounts:** can still sign in.
 - **Session token:** returned in the JSON response body.
-- **Audit:** Denied and Failure records are only logged until MongoDB is connected.
+- **Audit:** Denied and Failure records, and UC-AGA-07 decisions, are only logged until MongoDB is connected. UC-OSO-01/02 read the outbox meanwhile, so they show successful actions only; every result says so in its `coverage` field.
+- **Operational report content** (UC-OSO-02): nothing specifies it yet, so it is a conservative minimum (`TODO(report-content)`).
+- **UC-AGA-07:** a 3-second evaluation limit; the session must belong to the calling app; module permissions must belong to the calling app's modules.
 
 ## 5. Open questions
 
 See CLAUDE.md section 8. These are the ones that block the next steps:
 
-- **C1:** Should the decision value be `Allowed` or `Authorized`? This is needed before UC-AGA-07.
+- **C1:** `Authorized` is used (Phase 0 decision), defined once in `src/common/authorization-decision.ts`. Confirm before the API contract is published.
+- **Operational report:** what should UC-OSO-02 contain?
 - **C5 / C7:** Which use cases own admin scopes, participating services, modules and service credentials? Today they are managed through ops scripts only.
 - **C6:** Where are WAH4C, WAH4H and WAH4PCE app accounts linked? There is no table for this in the ERD.
 - **Decision 14 details:**

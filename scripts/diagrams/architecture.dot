@@ -1,7 +1,7 @@
 // WAHrden backend architecture. Render: dot -Tpng -Gdpi=110 scripts/diagrams/architecture.dot -o docs/diagrams/wahrden-backend-architecture.png
 digraph ARCH {
 graph [rankdir=LR, fontname="Helvetica", splines=spline, nodesep=0.3, ranksep=0.9, pad=0.4, compound=true, newrank=true,
- label=<<FONT POINT-SIZE="26"><B>WAHrden backend — architecture (current version)</B></FONT><BR/><FONT POINT-SIZE="13" COLOR="#555555">NestJS 11 · TypeScript · Kysely 0.28 + pg · PostgreSQL 18 on Neon · branches (unmerged): main ← feat/postgres-module ← feat/authenticate-user ← feat/session-guard ← feat/use-cases-2-11 ← feat/uc-ial-01 · 2026-12-06<BR/>✓ = built · 12 use cases built as service methods · <B>sign-in is the only HTTP endpoint</B> (the API layer is owned by another developer)</FONT>>, labelloc=t];
+ label=<<FONT POINT-SIZE="26"><B>WAHrden backend — architecture (current version)</B></FONT><BR/><FONT POINT-SIZE="13" COLOR="#555555">NestJS 11 · TypeScript · Kysely 0.28 + pg · PostgreSQL 18 on Neon · branches (unmerged): main ← feat/postgres-module ← feat/authenticate-user ← feat/session-guard ← feat/use-cases-2-11 ← feat/uc-ial-01 ← docs/diagrams ← feat/remaining-use-cases · 2026-12-06<BR/>✓ = built · all 21 use cases built as service methods · <B>sign-in is the only HTTP endpoint</B> (the API layer is owned by another developer)</FONT>>, labelloc=t];
 node [fontname="Helvetica", fontsize=12, shape=box, style="rounded,filled", fillcolor=white, color="#5F6368"];
 edge [fontname="Helvetica", fontsize=10, color="#555555"];
 
@@ -23,14 +23,14 @@ subgraph cluster_api { label=<<B>NestJS API  (src/)</B>>; style="rounded,filled"
     }
     subgraph cluster_aga { label=<<B>aga/</B> Module 3 AGA>; style="rounded"; color="#7B1FA2"; fontcolor="#7B1FA2";
       ama [label=<<B>ama/</B>  3.1 AMA<BR/><FONT POINT-SIZE="10" COLOR="#137333"><B>UC-AGA-01 Roles, Permissions, Allowlist ✓<BR/>UC-AGA-02 Assign User Access ✓</B><BR/>(decision-14 Facility Admin checks)</FONT>>, fillcolor="#E6F4EA", color="#137333", penwidth=1.6];
-      arg [label=<<B>arg/</B>  3.2 ARG<BR/><FONT POINT-SIZE="10" COLOR="#137333"><B>UC-AGA-03 Request Onboarding ✓<BR/>UC-AGA-04 Review Onboarding ✓</B></FONT><BR/><FONT POINT-SIZE="10" COLOR="#888888">UC-AGA-05, 06 — planned</FONT>>, fillcolor="#E6F4EA", color="#137333", penwidth=1.6];
-      rta [label=<<B>rta/</B>  3.3 RTA<BR/><FONT POINT-SIZE="10" COLOR="#888888">UC-AGA-07 POST /authorize — planned</FONT>>];
+      arg [label=<<B>arg/</B>  3.2 ARG<BR/><FONT POINT-SIZE="10" COLOR="#137333"><B>UC-AGA-03 Request Onboarding ✓<BR/>UC-AGA-04 Review Onboarding ✓<BR/>UC-AGA-05 Request Access Change ✓<BR/>UC-AGA-06 Review Access Change ✓</B></FONT>>, fillcolor="#E6F4EA", color="#137333", penwidth=1.6];
+      rta [label=<<B>rta/</B>  3.3 RTA<BR/><FONT POINT-SIZE="10" COLOR="#137333"><B>UC-AGA-07 Authorize Service Access ✓</B><BR/>fail closed · Authorized / Denied · read-only<BR/>service credentials (argon2id) · no endpoint yet</FONT>>, fillcolor="#E6F4EA", color="#137333", penwidth=1.6];
     }
-    subgraph cluster_fmg { label=<<B>fmg/</B> Module 4 FMG>; style="rounded"; color="#888888";
-      fa [label=<<B>fa/</B>  4.1 FA<BR/><FONT POINT-SIZE="10" COLOR="#888888">UC-FMG-01, 02 — planned</FONT>>];
-      mag [label=<<B>mag/</B>  4.2 MAG<BR/><FONT POINT-SIZE="10" COLOR="#888888">UC-FMG-03..05 — planned</FONT>>];
+    subgraph cluster_fmg { label=<<B>fmg/</B> Module 4 FMG>; style="rounded"; color="#137333"; fontcolor="#137333";
+      fa [label=<<B>fa/</B>  4.1 FA<BR/><FONT POINT-SIZE="10" COLOR="#137333"><B>UC-FMG-01 Onboard Facility ✓<BR/>UC-FMG-02 Update Facility Information ✓</B><BR/>(with Philippine address fields)</FONT>>, fillcolor="#E6F4EA", color="#137333", penwidth=1.6];
+      mag [label=<<B>mag/</B>  4.2 MAG<BR/><FONT POINT-SIZE="10" COLOR="#137333"><B>UC-FMG-03 Configure Module Availability ✓<BR/>UC-FMG-04 Request Module Change ✓<BR/>UC-FMG-05 Review Module Change ✓</B></FONT>>, fillcolor="#E6F4EA", color="#137333", penwidth=1.6];
     }
-    oso [label=<<B>oso/</B>  Module 5 OSO<BR/><FONT POINT-SIZE="10" COLOR="#888888">UC-OSO-01, 02 — planned (needs MongoDB)</FONT>>];
+    oso [label=<<B>oso/</B>  Module 5 OSO<BR/><FONT POINT-SIZE="10" COLOR="#B06000"><B>UC-OSO-01 Review Operations &amp; Security ✓<BR/>UC-OSO-02 Generate Operational Report ✓</B><BR/><I>interim: audit read from the outbox (Success only)<BR/>until MongoDB is connected</I></FONT>>, fillcolor="#FEF7E0", color="#B06000", penwidth=1.6];
   }
 
   subgraph cluster_common { label=<<B>common/  &amp;  config/</B>  (shared infrastructure)>; style="rounded,filled"; fillcolor="#F1F3F4"; color="#5F6368";
@@ -41,19 +41,19 @@ subgraph cluster_api { label=<<B>NestJS API  (src/)</B>>; style="rounded,filled"
 }
 
 subgraph cluster_data { label=<<B>Data stores</B>>; style="rounded,dashed"; color="#888888";
-  neon [label=<<B>Neon PostgreSQL 18</B><BR/><FONT POINT-SIZE="10">project purple-pond-76180391<BR/>branches: <B>production</B> · <B>dev</B> (used by .env)<BR/>24 tables (incl. outbox_events) · 8 migrations · see schema PNG</FONT>>, shape=cylinder, fillcolor="#E6F4EA", color="#137333", penwidth=1.6];
+  neon [label=<<B>Neon PostgreSQL 18</B><BR/><FONT POINT-SIZE="10">project purple-pond-76180391<BR/>branches: <B>production</B> · <B>dev</B> (used by .env)<BR/>24 tables (incl. outbox_events) · 9 migrations · see schema PNG</FONT>>, shape=cylinder, fillcolor="#E6F4EA", color="#137333", penwidth=1.6];
   mongo [label=<<B>MongoDB audit store</B><BR/><FONT POINT-SIZE="10">append-only (insert/find only)<BR/><I>deferred — not connected yet</I></FONT>>, shape=cylinder, style="dashed,filled", fillcolor="#F1F3F4"];
 }
 
 subgraph cluster_ops { label=<<B>Ops tooling</B> (scripts, no endpoints: C5, C7)>; style="rounded,dashed"; color="#888888";
-  ops [label=<<FONT POINT-SIZE="11"><B>pnpm db:migrate</B> node-pg-migrate (direct URL)<BR/><B>pnpm db:codegen</B> kysely-codegen → db.types.ts<BR/><B>pnpm db:seed</B> participating services<BR/><B>pnpm ops:bootstrap-admin</B> first Central Admin<BR/><B>pnpm ops:inactivity-job</B> daily 51-day job (UC-IAL-02)<BR/>scripts/dev/smoke.ts: end-to-end check on Neon dev</FONT>>, shape=note, fillcolor="#FFFFFF"];
+  ops [label=<<FONT POINT-SIZE="11"><B>pnpm db:migrate</B> node-pg-migrate (direct URL)<BR/><B>pnpm db:codegen</B> kysely-codegen → db.types.ts<BR/><B>pnpm db:seed</B> participating services<BR/><B>pnpm ops:bootstrap-admin</B> first Central Admin<BR/><B>pnpm ops:inactivity-job</B> daily 51-day job (UC-IAL-02)<BR/><B>pnpm ops:issue-service-credential</B> service secret, shown once (C7)<BR/><B>pnpm db:seed:dev-facilities</B> 10 Metro Manila demo facilities (dev only)<BR/>scripts/dev/smoke.ts: end-to-end check on Neon dev</FONT>>, shape=note, fillcolor="#FFFFFF"];
 }
 
 edge_ -> guard [label="every request", lhead=cluster_api];
 guard -> acm [label="@Public sign-in\n(no session)", color="#137333"];
-guard -> ama [style=dashed]; guard -> fa [style=dashed]; guard -> rta [style=dashed, label="service credentials\n(planned)"];
+guard -> ama [style=dashed]; guard -> fa [style=dashed]; guard -> rta [style=dashed, label="service credentials\n(endpoint: API layer)"];
 acm -> db [color="#137333"]; acm -> audit [color="#137333"];
-ial -> db [color="#137333"]; ama -> db [color="#137333"]; arg -> audit [color="#137333"]; guard -> db; guard -> audit;
+ial -> db [color="#137333"]; ama -> db [color="#137333"]; arg -> audit [color="#137333"]; rta -> audit [label="every decision\n(direct, fail closed)", color="#137333"]; mag -> db [color="#137333"]; oso -> neon [label="snapshot + outbox read", color="#B06000", style=dashed]; guard -> db; guard -> audit;
 config -> db [style=dotted];
 db -> neon [label="pooled DATABASE_URL", color="#137333", penwidth=1.4];
 audit -> neon [label="outbox_events", color="#B06000"];
