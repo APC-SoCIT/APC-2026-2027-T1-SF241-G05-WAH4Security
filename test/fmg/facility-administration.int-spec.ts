@@ -1,0 +1,100 @@
+/** UC-FMG-01 Onboard Healthcare Facility and UC-FMG-02 Update Facility Information. */
+import { FacilityInformationService } from '../../src/fmg/fa/facility-information.service';
+import { FacilityOnboardingService } from '../../src/fmg/fa/facility-onboarding.service';
+import { expectUseCaseError, type Harness, startHarness } from '../support/use-case-harness';
+
+describe('UC-FMG-01 / UC-FMG-02 Facility Administration (integration)', () => {
+  let h: Harness;
+  let onboard: FacilityOnboardingService;
+  let update: FacilityInformationService;
+  beforeAll(async () => {
+    h = await startHarness();
+    onboard = h.get(FacilityOnboardingService);
+    update = h.get(FacilityInformationService);
+  });
+  afterAll(() => h.close());
+
+  let n = 0;
+  const code = () => `HC-${++n}-${Date.now().toString(36)}`;
+  const row = async (id: string) => (await h.pg.query(`SELECT code, name, facility_type, status, created_by, updated_by FROM facilities WHERE id = $1`, [id])).rows[0];
+
+  describe('UC-FMG-01', () => {
+    it('onboards an Active facility with no modules and no administrator; audited', async () => {
+      const admin = await h.fx.central();
+      const c = code();
+      const r = await onboard.onboardHealthcareFacility(admin, { code: c.toLowerCase(), name: 'Barangay Health Center', facilityType: 'BHS' });
+      expect(r.code).toBe(c.toUpperCase());
+      expect(await row(r.facilityId)).toEqual({ code: c.toUpperCase(), name: 'Barangay Health Center', facility_type: 'BHS', status: 'Active', created_by: admin.userId, updated_by: admin.userId });
+      expect((await h.pg.query(`SELECT count(*)::int AS n FROM facility_modules WHERE facility_id = $1`, [r.facilityId])).rows[0].n).toBe(0);
+      expect((await h.outbox()).find((x) => x.use_case_code === 'UC-FMG-01' && x.target?.id === r.facilityId)).toMatchObject({ outcome: 'Success', facility_id: r.facilityId });
+    });
+
+    it('refuses duplicate codes, bad input, Facility Administrators and plain users', async () => {
+      const admin = await h.fx.central();
+      const c = code();
+      await onboard.onboardHealthcareFacility(admin, { code: c, name: 'A' });
+      await expectUseCaseError(onboard.onboardHealthcareFacility(admin, { code: c.toLowerCase(), name: 'B' }), 'Conflict', 'FacilityCodeTaken');
+      await expectUseCaseError(onboard.onboardHealthcareFacility(admin, { code: 'has space', name: 'B' }), 'Invalid', 'InvalidInput');
+      await expectUseCaseError(onboard.onboardHealthcareFacility(admin, { code: code(), name: '' }), 'Invalid', 'InvalidInput');
+      await expectUseCaseError(onboard.onboardHealthcareFacility(admin, { code: code(), name: 'B', status: 'Inactive' }), 'Invalid', 'InvalidInput');
+      for (const caller of [await h.fx.facilityAdmin(), await h.fx.plainUser()]) {
+        await expectUseCaseError(onboard.onboardHealthcareFacility(caller, { code: code(), name: 'X' }), 'Forbidden', 'WrongActor');
+      }
+    });
+
+    it('rolls back and audits Failure when persistence fails', async () => {
+      const admin = await h.fx.central();
+      await h.pg.query(`ALTER TABLE facilities ADD CONSTRAINT tmp_block CHECK (name <> 'Blocked') NOT VALID`);
+      try {
+        await expect(onboard.onboardHealthcareFacility(admin, { code: code(), name: 'Blocked' })).rejects.toThrow(/tmp_block/);
+      } finally {
+        await h.pg.query(`ALTER TABLE facilities DROP CONSTRAINT tmp_block`);
+      }
+      expect(h.direct.find((r) => r.use_case_code === 'UC-FMG-01' && r.outcome === 'Failure')).toBeDefined();
+    });
+  });
+
+  describe('UC-FMG-02', () => {
+    it('updates name, type and status with before/after; the code cannot change', async () => {
+      const admin = await h.fx.central();
+      const f = await h.fx.facility();
+      await update.updateFacilityInformation(admin, { facilityId: f, name: 'Renamed RHU', facilityType: 'RHU' });
+      await update.updateFacilityInformation(admin, { facilityId: f, status: 'Inactive' });
+      expect(await row(f)).toMatchObject({ name: 'Renamed RHU', facility_type: 'RHU', status: 'Inactive', updated_by: admin.userId });
+      const rec = (await h.outbox()).filter((x) => x.use_case_code === 'UC-FMG-02' && x.target?.id === f);
+      expect(rec[1]).toMatchObject({ before: { status: 'Active' }, after: { status: 'Inactive' } });
+      await expectUseCaseError(update.updateFacilityInformation(admin, { facilityId: f, code: 'NEW-CODE' }), 'Invalid', 'InvalidInput');
+    });
+
+    it('deactivating a facility makes its Facility Administrator scope unusable', async () => {
+      const admin = await h.fx.central();
+      const fa = await h.fx.facilityAdmin();
+      await update.updateFacilityInformation(admin, { facilityId: fa.facilityId, status: 'Inactive' });
+      await expectUseCaseError(onboard.onboardHealthcareFacility(fa, { code: code(), name: 'X' }), 'Forbidden', 'WrongActor');
+    });
+
+    it('refuses unknown facilities, no-op updates, empty updates and the wrong actors', async () => {
+      const admin = await h.fx.central();
+      const f = await h.fx.facility();
+      await expectUseCaseError(update.updateFacilityInformation(admin, { facilityId: '00000000-0000-7000-8000-000000000000', name: 'X' }), 'NotFound', 'FacilityNotFound');
+      await expectUseCaseError(update.updateFacilityInformation(admin, { facilityId: f, status: 'Active' }), 'Conflict', 'NothingChanged');
+      await expectUseCaseError(update.updateFacilityInformation(admin, { facilityId: f }), 'Invalid', 'NothingToChange');
+      const fa = await h.fx.facilityAdmin(f);
+      await expectUseCaseError(update.updateFacilityInformation(fa, { facilityId: f, name: 'Mine now' }), 'Forbidden', 'WrongActor');
+      expect(h.direct.find((r) => r.use_case_code === 'UC-FMG-02' && r.reason === 'WrongActor')).toMatchObject({ facility_id: f });
+    });
+
+    it('rolls back and audits Failure when persistence fails', async () => {
+      const admin = await h.fx.central();
+      const f = await h.fx.facility();
+      await h.pg.query(`ALTER TABLE facilities ADD CONSTRAINT tmp_block CHECK (name <> 'Blocked') NOT VALID`);
+      try {
+        await expect(update.updateFacilityInformation(admin, { facilityId: f, name: 'Blocked' })).rejects.toThrow(/tmp_block/);
+      } finally {
+        await h.pg.query(`ALTER TABLE facilities DROP CONSTRAINT tmp_block`);
+      }
+      expect((await row(f)).name).toBe('Facility');
+      expect(h.direct.find((r) => r.use_case_code === 'UC-FMG-02' && r.outcome === 'Failure' && r.target?.id === f)).toBeDefined();
+    });
+  });
+});
