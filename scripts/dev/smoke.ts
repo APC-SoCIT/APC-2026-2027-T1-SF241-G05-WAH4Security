@@ -7,6 +7,8 @@
  * Creates clearly marked throwaway data (emails @example.test, codes prefixed SMOKE / smoke.).
  * The schema forbids deleting users, facilities and requests, so that data stays on dev.
  * Passwords are random per run and OTP codes are read in-process only; neither is ever printed.
+ * UC-AGA-07 uses a WAH4C service credential issued in-process for this run (secret never printed)
+ * and revoked when the run ends; the session token from the HTTP sign-in is likewise never printed.
  */
 import { hash } from 'argon2';
 import { randomBytes } from 'node:crypto';
@@ -15,6 +17,19 @@ import { AccessAssignmentService } from '../../src/aga/ama/access-assignment.ser
 import { AccessModelService } from '../../src/aga/ama/access-model.service';
 import { OnboardingRequestService } from '../../src/aga/arg/onboarding-request.service';
 import { OnboardingReviewService } from '../../src/aga/arg/onboarding-review.service';
+import { AccessChangeRequestService } from '../../src/aga/arg/access-change-request.service';
+import { AccessChangeReviewService } from '../../src/aga/arg/access-change-review.service';
+import { AuthorizationService } from '../../src/aga/rta/authorization.service';
+import { issueServiceCredential } from '../../src/common/auth/service-credentials';
+import { AuthorizationDecision } from '../../src/common/authorization-decision';
+import { FacilityOnboardingService } from '../../src/fmg/fa/facility-onboarding.service';
+import { FacilityInformationService } from '../../src/fmg/fa/facility-information.service';
+import { ModuleAvailabilityService } from '../../src/fmg/mag/module-availability.service';
+import { ModuleChangeRequestService } from '../../src/fmg/mag/module-change-request.service';
+import { ModuleChangeReviewService } from '../../src/fmg/mag/module-change-review.service';
+import { OutboxAuditQuery } from '../../src/oso/outbox-audit-query';
+import { OperationalReportService } from '../../src/oso/operational-report.service';
+import { OversightReviewService } from '../../src/oso/oversight-review.service';
 import { AuthenticationService } from '../../src/ass/acm/authentication.service';
 import { CredentialService } from '../../src/ass/acm/credential.service';
 import type { OtpDelivery, OtpMessage } from '../../src/ass/acm/otp-delivery';
@@ -81,7 +96,18 @@ async function main() {
     assign: new AccessAssignmentService(db, audit),
     request: new OnboardingRequestService(db, audit),
     review: new OnboardingReviewService(db, audit),
+    changeRequest: new AccessChangeRequestService(db, audit),
+    changeReview: new AccessChangeReviewService(db, audit),
+    authorize: new AuthorizationService(db, audit),
+    facility: new FacilityOnboardingService(db, audit),
+    facilityInfo: new FacilityInformationService(db, audit),
+    modules: new ModuleAvailabilityService(db, audit),
+    moduleRequest: new ModuleChangeRequestService(db, audit),
+    moduleReview: new ModuleChangeReviewService(db, audit),
+    oversight: new OversightReviewService(db, audit, new OutboxAuditQuery(db)),
+    report: new OperationalReportService(db, audit, new OutboxAuditQuery(db)),
   };
+  let credentialId: string | null = null;
   const client = { ip: '127.0.0.1', userAgent: 'wahrden-smoke' };
 
   try {
@@ -169,8 +195,8 @@ async function main() {
     const http = await step(`UC-ASS-03 sign in over HTTP (POST ${BASE}/auth/sessions, service WAH4C)`, async () => {
       const res = await fetch(`${BASE}/auth/sessions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: newEmail, password: userPw, service: 'WAH4C' }) });
       if (res.status !== 201) throw new Error(`HTTP ${res.status}`);
-      const body = (await res.json()) as { sessionId: string };
-      return body.sessionId;
+      const body = (await res.json()) as { sessionId: string; token: string };
+      return body;
     }, () => 'HTTP 201, token returned (not printed)');
     await step('UC-ASS-03 HTTP wrong password -> 401, no detail', async () => {
       const res = await fetch(`${BASE}/auth/sessions`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: newEmail, password: 'definitely wrong pw' }) });
@@ -184,8 +210,59 @@ async function main() {
     }, (s) => `HTTP ${s}`);
 
     // ---- UC-IAL-03 through the WAH4C session ----
-    await step('UC-IAL-03 update own profile via WAH4C', () => svc.profile.updateOwnProfile({ serviceId: setup.service, userId: onboarded.userId, sessionId: http }, { specialty: 'Pediatrics' }));
-    await expectRefused('UC-IAL-03 refuses a non-self-service field', svc.profile.updateOwnProfile({ serviceId: setup.service, userId: onboarded.userId, sessionId: http }, { status: 'Active' }), 'FieldNotSelfEditable');
+    await step('UC-IAL-03 update own profile via WAH4C', () => svc.profile.updateOwnProfile({ serviceId: setup.service, userId: onboarded.userId, sessionId: http.sessionId }, { specialty: 'Pediatrics' }));
+    await expectRefused('UC-IAL-03 refuses a non-self-service field', svc.profile.updateOwnProfile({ serviceId: setup.service, userId: onboarded.userId, sessionId: http.sessionId }, { status: 'Active' }), 'FieldNotSelfEditable');
+
+    // ---- Module 4 FMG: UC-FMG-01, UC-FMG-02, UC-FMG-03 ----
+    const fac2 = await step('UC-FMG-01 onboard a facility (with Metro Manila address)', () =>
+      svc.facility.onboardHealthcareFacility(central, {
+        code: `SMOKE-F-${RUN}`,
+        name: 'Smoke Second Facility',
+        facilityType: 'Health Center',
+        address: { addressLine: '1 Sample Street', barangay: 'Ermita', cityMunicipality: 'Manila', region: 'NCR', postalCode: '1000', latitude: 14.5826, longitude: 120.9787 },
+      }),
+    );
+    await expectRefused('UC-FMG-01 duplicate code refused', svc.facility.onboardHealthcareFacility(central, { code: `SMOKE-F-${RUN}`, name: 'Dup' }), 'FacilityCodeTaken');
+    await expectRefused('UC-FMG-01 refuses a Facility Administrator', svc.facility.onboardHealthcareFacility(fa, { code: `SMOKE-G-${RUN}`, name: 'X' }), 'WrongActor');
+    await step('UC-FMG-02 update facility information', () => svc.facilityInfo.updateFacilityInformation(central, { facilityId: fac2.facilityId, name: 'Smoke Second Facility (renamed)' }));
+    await step('UC-FMG-03 enable the smoke module at the new facility', () => svc.modules.configureFacilityModuleAvailability(central, { facilityId: fac2.facilityId, moduleId: setup.mod, status: 'Enabled' }));
+
+    // ---- UC-AGA-05 -> UC-AGA-06 -> UC-AGA-02 fulfilment ----
+    const change = await step('UC-AGA-05 request an access change (grant a permission)', () =>
+      svc.changeRequest.requestFacilityUserAccessChange(fa, { userId: onboarded.userId, items: [{ action: 'GrantPermission', permissionId: perm2.id }], reason: 'SMOKE' }),
+    );
+    await expectRefused('UC-AGA-05 refuses a Central Administrator', svc.changeRequest.requestFacilityUserAccessChange(central, { userId: onboarded.userId, items: [{ action: 'GrantPermission', permissionId: perm2.id }] }), 'WrongActor');
+    await step('UC-AGA-06 approve the access change', () => svc.changeReview.reviewFacilityUserAccessChangeRequest(central, { requestId: change.requestId, decision: 'Approved' }), (r) => r.status);
+    await step('UC-AGA-02 fulfil the approved access change', () =>
+      svc.assign.assignUserAccess(central, { userId: onboarded.userId, facilityId: setup.facility, sourceRequestId: change.requestId, changes: [{ type: 'GrantPermission', permissionId: perm2.id }] }),
+      (r) => `fulfilledRequestId set: ${r.fulfilledRequestId === change.requestId}`,
+    );
+
+    // ---- UC-AGA-07 (service credential issued for this run, revoked at the end) ----
+    const cred = await step('ops: issue a WAH4C service credential for this run (secret kept in-process)', async () => {
+      const c = await issueServiceCredential(db, 'WAH4C', { expiresInDays: 1 });
+      credentialId = c.credentialId;
+      return { clientId: c.clientId, clientSecret: c.secret };
+    }, () => 'issued; secret not printed');
+    const authz = (facilityId: string, permission: string, creds = cred) => svc.authorize.authorizeServiceAccess(creds, { sessionToken: http.token, facilityId, permission });
+    const expectDecision = (name: string, p: Promise<{ decision: AuthorizationDecision }>, want: AuthorizationDecision) =>
+      step(name, async () => {
+        const r = await p;
+        if (r.decision !== want) throw new Error(`got ${r.decision}, expected ${want}`);
+        return r.decision;
+      }, (d) => d);
+    await expectDecision('UC-AGA-07 role permission at the facility -> Authorized', authz(setup.facility, `smoke.chart.read.${RUN}`), AuthorizationDecision.Authorized);
+    await expectDecision('UC-AGA-07 permission granted via UC-AGA-05/06 -> Authorized', authz(setup.facility, `smoke.chart.write.${RUN}`), AuthorizationDecision.Authorized);
+    await expectDecision('UC-AGA-07 same permission at another facility -> Denied', authz(fac2.facilityId, `smoke.chart.read.${RUN}`), AuthorizationDecision.Denied);
+    await expectDecision('UC-AGA-07 missing context field -> Denied', svc.authorize.authorizeServiceAccess(cred, { sessionToken: http.token, permission: 'x' }), AuthorizationDecision.Denied);
+    await expectRefused('UC-AGA-07 wrong service secret -> Unauthenticated', authz(setup.facility, `smoke.chart.read.${RUN}`, { ...cred, clientSecret: secret() }), 'InvalidServiceCredentials');
+
+    // ---- UC-FMG-04 -> UC-FMG-05 -> UC-FMG-03 fulfilment, then UC-AGA-07 denies ----
+    const modReq = await step('UC-FMG-04 Facility Administrator requests disabling the module', () => svc.moduleRequest.requestFacilityModuleChange(fa, { moduleId: setup.mod, requestedStatus: 'Disabled', reason: 'SMOKE' }));
+    await step('UC-FMG-05 approve the module change', () => svc.moduleReview.reviewFacilityModuleChangeRequest(central, { requestId: modReq.requestId, decision: 'Approved' }), (r) => r.status);
+    await expectRefused('UC-FMG-05 second review refused', svc.moduleReview.reviewFacilityModuleChangeRequest(central, { requestId: modReq.requestId, decision: 'Rejected' }), 'RequestNoLongerPending');
+    await step('UC-FMG-03 fulfil: disable the module', () => svc.modules.configureFacilityModuleAvailability(central, { facilityId: setup.facility, moduleId: setup.mod, status: 'Disabled', sourceRequestId: modReq.requestId }), (r) => `fulfilledRequestId set: ${r.fulfilledRequestId === modReq.requestId}`);
+    await expectDecision('UC-AGA-07 module now Disabled -> Denied', authz(setup.facility, `smoke.chart.read.${RUN}`), AuthorizationDecision.Denied);
 
     // ---- UC-ASS-01 ----
     const portal = await step('UC-ASS-03 sign in (service): onboarded user, portal session', () => signIn(newEmail, userPw));
@@ -200,18 +277,24 @@ async function main() {
     await expectRefused('UC-IAL-02 refuses a Facility Administrator', svc.status.changeUserAccountStatus(fa, { userId: direct.userId, status: 'Active' }), 'WrongActor');
     await step('UC-IAL-02 inactivity job (System path, all of dev)', () => svc.status.applyInactivityRule(), (r) => `${r.markedInactive.length} account(s) marked Inactive`);
 
+    // ---- Module 5 OSO ----
+    await step('UC-OSO-01 review operations and the audit trail', () => svc.oversight.reviewOperationalAndSecurityInformation(central, { audit: { actorUserId: central.userId, limit: 20 } }), (r) => `${r.audit.records.length} records; ${r.snapshot.sessions.live} live sessions; source ${r.audit.coverage.source}`);
+    await expectRefused('UC-OSO-01 refuses a Facility Administrator (C8)', svc.oversight.reviewOperationalAndSecurityInformation(fa, {}), 'WrongActor');
+    await step('UC-OSO-02 generate an operational report (last hour, CSV)', () => svc.report.generateOperationalReport(central, { from: new Date(Date.now() - 3600_000).toISOString(), to: new Date().toISOString(), format: 'csv' }), (r) => `${r.activity.length} activity rows, ${r.totals.Success} successful actions`);
+
     await step('audit: outbox Success records written for this run', async () => {
       const n = (await sql<{ n: number }>`SELECT count(*)::int AS n FROM outbox_events WHERE occurred_at > now() - interval '15 minutes'`.execute(db)).rows[0]!.n;
       return n;
     }, (n) => `${n} outbox records; ${audited.length} Denied/Failure records to the interim sink`);
     await step('audit: no password or OTP in any audit record', async () => {
       const all = JSON.stringify(audited) + JSON.stringify((await sql`SELECT payload FROM outbox_events WHERE occurred_at > now() - interval '15 minutes'`.execute(db)).rows);
-      for (const s of [pw.central, pw.fa, userPw, inbox[0]?.code ?? 'none']) if (all.includes(s)) throw new Error('secret found in audit');
+      for (const s of [pw.central, pw.fa, userPw, inbox[0]?.code ?? 'none', http.token, cred.clientSecret]) if (all.includes(s)) throw new Error('secret found in audit');
       return true;
     });
   } catch {
     // The failing step is already recorded.
   } finally {
+    if (credentialId) await sql`UPDATE service_api_credentials SET revoked_at = now() WHERE id = ${credentialId}`.execute(db).catch(() => undefined);
     await db.destroy();
     for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.step}${r.detail ? `  — ${r.detail}` : ''}`);
     console.log(`\n${results.filter((r) => r.ok).length}/${results.length} steps passed. Run id: ${RUN}`);
