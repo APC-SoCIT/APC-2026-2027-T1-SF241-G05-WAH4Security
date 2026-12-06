@@ -68,4 +68,16 @@ describe('UC-IAL-03 Update Own Profile (integration)', () => {
     await h.pg.query(`UPDATE users SET status = 'Deactivated', deactivated_at = now() WHERE id = $1`, [c.userId]);
     await expectUseCaseError(svc.updateOwnProfile(c, { profession: 'X' }), 'Unauthenticated');
   });
+
+  it('rolls back and audits Failure when persistence fails', async () => {
+    const c = await appCaller();
+    await h.pg.query(`ALTER TABLE user_professional_profiles ADD CONSTRAINT tmp_block CHECK (profession IS DISTINCT FROM 'Blocked') NOT VALID`);
+    try {
+      await expect(svc.updateOwnProfile(c, { profession: 'Blocked' })).rejects.toThrow(/tmp_block/);
+    } finally {
+      await h.pg.query(`ALTER TABLE user_professional_profiles DROP CONSTRAINT tmp_block`);
+    }
+    expect(await profile(c.userId)).toBeUndefined();
+    expect(h.direct.find((r) => r.use_case_code === 'UC-IAL-03' && r.outcome === 'Failure')).toBeDefined();
+  });
 });

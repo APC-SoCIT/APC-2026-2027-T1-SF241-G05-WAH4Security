@@ -69,6 +69,20 @@ describe('UC-ASS-01 Change Authentication Credential (integration)', () => {
     const noCred = await h.fx.session(await h.fx.user({ password: false }));
     await expectUseCaseError(svc.changeAuthenticationCredential(noCred, { currentPassword: PASSWORD, newPassword: NEW }), 'Forbidden', 'NoPasswordCredential');
   });
+
+  it('rolls back and audits Failure when persistence fails', async () => {
+    const u = await h.fx.user();
+    await h.fx.session(u, { serviceId: await h.fx.service() });
+    const me = await h.fx.session(u);
+    await h.pg.query(`ALTER TABLE user_sessions ADD CONSTRAINT tmp_block CHECK (revoke_reason IS DISTINCT FROM 'PasswordChanged') NOT VALID`);
+    try {
+      await expect(svc.changeAuthenticationCredential(me, { currentPassword: PASSWORD, newPassword: NEW })).rejects.toThrow(/tmp_block/);
+    } finally {
+      await h.pg.query(`ALTER TABLE user_sessions DROP CONSTRAINT tmp_block`);
+    }
+    expect(await verify((await cred(u)).password_hash, PASSWORD)).toBe(true);
+    expect(h.direct.find((r) => r.use_case_code === 'UC-ASS-01' && r.outcome === 'Failure' && r.target?.id === u)).toBeDefined();
+  });
 });
 
 describe('UC-ASS-04 Terminate Active Session (integration)', () => {
@@ -112,5 +126,18 @@ describe('UC-ASS-04 Terminate Active Session (integration)', () => {
     await svc.terminateActiveSession(admin, { sessionId: s.sessionId });
     await expectUseCaseError(svc.terminateActiveSession(admin, { sessionId: s.sessionId }), 'Conflict', 'SessionAlreadyEnded');
     await expectUseCaseError(svc.terminateActiveSession(admin, { sessionId: 'x' }), 'Invalid', 'InvalidInput');
+  });
+
+  it('rolls back and audits Failure when persistence fails', async () => {
+    const admin = await h.fx.central();
+    const s = await h.fx.session(await h.fx.user());
+    await h.pg.query(`ALTER TABLE user_sessions ADD CONSTRAINT tmp_block CHECK (revoke_reason IS NULL OR revoke_reason NOT LIKE 'TerminatedBy%') NOT VALID`);
+    try {
+      await expect(svc.terminateActiveSession(admin, { sessionId: s.sessionId })).rejects.toThrow(/tmp_block/);
+    } finally {
+      await h.pg.query(`ALTER TABLE user_sessions DROP CONSTRAINT tmp_block`);
+    }
+    expect((await h.pg.query(`SELECT revoked_at FROM user_sessions WHERE id = $1`, [s.sessionId])).rows[0].revoked_at).toBeNull();
+    expect(h.direct.find((r) => r.use_case_code === 'UC-ASS-04' && r.outcome === 'Failure' && r.target?.id === s.sessionId)).toBeDefined();
   });
 });
