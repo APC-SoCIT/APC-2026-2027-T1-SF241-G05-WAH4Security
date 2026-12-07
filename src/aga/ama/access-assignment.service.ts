@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { AuditService } from '../../common/audit/audit.service';
 import { DATABASE, type Database, type Tx } from '../../common/database/database';
 import { loadActor, requireActor, type UserCaller } from '../../common/use-case/caller';
-import { conflict, forbidden, notFound } from '../../common/use-case/errors';
+import { conflict, forbidden, invalid, notFound } from '../../common/use-case/errors';
 import { parseInput, rawId, runUseCase, uuid } from '../../common/use-case/run-use-case';
 
 const future = z.coerce.date().refine((d) => d.getTime() > Date.now(), { message: 'MustBeInFuture' });
@@ -27,13 +27,22 @@ const assignSchema = z
     /** Required for a Central Administrator. A Facility Administrator's facility always comes from their scope. */
     facilityId: uuid().optional(),
     changes: z.array(changeSchema).min(1).max(50),
+    /**
+     * Why (frontend: every access change asks for a reason, kept with who and when). Required for
+     * direct changes; optional when fulfilling a request, which carries its own reason.
+     */
+    reason: z.string().trim().min(1).max(1000).optional(),
     /** Fulfils an Approved / ModifiedApproved request (rule 2). Central Administrators only. */
     sourceRequestId: uuid().optional(),
   })
   .strict();
 
-/** Changes a Facility Administrator may make directly (decision 14, interim: add only). */
-const FACILITY_ADMIN_CHANGES = new Set<AccessChange['type']>(['AssignToFacility', 'AddRole', 'GrantPermission']);
+/**
+ * Changes a Facility Administrator may make directly (decision 14, widened 7 Dec 2026 to follow the
+ * frontend: they may also remove access at their facility). Not EndFacilityAssignment: the frontend
+ * keeps at least one role and offers "deactivate the account instead".
+ */
+const FACILITY_ADMIN_CHANGES = new Set<AccessChange['type']>(['AssignToFacility', 'AddRole', 'RemoveRole', 'GrantPermission', 'RevokePermission', 'RemoveOverride']);
 
 export interface AccessAssigned {
   userId: string;
@@ -61,8 +70,11 @@ export class AccessAssignmentService {
    *
    * Extra checks for a Facility Administrator (CLAUDE.md section 7), inside the transaction:
    *  - the facility is the one in their administrative assignment, never one from the input;
-   *  - only AssignToFacility, AddRole and GrantPermission (interim: no removals, no Revoke);
-   *  - every role is on `facility_grantable_roles`, every Grant on `facility_grantable_permissions`;
+   *  - add (AssignToFacility, AddRole, GrantPermission) and remove (RemoveRole, RevokePermission,
+   *    RemoveOverride of a Grant) access, never EndFacilityAssignment; afterwards the person must
+   *    still hold at least one role there (frontend: "Pick at least one role, or deactivate");
+   *  - every role added is on `facility_grantable_roles`, every Grant on `facility_grantable_permissions`;
+   *    roles with an admin role scope (Super Admin / Facility Admin) are never granted here (C5);
    *  - the module of every permission involved (a role's permissions included) is Enabled there;
    *  - not their own access, nor any administrator's (they cannot touch admin scopes);
    *  - no request fulfilment.
@@ -113,7 +125,9 @@ export class AccessAssignmentService {
         if (!user) throw notFound('UserNotFound');
         if (user.status === 'Deactivated') throw conflict('UserDeactivated');
 
-        if (isFA) await this.checkFacilityAdministrator(tx, facilityId, cmd.userId, cmd.changes, cmd.sourceRequestId);
+        if (!cmd.sourceRequestId && !cmd.reason) throw invalid('InvalidInput', ['reason']);
+        if (isFA) await checkFacilityAdministratorChanges(tx, facilityId, cmd.userId, cmd.changes, cmd.sourceRequestId);
+        await refuseAdminRoles(tx, cmd.changes);
 
         const request = cmd.sourceRequestId ? await this.checkFulfilment(tx, cmd.sourceRequestId, facilityId, user, cmd.changes) : null;
 
@@ -187,10 +201,17 @@ export class AccessAssignmentService {
             case 'RemoveOverride': {
               const live = await this.liveOverride(tx, ufId, change.permissionId);
               if (!live) throw notFound('OverrideNotFound');
+              // Removing a Revoke gives access back: that is not a removal a Facility Admin may make.
+              if (isFA && live.override_type === 'Revoke') throw forbidden('ChangeNotAllowedForFacilityAdministrator');
               await tx.updateTable('assignment_permission_overrides').set({ revoked_at: sql`now()`, revoked_by: me }).where('id', '=', live.id).execute();
               break;
             }
           }
+        }
+
+        if (isFA && userFacilityId) {
+          const left = await tx.selectFrom('access_assignments').select('id').where('user_facility_id', '=', userFacilityId).where('revoked_at', 'is', null).executeTakeFirst();
+          if (!left) throw forbidden('AtLeastOneRoleRequired');
         }
 
         if (request) {
@@ -213,62 +234,11 @@ export class AccessAssignmentService {
             session_id: actor.sessionId,
             request_id: request,
             before,
-            after: { ...(await this.snapshot(tx, cmd.userId, facilityId)), changes: cmd.changes },
+            after: { ...(await this.snapshot(tx, cmd.userId, facilityId)), changes: cmd.changes, reason: cmd.reason ?? null },
           },
         };
       },
     );
-  }
-
-  /** Decision 14 checks for a Facility Administrator caller. */
-  private async checkFacilityAdministrator(tx: Tx, facilityId: string, userId: string, changes: AccessChange[], sourceRequestId?: string) {
-    if (sourceRequestId) throw forbidden('FulfilmentIsCentralOnly');
-    const disallowed = changes.find((c) => !FACILITY_ADMIN_CHANGES.has(c.type));
-    if (disallowed) throw forbidden('ChangeNotAllowedForFacilityAdministrator');
-
-    const targetIsAdmin = await tx
-      .selectFrom('administrative_assignments')
-      .select('id')
-      .where('user_id', '=', userId)
-      .where('revoked_at', 'is', null)
-      .executeTakeFirst();
-    if (targetIsAdmin) throw forbidden('TargetIsAdministrator');
-
-    const roleIds = changes.flatMap((c) => (c.type === 'AddRole' ? [c.roleId] : []));
-    const permissionIds = changes.flatMap((c) => (c.type === 'GrantPermission' ? [c.permissionId] : []));
-
-    if (roleIds.length) {
-      const ok = await tx.selectFrom('facility_grantable_roles').select('role_id').where('facility_id', '=', facilityId).where('role_id', 'in', roleIds).execute();
-      if (ok.length !== new Set(roleIds).size) throw forbidden('RoleNotGrantable');
-    }
-    if (permissionIds.length) {
-      const ok = await tx
-        .selectFrom('facility_grantable_permissions')
-        .select('permission_id')
-        .where('facility_id', '=', facilityId)
-        .where('permission_id', 'in', permissionIds)
-        .execute();
-      if (ok.length !== new Set(permissionIds).size) throw forbidden('PermissionNotGrantable');
-    }
-
-    // Every permission involved: the granted ones and every active permission of each role.
-    if (roleIds.length || permissionIds.length) {
-      const involved = await tx
-        .selectFrom('permissions as p')
-        .leftJoin('facility_modules as fm', (j) => j.onRef('fm.module_id', '=', 'p.module_id').on('fm.facility_id', '=', facilityId))
-        .select(['p.id', 'p.module_id', 'fm.status'])
-        .where((eb) =>
-          eb.or([
-            ...(permissionIds.length ? [eb('p.id', 'in', permissionIds)] : []),
-            ...(roleIds.length
-              ? [eb('p.id', 'in', eb.selectFrom('role_permissions').select('permission_id').where('role_id', 'in', roleIds))]
-              : []),
-          ]),
-        )
-        .where('p.active', '=', true)
-        .execute();
-      if (involved.some((p) => p.module_id !== null && p.status !== 'Enabled')) throw forbidden('ModuleNotEnabled');
-    }
   }
 
   /** Fulfilment checks; returns the request id. The conditional update at the end makes it single-use. */
@@ -371,4 +341,69 @@ export class AccessAssignmentService {
       .execute();
     return { affiliation, roles, overrides };
   }
+}
+
+/** Decision 14 checks for a Facility Administrator caller (shared with UC-AGA-08 / UC-AGA-09). */
+export async function checkFacilityAdministratorChanges(tx: Tx, facilityId: string, userId: string | null, changes: AccessChange[], sourceRequestId?: string) {
+  if (sourceRequestId) throw forbidden('FulfilmentIsCentralOnly');
+  const disallowed = changes.find((c) => !FACILITY_ADMIN_CHANGES.has(c.type));
+  if (disallowed) throw forbidden('ChangeNotAllowedForFacilityAdministrator');
+
+  if (userId) {
+    const targetIsAdmin = await tx
+      .selectFrom('administrative_assignments')
+      .select('id')
+      .where('user_id', '=', userId)
+      .where('revoked_at', 'is', null)
+      .executeTakeFirst();
+    if (targetIsAdmin) throw forbidden('TargetIsAdministrator');
+  }
+
+  const roleIds = changes.flatMap((c) => (c.type === 'AddRole' ? [c.roleId] : []));
+  const permissionIds = changes.flatMap((c) => (c.type === 'GrantPermission' ? [c.permissionId] : []));
+
+  if (roleIds.length) {
+    const ok = await tx.selectFrom('facility_grantable_roles').select('role_id').where('facility_id', '=', facilityId).where('role_id', 'in', roleIds).execute();
+    if (ok.length !== new Set(roleIds).size) throw forbidden('RoleNotGrantable');
+  }
+  if (permissionIds.length) {
+    const ok = await tx
+      .selectFrom('facility_grantable_permissions')
+      .select('permission_id')
+      .where('facility_id', '=', facilityId)
+      .where('permission_id', 'in', permissionIds)
+      .execute();
+    if (ok.length !== new Set(permissionIds).size) throw forbidden('PermissionNotGrantable');
+  }
+
+  // Every permission involved: the granted ones and every active permission of each role.
+  if (roleIds.length || permissionIds.length) {
+    const involved = await tx
+      .selectFrom('permissions as p')
+      .leftJoin('facility_modules as fm', (j) => j.onRef('fm.module_id', '=', 'p.module_id').on('fm.facility_id', '=', facilityId))
+      .select(['p.id', 'p.module_id', 'fm.status'])
+      .where((eb) =>
+        eb.or([
+          ...(permissionIds.length ? [eb('p.id', 'in', permissionIds)] : []),
+          ...(roleIds.length
+            ? [eb('p.id', 'in', eb.selectFrom('role_permissions').select('permission_id').where('role_id', 'in', roleIds))]
+            : []),
+        ]),
+      )
+      .where('p.active', '=', true)
+      .execute();
+    if (involved.some((p) => p.module_id !== null && p.status !== 'Enabled')) throw forbidden('ModuleNotEnabled');
+  }
+}
+
+/**
+ * Roles whose role scope is Central or Facility (frontend "Super Admin" / "Facility Admin") carry
+ * administrative authority, which comes only from administrative_assignments (C5: ops script).
+ * They are never granted as ordinary facility roles.
+ */
+export async function refuseAdminRoles(tx: Tx, changes: { type: string; roleId?: string }[]): Promise<void> {
+  const roleIds = changes.flatMap((c) => (c.type === 'AddRole' && c.roleId ? [c.roleId] : []));
+  if (!roleIds.length) return;
+  const admin = await tx.selectFrom('roles').select('id').where('id', 'in', roleIds).where('role_scope', '<>', 'Service').executeTakeFirst();
+  if (admin) throw forbidden('AdminRoleNotAssignable');
 }

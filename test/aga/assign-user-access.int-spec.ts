@@ -44,6 +44,7 @@ describe('UC-AGA-02 Assign User Access (integration)', () => {
       const [r1, p1, p2] = [await h.fx.role(), await h.fx.permission(), await h.fx.permission()];
 
       const res = await svc.assignUserAccess(admin, {
+        reason: 'test reason',
         userId: u,
         facilityId: f,
         changes: [{ type: 'AssignToFacility' }, { type: 'AddRole', roleId: r1 }, { type: 'GrantPermission', permissionId: p1 }, { type: 'RevokePermission', permissionId: p2, reason: 'not needed' }],
@@ -51,10 +52,10 @@ describe('UC-AGA-02 Assign User Access (integration)', () => {
       expect(res).toMatchObject({ userId: u, facilityId: f, fulfilledRequestId: null });
       expect(await access(u, f)).toEqual({ roles: [r1], overrides: expect.arrayContaining([`Grant:${p1}`, `Revoke:${p2}`]) });
 
-      await svc.assignUserAccess(admin, { userId: u, facilityId: f, changes: [{ type: 'RemoveRole', roleId: r1 }, { type: 'RemoveOverride', permissionId: p2 }] });
+      await svc.assignUserAccess(admin, { reason: 'test reason', userId: u, facilityId: f, changes: [{ type: 'RemoveRole', roleId: r1 }, { type: 'RemoveOverride', permissionId: p2 }] });
       expect(await access(u, f)).toEqual({ roles: [], overrides: [`Grant:${p1}`] });
 
-      await svc.assignUserAccess(admin, { userId: u, facilityId: f, changes: [{ type: 'EndFacilityAssignment' }] });
+      await svc.assignUserAccess(admin, { reason: 'test reason', userId: u, facilityId: f, changes: [{ type: 'EndFacilityAssignment' }] });
       expect(await access(u, f)).toBeNull();
       expect((await h.pg.query(`SELECT count(*)::int AS n FROM assignment_permission_overrides o JOIN user_facilities uf ON uf.id = o.user_facility_id WHERE uf.user_id = $1 AND o.revoked_at IS NULL`, [u])).rows[0].n).toBe(0);
 
@@ -69,7 +70,7 @@ describe('UC-AGA-02 Assign User Access (integration)', () => {
       const u = await h.fx.user();
       const r = await h.fx.role();
       await expectUseCaseError(
-        svc.assignUserAccess(admin, { userId: u, facilityId: f, changes: [{ type: 'AssignToFacility' }, { type: 'AddRole', roleId: r }, { type: 'AddRole', roleId: r }] }),
+        svc.assignUserAccess(admin, { reason: 'test reason', userId: u, facilityId: f, changes: [{ type: 'AssignToFacility' }, { type: 'AddRole', roleId: r }, { type: 'AddRole', roleId: r }] }),
         'Conflict',
         'RoleAlreadyAssigned',
       );
@@ -81,15 +82,15 @@ describe('UC-AGA-02 Assign User Access (integration)', () => {
       const f = await h.fx.facility();
       const u = await h.fx.user();
       const r = await h.fx.role();
-      await expectUseCaseError(svc.assignUserAccess(admin, { userId: u, changes: [{ type: 'AssignToFacility' }] }), 'Forbidden', 'FacilityRequired');
-      await expectUseCaseError(svc.assignUserAccess(admin, { userId: u, facilityId: f, changes: [{ type: 'AddRole', roleId: r }] }), 'Conflict', 'NotAssignedToFacility');
-      await expectUseCaseError(svc.assignUserAccess(admin, { userId: await h.fx.user({ status: 'Deactivated' }), facilityId: f, changes: [{ type: 'AssignToFacility' }] }), 'Conflict', 'UserDeactivated');
-      await expectUseCaseError(svc.assignUserAccess(admin, { userId: u, facilityId: await h.fx.facility('Inactive'), changes: [{ type: 'AssignToFacility' }] }), 'Conflict', 'FacilityInactive');
-      await expectUseCaseError(svc.assignUserAccess(admin, { userId: admin.userId, facilityId: f, changes: [{ type: 'AssignToFacility' }] }), 'Forbidden', 'CannotChangeOwnAccess');
-      await expectUseCaseError(svc.assignUserAccess(admin, { userId: u, facilityId: f, changes: [] }), 'Invalid', 'InvalidInput');
-      await expectUseCaseError(svc.assignUserAccess(admin, { userId: u, facilityId: f, changes: [{ type: 'GrantAdminScope' }] }), 'Invalid', 'InvalidInput');
-      await expectUseCaseError(svc.assignUserAccess(admin, { userId: u, facilityId: f, changes: [{ type: 'AddRole', roleId: r, validUntil: '2000-01-01T00:00:00Z' }] }), 'Invalid', 'InvalidInput');
-      await expectUseCaseError(svc.assignUserAccess(await h.fx.plainUser(), { userId: u, facilityId: f, changes: [{ type: 'AssignToFacility' }] }), 'Forbidden', 'WrongActor');
+      await expectUseCaseError(svc.assignUserAccess(admin, { reason: 'test reason', userId: u, changes: [{ type: 'AssignToFacility' }] }), 'Forbidden', 'FacilityRequired');
+      await expectUseCaseError(svc.assignUserAccess(admin, { reason: 'test reason', userId: u, facilityId: f, changes: [{ type: 'AddRole', roleId: r }] }), 'Conflict', 'NotAssignedToFacility');
+      await expectUseCaseError(svc.assignUserAccess(admin, { reason: 'test reason', userId: await h.fx.user({ status: 'Deactivated' }), facilityId: f, changes: [{ type: 'AssignToFacility' }] }), 'Conflict', 'UserDeactivated');
+      await expectUseCaseError(svc.assignUserAccess(admin, { reason: 'test reason', userId: u, facilityId: await h.fx.facility('Inactive'), changes: [{ type: 'AssignToFacility' }] }), 'Conflict', 'FacilityInactive');
+      await expectUseCaseError(svc.assignUserAccess(admin, { reason: 'test reason', userId: admin.userId, facilityId: f, changes: [{ type: 'AssignToFacility' }] }), 'Forbidden', 'CannotChangeOwnAccess');
+      await expectUseCaseError(svc.assignUserAccess(admin, { reason: 'test reason', userId: u, facilityId: f, changes: [] }), 'Invalid', 'InvalidInput');
+      await expectUseCaseError(svc.assignUserAccess(admin, { reason: 'test reason', userId: u, facilityId: f, changes: [{ type: 'GrantAdminScope' }] }), 'Invalid', 'InvalidInput');
+      await expectUseCaseError(svc.assignUserAccess(admin, { reason: 'test reason', userId: u, facilityId: f, changes: [{ type: 'AddRole', roleId: r, validUntil: '2000-01-01T00:00:00Z' }] }), 'Invalid', 'InvalidInput');
+      await expectUseCaseError(svc.assignUserAccess(await h.fx.plainUser(), { reason: 'test reason', userId: u, facilityId: f, changes: [{ type: 'AssignToFacility' }] }), 'Forbidden', 'WrongActor');
     });
   });
 
@@ -97,7 +98,7 @@ describe('UC-AGA-02 Assign User Access (integration)', () => {
     it('onboards a user at their own facility with allowlisted access; the facility comes from their scope', async () => {
       const { fa, f, role, perm } = await facilitySetup();
       const u = await h.fx.user();
-      const res = await svc.assignUserAccess(fa, { userId: u, changes: [{ type: 'AssignToFacility' }, { type: 'AddRole', roleId: role }, { type: 'GrantPermission', permissionId: perm }] });
+      const res = await svc.assignUserAccess(fa, { reason: 'test reason', userId: u, changes: [{ type: 'AssignToFacility' }, { type: 'AddRole', roleId: role }, { type: 'GrantPermission', permissionId: perm }] });
       expect(res.facilityId).toBe(f);
       expect(await access(u, f)).toEqual({ roles: [role], overrides: [`Grant:${perm}`] });
     });
@@ -106,8 +107,13 @@ describe('UC-AGA-02 Assign User Access (integration)', () => {
       const { fa, f, mod, role, perm } = await facilitySetup();
       const other = await h.fx.facility();
       const u = await h.fx.user();
-      await svc.assignUserAccess(fa, { userId: u, changes: [{ type: 'AssignToFacility' }] });
+      await expectUseCaseError(svc.assignUserAccess(fa, { reason: 'test reason', userId: u, changes: [{ type: 'AssignToFacility' }] }), 'Forbidden', 'AtLeastOneRoleRequired');
+      h.direct.length = 0;
+      await svc.assignUserAccess(fa, { reason: 'test reason', userId: u, changes: [{ type: 'AssignToFacility' }, { type: 'AddRole', roleId: role }] });
 
+      const adminRole = await h.fx.role();
+      await h.pg.query(`UPDATE roles SET role_scope = 'Facility' WHERE id = $1`, [adminRole]);
+      await h.pg.query(`INSERT INTO facility_grantable_roles (facility_id, role_id, added_by) VALUES ($1, $2, $3)`, [f, adminRole, fa.userId]);
       const offRole = await h.fx.role();
       const offPerm = await h.fx.permission(mod);
       const disabledMod = await h.fx.module();
@@ -128,16 +134,16 @@ describe('UC-AGA-02 Assign User Access (integration)', () => {
         [{ userId: u, changes: [{ type: 'GrantPermission', permissionId: permNoModuleRow }] }, 'ModuleNotEnabled'],
         [{ userId: fa.userId, changes: [{ type: 'AssignToFacility' }] }, 'CannotChangeOwnAccess'],
         [{ userId: anotherAdmin, changes: [{ type: 'AssignToFacility' }] }, 'TargetIsAdministrator'],
-        [{ userId: u, changes: [{ type: 'RevokePermission', permissionId: perm }] }, 'ChangeNotAllowedForFacilityAdministrator'],
-        [{ userId: u, changes: [{ type: 'RemoveRole', roleId: role }] }, 'ChangeNotAllowedForFacilityAdministrator'],
+        [{ userId: u, changes: [{ type: 'AddRole', roleId: adminRole }] }, 'AdminRoleNotAssignable'],
+        [{ userId: u, changes: [{ type: 'RemoveRole', roleId: role }] }, 'AtLeastOneRoleRequired'],
         [{ userId: u, changes: [{ type: 'EndFacilityAssignment' }] }, 'ChangeNotAllowedForFacilityAdministrator'],
         [{ userId: u, changes: [{ type: 'AddRole', roleId: role }], sourceRequestId: '00000000-0000-7000-8000-000000000000' }, 'FulfilmentIsCentralOnly'],
         // One bad change spoils the batch: the allowlisted role is not added either.
-        [{ userId: u, changes: [{ type: 'AddRole', roleId: role }, { type: 'AddRole', roleId: offRole }] }, 'RoleNotGrantable'],
+        [{ userId: u, changes: [{ type: 'GrantPermission', permissionId: perm }, { type: 'AddRole', roleId: offRole }] }, 'RoleNotGrantable'],
       ];
-      for (const [input, code] of cases) await expectUseCaseError(svc.assignUserAccess(fa, input), 'Forbidden', code);
+      for (const [input, code] of cases) await expectUseCaseError(svc.assignUserAccess(fa, { reason: 'test reason', ...(input as object) }), 'Forbidden', code);
 
-      expect(await access(u, f)).toEqual({ roles: [], overrides: [] });
+      expect(await access(u, f)).toEqual({ roles: [role], overrides: [] });
       expect(await access(u, other)).toBeNull();
       const denied = h.direct.filter((r) => r.use_case_code === 'UC-AGA-02' && r.outcome === 'Denied' && r.actor.id === fa.userId);
       expect(denied.map((r) => r.reason)).toEqual(cases.map(([, c]) => c));
@@ -148,11 +154,11 @@ describe('UC-AGA-02 Assign User Access (integration)', () => {
       const a = await facilitySetup();
       const b = await facilitySetup();
       const u = await h.fx.user();
-      await svc.assignUserAccess(a.fa, { userId: u, changes: [{ type: 'AssignToFacility' }, { type: 'AddRole', roleId: a.role }] });
+      await svc.assignUserAccess(a.fa, { reason: 'test reason', userId: u, changes: [{ type: 'AssignToFacility' }, { type: 'AddRole', roleId: a.role }] });
       // B's admin cannot add A's role (not on B's allowlist), and the user is not assigned at B.
-      await expectUseCaseError(svc.assignUserAccess(b.fa, { userId: u, changes: [{ type: 'AddRole', roleId: a.role }] }), 'Forbidden', 'RoleNotGrantable');
-      await expectUseCaseError(svc.assignUserAccess(b.fa, { userId: u, changes: [{ type: 'AddRole', roleId: b.role }] }), 'Conflict', 'NotAssignedToFacility');
-      await expectUseCaseError(svc.assignUserAccess(a.fa, { userId: u, facilityId: b.f, changes: [{ type: 'AddRole', roleId: a.role }] }), 'Forbidden', 'WrongFacility');
+      await expectUseCaseError(svc.assignUserAccess(b.fa, { reason: 'test reason', userId: u, changes: [{ type: 'AddRole', roleId: a.role }] }), 'Forbidden', 'RoleNotGrantable');
+      await expectUseCaseError(svc.assignUserAccess(b.fa, { reason: 'test reason', userId: u, changes: [{ type: 'AddRole', roleId: b.role }] }), 'Conflict', 'NotAssignedToFacility');
+      await expectUseCaseError(svc.assignUserAccess(a.fa, { reason: 'test reason', userId: u, facilityId: b.f, changes: [{ type: 'AddRole', roleId: a.role }] }), 'Forbidden', 'WrongFacility');
       expect(await access(u, b.f)).toBeNull();
     });
   });
@@ -164,8 +170,9 @@ describe('UC-AGA-02 Assign User Access (integration)', () => {
       const status = opts.status ?? 'Approved';
       const id = (
         await h.pg.query(
-          `INSERT INTO access_requests (facility_id, request_type, requested_by, status, reviewed_by, reviewed_at)
-           VALUES ($1, $2, $3, $4::request_status, CASE WHEN $4::request_status <> 'Pending' THEN $5::uuid END, CASE WHEN $4::request_status <> 'Pending' THEN now() END) RETURNING id`,
+          `INSERT INTO access_requests (facility_id, request_type, requested_by, status, reviewed_by, reviewed_at, reviewer_note)
+           VALUES ($1, $2, $3, $4::request_status, CASE WHEN $4::request_status <> 'Pending' THEN $5::uuid END, CASE WHEN $4::request_status <> 'Pending' THEN now() END,
+                   CASE WHEN $4::request_status IN ('Rejected', 'ModifiedApproved') THEN 'reviewer reason' END) RETURNING id`,
           [f, opts.type ?? 'AccessChange', requester, status, reviewer],
         )
       ).rows[0].id as string;
@@ -189,13 +196,13 @@ describe('UC-AGA-02 Assign User Access (integration)', () => {
       const r = await h.fx.role();
       const id = await request(f, { items: [['AddRole', u, r, null]] });
 
-      const res = await svc.assignUserAccess(admin, { userId: u, facilityId: f, sourceRequestId: id, changes: [{ type: 'AddRole', roleId: r }] });
+      const res = await svc.assignUserAccess(admin, { reason: 'test reason', userId: u, facilityId: f, sourceRequestId: id, changes: [{ type: 'AddRole', roleId: r }] });
       expect(res.fulfilledRequestId).toBe(id);
       expect(await fulfilled(id)).toMatchObject({ fulfilled_by: admin.userId });
       expect((await h.pg.query(`SELECT source_request_id FROM access_assignments WHERE role_id = $1`, [r])).rows[0].source_request_id).toBe(id);
       expect((await h.outbox()).find((x) => x.request_id === id)).toMatchObject({ use_case_code: 'UC-AGA-02', outcome: 'Success' });
 
-      await expectUseCaseError(svc.assignUserAccess(admin, { userId: u, facilityId: f, sourceRequestId: id, changes: [{ type: 'RemoveRole', roleId: r }] }), 'Conflict', 'RequestAlreadyFulfilled');
+      await expectUseCaseError(svc.assignUserAccess(admin, { reason: 'test reason', userId: u, facilityId: f, sourceRequestId: id, changes: [{ type: 'RemoveRole', roleId: r }] }), 'Conflict', 'RequestAlreadyFulfilled');
     });
 
     it('fulfils an onboarding request for the proposed person, with AssignToFacility', async () => {
@@ -205,13 +212,13 @@ describe('UC-AGA-02 Assign User Access (integration)', () => {
       const u = await h.fx.user({ email });
       const r = await h.fx.role();
       const id = await request(f, { type: 'Onboarding', items: [['CreateUser', email, null, null], ['AddRole', null, r, null]] });
-      await svc.assignUserAccess(admin, { userId: u, facilityId: f, sourceRequestId: id, changes: [{ type: 'AssignToFacility' }, { type: 'AddRole', roleId: r }] });
+      await svc.assignUserAccess(admin, { reason: 'test reason', userId: u, facilityId: f, sourceRequestId: id, changes: [{ type: 'AssignToFacility' }, { type: 'AddRole', roleId: r }] });
       expect(await access(u, f)).toEqual({ roles: [r], overrides: [] });
       expect((await fulfilled(id)).fulfilled_at).not.toBeNull();
       // Someone else's account cannot be used to fulfil it.
       const id2 = await request(f, { type: 'Onboarding', items: [['CreateUser', `x-${email}`, null, null], ['AddRole', null, r, null]] });
       await expectUseCaseError(
-        svc.assignUserAccess(admin, { userId: await h.fx.user(), facilityId: f, sourceRequestId: id2, changes: [{ type: 'AssignToFacility' }, { type: 'AddRole', roleId: r }] }),
+        svc.assignUserAccess(admin, { reason: 'test reason', userId: await h.fx.user(), facilityId: f, sourceRequestId: id2, changes: [{ type: 'AssignToFacility' }, { type: 'AddRole', roleId: r }] }),
         'Forbidden',
         'RequestTargetMismatch',
       );
@@ -226,18 +233,18 @@ describe('UC-AGA-02 Assign User Access (integration)', () => {
       const change = [{ type: 'AddRole', roleId: r }];
       for (const status of ['Pending', 'Rejected']) {
         const id = await request(f, { status, items: [['AddRole', u, r, null]] });
-        await expectUseCaseError(svc.assignUserAccess(admin, { userId: u, facilityId: f, sourceRequestId: id, changes: change }), 'Conflict', 'RequestNotApproved');
+        await expectUseCaseError(svc.assignUserAccess(admin, { reason: 'test reason', userId: u, facilityId: f, sourceRequestId: id, changes: change }), 'Conflict', 'RequestNotApproved');
       }
       const elsewhere = await request(await h.fx.facility(), { items: [['AddRole', u, r, null]] });
-      await expectUseCaseError(svc.assignUserAccess(admin, { userId: u, facilityId: f, sourceRequestId: elsewhere, changes: change }), 'Forbidden', 'RequestForAnotherFacility');
+      await expectUseCaseError(svc.assignUserAccess(admin, { reason: 'test reason', userId: u, facilityId: f, sourceRequestId: elsewhere, changes: change }), 'Forbidden', 'RequestForAnotherFacility');
       const id = await request(f, { items: [['AddRole', u, r, null]] });
-      await expectUseCaseError(svc.assignUserAccess(admin, { userId: u, facilityId: f, sourceRequestId: id, changes: [{ type: 'AddRole', roleId: r2 }] }), 'Forbidden', 'RequestItemsMismatch');
+      await expectUseCaseError(svc.assignUserAccess(admin, { reason: 'test reason', userId: u, facilityId: f, sourceRequestId: id, changes: [{ type: 'AddRole', roleId: r2 }] }), 'Forbidden', 'RequestItemsMismatch');
       await expectUseCaseError(
-        svc.assignUserAccess(admin, { userId: u, facilityId: f, sourceRequestId: id, changes: [...change, { type: 'AddRole', roleId: r2 }] }),
+        svc.assignUserAccess(admin, { reason: 'test reason', userId: u, facilityId: f, sourceRequestId: id, changes: [...change, { type: 'AddRole', roleId: r2 }] }),
         'Forbidden',
         'RequestItemsMismatch',
       );
-      await expectUseCaseError(svc.assignUserAccess(admin, { userId: await h.fx.user(), facilityId: f, sourceRequestId: id, changes: change }), 'Forbidden', 'RequestTargetMismatch');
+      await expectUseCaseError(svc.assignUserAccess(admin, { reason: 'test reason', userId: await h.fx.user(), facilityId: f, sourceRequestId: id, changes: change }), 'Forbidden', 'RequestTargetMismatch');
       expect((await fulfilled(id)).fulfilled_at).toBeNull();
       expect(await access(u, f)).toEqual({ roles: [], overrides: [] });
     });
@@ -250,7 +257,7 @@ describe('UC-AGA-02 Assign User Access (integration)', () => {
     const r = await h.fx.role();
     await h.pg.query(`ALTER TABLE access_assignments ADD CONSTRAINT tmp_block CHECK (role_id <> '${r}') NOT VALID`);
     try {
-      await expect(svc.assignUserAccess(admin, { userId: u, facilityId: f, changes: [{ type: 'AssignToFacility' }, { type: 'AddRole', roleId: r }] })).rejects.toThrow(/tmp_block/);
+      await expect(svc.assignUserAccess(admin, { reason: 'test reason', userId: u, facilityId: f, changes: [{ type: 'AssignToFacility' }, { type: 'AddRole', roleId: r }] })).rejects.toThrow(/tmp_block/);
     } finally {
       await h.pg.query(`ALTER TABLE access_assignments DROP CONSTRAINT tmp_block`);
     }
