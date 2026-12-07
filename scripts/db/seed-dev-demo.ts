@@ -138,7 +138,15 @@ export async function seedDevDemo(db: ClientBase, opts: { userPassword?: string;
 
     const passwordHash = opts.userPassword ? await hash(opts.userPassword, { type: 2 }) : null;
     for (const p of PEOPLE) {
-      if (await one(`SELECT id FROM users WHERE email = $1`, [p.email])) continue;
+      const found = await one(`SELECT id FROM users WHERE email = $1`, [p.email]);
+      if (found) {
+        // A later run with DEV_SEED_USER_PASSWORD set gives existing demo people (not Pending) a password.
+        if (passwordHash && p.status !== 'PendingActivation') {
+          const added = await db.query(`INSERT INTO user_credentials (user_id, password_hash) VALUES ($1, $2) ON CONFLICT (user_id) DO NOTHING`, [found.id, passwordHash]);
+          if (added.rowCount) log(`password set for ${p.email}`);
+        }
+        continue;
+      }
       const display = `${p.first} ${p.middle} ${p.last}`;
       const user = (await one(
         `INSERT INTO users (email, display_name, first_name, middle_name, last_name, sex, designation, employer, status, deactivated_at,
