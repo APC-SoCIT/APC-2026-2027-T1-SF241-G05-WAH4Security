@@ -52,7 +52,7 @@ describe('UC-AGA-04 Review Facility User Onboarding Request (integration)', () =
     const addRole = (await items(requestId)).find((i) => i.action === 'AddRole')!;
     const before = await totals();
 
-    await svc.reviewFacilityUserOnboardingRequest(admin, {
+    await svc.reviewFacilityUserOnboardingRequest(admin, { note: 'test reason',
       requestId,
       decision: 'ModifiedApproved',
       excludeItemIds: [addRole.id],
@@ -75,13 +75,14 @@ describe('UC-AGA-04 Review Facility User Onboarding Request (integration)', () =
     const { requestId } = await pending([r]);
     const create = (await items(requestId)).find((i) => i.action === 'CreateUser')!;
     const cases: [unknown, string][] = [
-      [{ requestId, decision: 'ModifiedApproved' }, 'ModificationRequired'],
+      [{ requestId, decision: 'ModifiedApproved', note: 'why' }, 'ModificationRequired'],
+      [{ requestId, decision: 'Rejected' }, 'ReasonRequired'],
       [{ requestId, decision: 'Approved', addItems: [{ action: 'AddRole', roleId: await h.fx.role() }] }, 'ModificationsOnlyWithModifiedApproved'],
-      [{ requestId, decision: 'ModifiedApproved', excludeItemIds: [create.id] }, 'CannotExcludeCreateUser'],
-      [{ requestId, decision: 'ModifiedApproved', excludeItemIds: ['00000000-0000-7000-8000-000000000000'] }, 'ItemNotInRequest'],
-      [{ requestId, decision: 'ModifiedApproved', addItems: [{ action: 'AddRole', roleId: r }] }, 'DuplicateItem'],
+      [{ requestId, decision: 'ModifiedApproved', note: 'why', excludeItemIds: [create.id] }, 'CannotExcludeCreateUser'],
+      [{ requestId, decision: 'ModifiedApproved', note: 'why', excludeItemIds: ['00000000-0000-7000-8000-000000000000'] }, 'ItemNotInRequest'],
+      [{ requestId, decision: 'ModifiedApproved', note: 'why', addItems: [{ action: 'AddRole', roleId: r }] }, 'DuplicateItem'],
       [{ requestId, decision: 'Maybe' }, 'InvalidInput'],
-      [{ requestId, decision: 'ModifiedApproved', addItems: [{ action: 'CreateUser' }] }, 'InvalidInput'],
+      [{ requestId, decision: 'ModifiedApproved', note: 'why', addItems: [{ action: 'CreateUser' }] }, 'InvalidInput'],
     ];
     for (const [input, code] of cases) await expectUseCaseError(svc.reviewFacilityUserOnboardingRequest(admin, input), 'Invalid', code);
     expect((await req(requestId)).status).toBe('Pending');
@@ -91,7 +92,7 @@ describe('UC-AGA-04 Review Facility User Onboarding Request (integration)', () =
   it('never overwrites a decided request: a second review gets RequestNoLongerPending', async () => {
     const [a1, a2] = [await h.fx.central(), await h.fx.central()];
     const { requestId } = await pending();
-    await svc.reviewFacilityUserOnboardingRequest(a1, { requestId, decision: 'Rejected' });
+    await svc.reviewFacilityUserOnboardingRequest(a1, { note: 'test reason', requestId, decision: 'Rejected' });
     await expectUseCaseError(svc.reviewFacilityUserOnboardingRequest(a2, { requestId, decision: 'Approved' }), 'Conflict', 'RequestNoLongerPending');
     expect(await req(requestId)).toMatchObject({ status: 'Rejected', reviewed_by: a1.userId });
   });
@@ -101,7 +102,7 @@ describe('UC-AGA-04 Review Facility User Onboarding Request (integration)', () =
     const { requestId } = await pending();
     const results = await Promise.allSettled([
       svc.reviewFacilityUserOnboardingRequest(a1, { requestId, decision: 'Approved' }),
-      svc.reviewFacilityUserOnboardingRequest(a2, { requestId, decision: 'Rejected' }),
+      svc.reviewFacilityUserOnboardingRequest(a2, { note: 'test reason', requestId, decision: 'Rejected' }),
     ]);
     expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
     expect(results.find((r) => r.status === 'rejected')).toMatchObject({ reason: { code: 'RequestNoLongerPending' } });

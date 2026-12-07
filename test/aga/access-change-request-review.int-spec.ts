@@ -117,7 +117,7 @@ describe('UC-AGA-05 / UC-AGA-06 Access change requests (integration)', () => {
       expect(await access(s.uf)).toEqual(before);
 
       const assign = h.get(AccessAssignmentService);
-      await assign.assignUserAccess(admin, {
+      await assign.assignUserAccess(admin, { reason: 'test reason',
         userId: s.u,
         facilityId: s.fa.facilityId,
         sourceRequestId: s.requestId,
@@ -131,7 +131,7 @@ describe('UC-AGA-05 / UC-AGA-06 Access change requests (integration)', () => {
       const admin = await h.fx.central();
       const s = await pending();
       const remove = (await items(s.requestId)).find((i) => i.action === 'RemoveRole')!;
-      await review.reviewFacilityUserAccessChangeRequest(admin, {
+      await review.reviewFacilityUserAccessChangeRequest(admin, { note: 'test reason',
         requestId: s.requestId,
         decision: 'ModifiedApproved',
         excludeItemIds: [remove.id],
@@ -149,19 +149,20 @@ describe('UC-AGA-05 / UC-AGA-06 Access change requests (integration)', () => {
       const s = await pending();
       const all = await items(s.requestId);
       const cases: [unknown, string][] = [
-        [{ requestId: s.requestId, decision: 'ModifiedApproved' }, 'ModificationRequired'],
+        [{ requestId: s.requestId, decision: 'ModifiedApproved', note: 'why' }, 'ModificationRequired'],
+        [{ requestId: s.requestId, decision: 'Rejected' }, 'ReasonRequired'],
         [{ requestId: s.requestId, decision: 'Approved', excludeItemIds: [all[0]!.id] }, 'ModificationsOnlyWithModifiedApproved'],
-        [{ requestId: s.requestId, decision: 'ModifiedApproved', excludeItemIds: all.map((i) => i.id) }, 'NoItemsLeft'],
-        [{ requestId: s.requestId, decision: 'ModifiedApproved', excludeItemIds: ['00000000-0000-7000-8000-000000000000'] }, 'ItemNotInRequest'],
-        [{ requestId: s.requestId, decision: 'ModifiedApproved', addItems: [{ action: 'AddRole', roleId: s.r2 }] }, 'DuplicateItem'],
+        [{ requestId: s.requestId, decision: 'ModifiedApproved', note: 'why', excludeItemIds: all.map((i) => i.id) }, 'NoItemsLeft'],
+        [{ requestId: s.requestId, decision: 'ModifiedApproved', note: 'why', excludeItemIds: ['00000000-0000-7000-8000-000000000000'] }, 'ItemNotInRequest'],
+        [{ requestId: s.requestId, decision: 'ModifiedApproved', note: 'why', addItems: [{ action: 'AddRole', roleId: s.r2 }] }, 'DuplicateItem'],
       ];
       for (const [input, code] of cases) await expectUseCaseError(review.reviewFacilityUserAccessChangeRequest(a1, input), 'Invalid', code);
-      await expectUseCaseError(review.reviewFacilityUserAccessChangeRequest(a1, { requestId: s.requestId, decision: 'ModifiedApproved', addItems: [{ action: 'AddRole', roleId: s.r1 }] }), 'Conflict', 'RoleAlreadyAssigned');
+      await expectUseCaseError(review.reviewFacilityUserAccessChangeRequest(a1, { note: 'test reason', requestId: s.requestId, decision: 'ModifiedApproved', addItems: [{ action: 'AddRole', roleId: s.r1 }] }), 'Conflict', 'RoleAlreadyAssigned');
       await expectUseCaseError(review.reviewFacilityUserAccessChangeRequest(s.fa, { requestId: s.requestId, decision: 'Approved' }), 'Forbidden', 'WrongActor');
 
       const results = await Promise.allSettled([
         review.reviewFacilityUserAccessChangeRequest(a1, { requestId: s.requestId, decision: 'Approved' }),
-        review.reviewFacilityUserAccessChangeRequest(a2, { requestId: s.requestId, decision: 'Rejected' }),
+        review.reviewFacilityUserAccessChangeRequest(a2, { note: 'test reason', requestId: s.requestId, decision: 'Rejected' }),
       ]);
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
       expect(results.find((r) => r.status === 'rejected')).toMatchObject({ reason: { code: 'RequestNoLongerPending' } });

@@ -56,6 +56,8 @@ export class AccessChangeReviewService {
         const actor = await loadActor(tx, caller);
         requireActor(actor, 'CentralAdministrator');
         const cmd = parseInput(reviewSchema, input);
+        // Frontend (chk_gr_reason_required): a reason is required to approve with changes or reject.
+        if (cmd.decision !== 'Approved' && !cmd.note) throw invalid('ReasonRequired', ['note']);
 
         const req = await tx
           .selectFrom('access_requests')

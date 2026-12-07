@@ -2,9 +2,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditService } from '../../common/audit/audit.service';
 import { DATABASE, type Database } from '../../common/database/database';
+import { cancelPendingRequest } from '../../common/use-case/cancel-request';
 import { loadActor, requireActor, type UserCaller } from '../../common/use-case/caller';
-import { conflict } from '../../common/use-case/errors';
-import { parseInput, runUseCase, uuid } from '../../common/use-case/run-use-case';
+import { conflict, notFound } from '../../common/use-case/errors';
+import { parseInput, rawId, runUseCase, uuid } from '../../common/use-case/run-use-case';
 import { requireActive } from './catalog-checks';
 
 const ids = z.array(uuid()).max(50).default([]);
@@ -18,6 +19,8 @@ const submitSchema = z
     reason: z.string().trim().min(1).max(2000).optional(),
   })
   .strict();
+
+const cancelSchema = z.object({ requestId: uuid() }).strict();
 
 @Injectable()
 export class OnboardingRequestService {
@@ -96,6 +99,43 @@ export class OnboardingRequestService {
             request_id: request.id,
             before: null,
             after: { ...request, request_type: 'Onboarding', proposed_email: cmd.email, items },
+          },
+        };
+      },
+    );
+  }
+
+  /**
+   * UC-AGA-03, cancel: the Facility Admin who submitted a Pending request withdraws it (frontend
+   * "Cancel the request"). Nothing else changes; the request stays on record as Cancelled.
+   */
+  cancelFacilityUserOnboardingRequest(caller: UserCaller, input: unknown): Promise<{ requestId: string; status: 'Cancelled' }> {
+    return runUseCase<{ requestId: string; status: 'Cancelled' }>(
+      { db: this.db, audit: this.audit },
+      {
+        useCase: 'UC-AGA-03',
+        action: 'CancelFacilityUserOnboardingRequest',
+        actor: { type: 'User', id: caller.userId },
+        client: caller.client,
+        target: { type: 'access_request', id: rawId(input, 'requestId') },
+      },
+      async (tx, ctx) => {
+        const actor = await loadActor(tx, caller);
+        requireActor(actor, 'FacilityAdministrator');
+        ctx.setActor({ type: 'User', id: actor.userId }, actor.adminFacilityId);
+        const cmd = parseInput(cancelSchema, input);
+        const r = await cancelPendingRequest(tx, 'access_requests', cmd.requestId, actor.userId, (row) => {
+          if (row.facility_id !== actor.adminFacilityId || row.request_type !== 'Onboarding') throw notFound('RequestNotFound');
+        });
+        return {
+          result: { requestId: cmd.requestId, status: 'Cancelled' },
+          audit: {
+            target: { type: 'access_request', id: cmd.requestId },
+            facility_id: r.facilityId,
+            session_id: actor.sessionId,
+            request_id: cmd.requestId,
+            before: r.before,
+            after: r.after,
           },
         };
       },

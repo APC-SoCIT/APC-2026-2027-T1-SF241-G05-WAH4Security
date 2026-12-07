@@ -2,14 +2,17 @@ import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
 import { AuditService } from '../../common/audit/audit.service';
 import { DATABASE, type Database } from '../../common/database/database';
+import { cancelPendingRequest } from '../../common/use-case/cancel-request';
 import { loadActor, requireActor, type UserCaller } from '../../common/use-case/caller';
 import { conflict, notFound } from '../../common/use-case/errors';
-import { parseInput, runUseCase, uuid } from '../../common/use-case/run-use-case';
+import { parseInput, rawId, runUseCase, uuid } from '../../common/use-case/run-use-case';
 import { availabilityStatus } from './module-availability.service';
 
 const requestSchema = z
-  .object({ moduleId: uuid(), requestedStatus: availabilityStatus, reason: z.string().trim().min(1).max(2000).optional() })
+  .object({ moduleId: uuid(), requestedStatus: availabilityStatus, /** Required: frontend "Tell us why". */ reason: z.string().trim().min(1).max(2000) })
   .strict();
+
+const cancelSchema = z.object({ requestId: uuid() }).strict();
 
 @Injectable()
 export class ModuleChangeRequestService {
@@ -68,7 +71,7 @@ export class ModuleChangeRequestService {
 
         const after = await tx
           .insertInto('module_change_requests')
-          .values({ facility_id: facilityId, module_id: cmd.moduleId, requested_status: cmd.requestedStatus, requested_by: actor.userId, reason: cmd.reason ?? null })
+          .values({ facility_id: facilityId, module_id: cmd.moduleId, requested_status: cmd.requestedStatus, requested_by: actor.userId, reason: cmd.reason })
           .returning(['id', 'module_id', 'requested_status', 'status', 'reason', 'submitted_at'])
           .executeTakeFirstOrThrow();
         return {
@@ -80,6 +83,43 @@ export class ModuleChangeRequestService {
             request_id: after.id,
             before: { current_status: current?.status ?? null },
             after,
+          },
+        };
+      },
+    );
+  }
+
+  /**
+   * UC-FMG-04, cancel: the Facility Admin who submitted a Pending request withdraws it (frontend
+   * "Cancel the request"). Nothing else changes; the request stays on record as Cancelled.
+   */
+  cancelFacilityModuleChangeRequest(caller: UserCaller, input: unknown): Promise<{ requestId: string; status: 'Cancelled' }> {
+    return runUseCase<{ requestId: string; status: 'Cancelled' }>(
+      { db: this.db, audit: this.audit },
+      {
+        useCase: 'UC-FMG-04',
+        action: 'CancelFacilityModuleChangeRequest',
+        actor: { type: 'User', id: caller.userId },
+        client: caller.client,
+        target: { type: 'module_change_request', id: rawId(input, 'requestId') },
+      },
+      async (tx, ctx) => {
+        const actor = await loadActor(tx, caller);
+        requireActor(actor, 'FacilityAdministrator');
+        ctx.setActor({ type: 'User', id: actor.userId }, actor.adminFacilityId);
+        const cmd = parseInput(cancelSchema, input);
+        const r = await cancelPendingRequest(tx, 'module_change_requests', cmd.requestId, actor.userId, (row) => {
+          if (row.facility_id !== actor.adminFacilityId) throw notFound('RequestNotFound');
+        });
+        return {
+          result: { requestId: cmd.requestId, status: 'Cancelled' },
+          audit: {
+            target: { type: 'module_change_request', id: cmd.requestId },
+            facility_id: r.facilityId,
+            session_id: actor.sessionId,
+            request_id: cmd.requestId,
+            before: r.before,
+            after: r.after,
           },
         };
       },
