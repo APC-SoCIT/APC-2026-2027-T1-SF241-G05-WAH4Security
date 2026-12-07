@@ -150,6 +150,22 @@ describe('UC-AGA-02 Assign User Access (integration)', () => {
       expect(denied.every((r) => r.facility_id === f || r.reason === 'WrongFacility')).toBe(true);
     });
 
+    it('removes access at their facility (frontend rule): role removal and Revoke keep at least one role; a Revoke cannot be lifted; reason required', async () => {
+      const { fa, f, role, perm } = await facilitySetup();
+      const second = await h.fx.role();
+      await h.pg.query(`INSERT INTO facility_grantable_roles (facility_id, role_id, added_by) VALUES ($1, $2, $3)`, [f, second, fa.userId]);
+      const u = await h.fx.user();
+      await svc.assignUserAccess(fa, { reason: 'joined', userId: u, changes: [{ type: 'AssignToFacility' }, { type: 'AddRole', roleId: role }, { type: 'AddRole', roleId: second }] });
+
+      await expectUseCaseError(svc.assignUserAccess(fa, { userId: u, changes: [{ type: 'RemoveRole', roleId: second }] }), 'Invalid', 'InvalidInput');
+      await svc.assignUserAccess(fa, { reason: 'changed duties', userId: u, changes: [{ type: 'RemoveRole', roleId: second }, { type: 'RevokePermission', permissionId: perm, reason: 'not needed' }] });
+      expect(await access(u, f)).toEqual({ roles: [role], overrides: [`Revoke:${perm}`] });
+      await expectUseCaseError(svc.assignUserAccess(fa, { reason: 'x', userId: u, changes: [{ type: 'RemoveOverride', permissionId: perm }] }), 'Forbidden');
+      await expectUseCaseError(svc.assignUserAccess(fa, { reason: 'x', userId: u, changes: [{ type: 'RemoveRole', roleId: role }] }), 'Forbidden', 'AtLeastOneRoleRequired');
+      await expectUseCaseError(svc.assignUserAccess(fa, { reason: 'x', userId: u, changes: [{ type: 'EndFacilityAssignment' }] }), 'Forbidden', 'ChangeNotAllowedForFacilityAdministrator');
+      expect((await h.outbox()).filter((r) => r.use_case_code === 'UC-AGA-02' && r.target?.id === u).at(-1)).toMatchObject({ after: { reason: 'changed duties' } });
+    });
+
     it('cross-facility: access granted at Facility A gives the Facility Administrator of B nothing to act on, and A cannot act at B', async () => {
       const a = await facilitySetup();
       const b = await facilitySetup();
