@@ -70,6 +70,18 @@ describe('UC-IAL-02 Change User Account Status (integration)', () => {
     await expectUseCaseError(svc.changeUserAccountStatus(fa, { userId: target, status: 'Active' }), 'Invalid', 'InvalidInput');
   });
 
+  it('Pending Activation: can only be Deactivated; reactivating an account that never set a password returns it to Pending Activation', async () => {
+    const admin = await h.fx.central();
+    const pending = (await h.pg.query(`INSERT INTO users (email, display_name, status) VALUES ($1, 'P', 'PendingActivation') RETURNING id`, [`pend-${Date.now()}@example.org`])).rows[0].id;
+    for (const s of ['Active', 'Inactive']) {
+      await expectUseCaseError(svc.changeUserAccountStatus(admin, { reason: 'x', userId: pending, status: s }), 'Conflict', 'AccountPendingActivation');
+    }
+    await svc.changeUserAccountStatus(admin, { reason: 'never joined', userId: pending, status: 'Deactivated' });
+    expect((await status(pending)).status).toBe('Deactivated');
+    await svc.changeUserAccountStatus(admin, { reason: 'joining after all', userId: pending, status: 'Active' });
+    expect((await status(pending)).status).toBe('PendingActivation');
+  });
+
   it('rejects an ended session', async () => {
     const admin = await h.fx.central();
     await h.pg.query(`UPDATE user_sessions SET revoked_at = now(), revoke_reason = 'x' WHERE id = $1`, [admin.sessionId]);

@@ -80,12 +80,16 @@ export class AccountStatusService {
           .executeTakeFirst();
         if (!before) throw notFound('UserNotFound');
         if (before.status === cmd.status) throw conflict('StatusUnchanged');
+        if (before.status === 'PendingActivation' && cmd.status !== 'Deactivated') throw conflict('AccountPendingActivation');
 
         const deactivating = cmd.status === 'Deactivated';
+        // Someone who never set a password goes back to waiting for activation, not to Active.
+        const hasCredential = !!(await tx.selectFrom('user_credentials').select('user_id').where('user_id', '=', cmd.userId).executeTakeFirst());
+        const next: AccountStatus = !deactivating && !hasCredential ? 'PendingActivation' : cmd.status;
         const after = await tx
           .updateTable('users')
           .set({
-            status: cmd.status,
+            status: next,
             status_changed_at: sql`now()`,
             status_changed_by: actor.userId,
             deactivated_at: deactivating ? sql`now()` : null,
