@@ -7,6 +7,7 @@ import type { AccountStatus } from '../common/database/db.types';
 import { loadActor, requireActor, SYSTEM, type SystemCaller, type UserCaller } from '../common/use-case/caller';
 import { conflict, forbidden, notFound } from '../common/use-case/errors';
 import { parseInput, rawId, runUseCase, uuid } from '../common/use-case/run-use-case';
+import { requireAffiliatedAt } from './activation.service';
 
 /** Decision 10: Active accounts go Inactive after 51 consecutive days without a successful login. */
 export const INACTIVITY_DAYS = 51;
@@ -15,7 +16,8 @@ const changeSchema = z
   .object({
     userId: uuid(),
     status: z.enum(['Active', 'Inactive', 'Deactivated']),
-    reason: z.string().trim().min(1).max(500).optional(),
+    /** Required (frontend: every status change asks for a reason, kept with who and when). */
+    reason: z.string().trim().min(1).max(500),
   })
   .strict();
 export type ChangeUserAccountStatusInput = z.infer<typeof changeSchema>;
@@ -28,11 +30,19 @@ export class AccountStatusService {
   ) {}
 
   /**
-   * UC-IAL-02 Change User Account Status. Actor: WAH Central Administrator.
+   * UC-IAL-02 Change User Account Status. Actors: Super Admin (WAH Central Administrator), and a
+   * Facility Admin for people with access at their own facility (frontend: the Facility Admin's
+   * access page offers Deactivate / Reactivate account).
    *
-   * Moves an account between Active, Inactive and Deactivated. Deactivating ends all of the user's
-   * live sessions in the same transaction (CLAUDE.md "Data and lifecycle"); reactivating clears
-   * the deactivation fields. Accounts are never deleted.
+   * Moves an account between Active, Inactive and Deactivated, with a required reason.
+   * Deactivating ends all of the user's live sessions in the same transaction (CLAUDE.md "Data and
+   * lifecycle"); reactivating clears the deactivation fields. Accounts are never deleted.
+   * A Pending Activation account can only be Deactivated; reactivating an account that never set a
+   * password returns it to Pending Activation (its activation link can then be resent).
+   *
+   * Facility Admin caller: the person must have live access at their facility and hold no admin
+   * scope. TODO(open-question): deactivation is account-wide, so it also ends the person's access at
+   * other facilities; the frontend allows it, the lead developers should confirm.
    *
    * Conservative interim rule (TODO(account-status)): an administrator cannot change their own
    * status. This also guarantees the acting Central Administrator remains, so the last one can
@@ -50,10 +60,17 @@ export class AccountStatusService {
       },
       async (tx, ctx) => {
         const actor = await loadActor(tx, caller);
-        requireActor(actor, 'CentralAdministrator');
+        const kind = requireActor(actor, 'CentralAdministrator', 'FacilityAdministrator');
+        const facilityId = kind === 'FacilityAdministrator' ? actor.adminFacilityId! : null;
+        ctx.setActor({ type: 'User', id: actor.userId }, facilityId);
         const cmd = parseInput(changeSchema, input);
         ctx.setTarget({ type: 'user', id: cmd.userId });
         if (cmd.userId === actor.userId) throw forbidden('CannotChangeOwnStatus');
+        if (facilityId) {
+          await requireAffiliatedAt(tx, cmd.userId, facilityId);
+          const admin = await tx.selectFrom('administrative_assignments').select('id').where('user_id', '=', cmd.userId).where('revoked_at', 'is', null).executeTakeFirst();
+          if (admin) throw forbidden('TargetIsAdministrator');
+        }
 
         const before = await tx
           .selectFrom('users')
@@ -95,9 +112,10 @@ export class AccountStatusService {
           result: { userId: after.id, status: after.status },
           audit: {
             target: { type: 'user', id: cmd.userId },
+            facility_id: facilityId,
             session_id: actor.sessionId,
             before,
-            after: { ...after, ended_session_ids: ended.map((s) => s.id), reason: cmd.reason ?? null },
+            after: { ...after, ended_session_ids: ended.map((s) => s.id), reason: cmd.reason },
           },
         };
       },

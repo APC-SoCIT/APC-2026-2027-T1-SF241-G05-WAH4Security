@@ -33,7 +33,7 @@ const completeSchema = z
 type Client = { ip: string | null; userAgent: string | null };
 
 /** Reasons that must look exactly like success to the requester (no user enumeration). */
-const SILENT = new Set(['UnknownEmail', 'AccountDeactivated', 'NoMobileNumber', 'RecoveryRateLimited']);
+const SILENT = new Set(['UnknownEmail', 'AccountDeactivated', 'AccountPendingActivation', 'NoMobileNumber', 'RecoveryRateLimited']);
 
 @Injectable()
 export class RecoveryService {
@@ -69,6 +69,8 @@ export class RecoveryService {
           ctx.setActor({ type: 'User', id: user.id });
           ctx.setTarget({ type: 'user', id: user.id, email: cmd.email });
           if (user.status === 'Deactivated') throw forbidden('AccountDeactivated');
+          // A new account sets its first password with its activation link, never by recovery.
+          if (user.status === 'PendingActivation') throw forbidden('AccountPendingActivation');
           const destination = cmd.channel === 'Email' ? user.email : user.mobile_number;
           if (!destination) throw forbidden('NoMobileNumber');
 
@@ -133,8 +135,9 @@ export class RecoveryService {
    * Checks the code against an open, unexpired challenge. A wrong code uses up an attempt (committed);
    * the last attempt closes the challenge. Any problem answers the same `InvalidOrExpiredCode`.
    * On success: new argon2id password, lockout cleared (this is how a locked-out user recovers),
-   * challenge consumed, and every session of the user ended. For an account created by UC-IAL-01
-   * (no credential yet) this is how the person sets their first password (TODO(initial-credential)).
+   * challenge consumed, and every session of the user ended. Accounts created by UC-IAL-01 are
+   * Pending Activation and set their first password with their activation link instead
+   * (ActivationService); recovery refuses them like an unknown email.
    */
   completeAccountRecovery(input: unknown, client?: Client): Promise<{ userId: string }> {
     return runUseCase<{ userId: string }>(
@@ -159,7 +162,7 @@ export class RecoveryService {
           .executeTakeFirst();
         if (!ch) throw forbidden('InvalidOrExpiredCode');
         ctx.setActor({ type: 'User', id: ch.user_id });
-        if (!ch.open || ch.status === 'Deactivated') throw forbidden('InvalidOrExpiredCode');
+        if (!ch.open || (ch.status !== 'Active' && ch.status !== 'Inactive')) throw forbidden('InvalidOrExpiredCode');
 
         if (!(await verify(ch.code_hash, cmd.code).catch(() => false))) {
           const attempts = ch.attempts + 1;
@@ -182,7 +185,7 @@ export class RecoveryService {
           .insertInto('user_credentials')
           .values({ user_id: ch.user_id, password_hash: passwordHash })
           .onConflict((oc) =>
-            oc.column('user_id').doUpdateSet({ password_hash: passwordHash, password_changed_at: sql`now()`, failed_attempts: 0, locked_until: null }),
+            oc.column('user_id').doUpdateSet({ password_hash: passwordHash, password_changed_at: sql`now()`, failed_attempts: 0, lockout_count: 0, locked_until: null }),
           )
           .execute();
         await tx.updateTable('users').set({ sessions_valid_after: sql`now()`, updated_at: sql`now()` }).where('id', '=', ch.user_id).execute();

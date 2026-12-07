@@ -36,44 +36,57 @@ describe('UC-IAL-02 Change User Account Status (integration)', () => {
   it('reactivates a Deactivated account and clears the deactivation fields', async () => {
     const admin = await h.fx.central();
     const target = await h.fx.user({ status: 'Deactivated' });
-    await svc.changeUserAccountStatus(admin, { userId: target, status: 'Active' });
+    await svc.changeUserAccountStatus(admin, { reason: 'test reason', userId: target, status: 'Active' });
     expect(await status(target)).toMatchObject({ status: 'Active', deactivated_at: null, deactivated_by: null });
   });
 
-  it('rejects the wrong actor: Facility Administrator, plain user, and app sessions', async () => {
+  it('rejects the wrong actor: plain user and app sessions; a Facility Administrator only for non-admins at their facility', async () => {
     const target = await h.fx.user();
     const fa = await h.fx.facilityAdmin();
-    await expectUseCaseError(svc.changeUserAccountStatus(fa, { userId: target, status: 'Inactive' }), 'Forbidden', 'WrongActor');
-    await expectUseCaseError(svc.changeUserAccountStatus(await h.fx.plainUser(), { userId: target, status: 'Inactive' }), 'Forbidden', 'WrongActor');
+    await expectUseCaseError(svc.changeUserAccountStatus(fa, { reason: 'test reason', userId: target, status: 'Inactive' }), 'Forbidden', 'UserNotAtYourFacility');
+    await expectUseCaseError(svc.changeUserAccountStatus(await h.fx.plainUser(), { reason: 'test reason', userId: target, status: 'Inactive' }), 'Forbidden', 'WrongActor');
     const c = await h.fx.user();
     await h.fx.scope(c, 'Central');
     const appSession = await h.fx.session(c, { serviceId: await h.fx.service() });
-    await expectUseCaseError(svc.changeUserAccountStatus(appSession, { userId: target, status: 'Inactive' }), 'Forbidden', 'AppSessionNotAllowed');
+    await expectUseCaseError(svc.changeUserAccountStatus(appSession, { reason: 'test reason', userId: target, status: 'Inactive' }), 'Forbidden', 'AppSessionNotAllowed');
     expect((await status(target)).status).toBe('Active');
     expect(h.direct.filter((r) => r.target?.id === target).map((r) => [r.outcome, r.reason])).toEqual([
-      ['Denied', 'WrongActor'],
+      ['Denied', 'UserNotAtYourFacility'],
       ['Denied', 'WrongActor'],
       ['Denied', 'AppSessionNotAllowed'],
     ]);
   });
 
+  it('lets a Facility Administrator change the status of a person at their facility (not another administrator); audited with the facility', async () => {
+    const fa = await h.fx.facilityAdmin();
+    const target = await h.fx.user();
+    await h.fx.affiliate(target, fa.facilityId);
+    await svc.changeUserAccountStatus(fa, { reason: 'left the facility', userId: target, status: 'Deactivated' });
+    expect((await status(target)).status).toBe('Deactivated');
+    expect((await h.outbox()).find((x) => x.use_case_code === 'UC-IAL-02' && x.target?.id === target)).toMatchObject({ facility_id: fa.facilityId, outcome: 'Success' });
+
+    const otherAdmin = await h.fx.facilityAdmin(fa.facilityId);
+    await expectUseCaseError(svc.changeUserAccountStatus(fa, { reason: 'x', userId: otherAdmin.userId, status: 'Inactive' }), 'Forbidden');
+    await expectUseCaseError(svc.changeUserAccountStatus(fa, { userId: target, status: 'Active' }), 'Invalid', 'InvalidInput');
+  });
+
   it('rejects an ended session', async () => {
     const admin = await h.fx.central();
     await h.pg.query(`UPDATE user_sessions SET revoked_at = now(), revoke_reason = 'x' WHERE id = $1`, [admin.sessionId]);
-    await expectUseCaseError(svc.changeUserAccountStatus(admin, { userId: await h.fx.user(), status: 'Inactive' }), 'Unauthenticated');
+    await expectUseCaseError(svc.changeUserAccountStatus(admin, { reason: 'test reason', userId: await h.fx.user(), status: 'Inactive' }), 'Unauthenticated');
   });
 
   it('rejects invalid input, unknown users, no-op changes and self-changes', async () => {
     const admin = await h.fx.central();
-    await expectUseCaseError(svc.changeUserAccountStatus(admin, { userId: 'nope', status: 'Frozen' }), 'Invalid', 'InvalidInput');
-    await expectUseCaseError(svc.changeUserAccountStatus(admin, { userId: (await h.fx.user()), status: 'Active', extra: 1 }), 'Invalid');
+    await expectUseCaseError(svc.changeUserAccountStatus(admin, { reason: 'test reason', userId: 'nope', status: 'Frozen' }), 'Invalid', 'InvalidInput');
+    await expectUseCaseError(svc.changeUserAccountStatus(admin, { reason: 'test reason', userId: (await h.fx.user()), status: 'Active', extra: 1 }), 'Invalid');
     await expectUseCaseError(
-      svc.changeUserAccountStatus(admin, { userId: '00000000-0000-7000-8000-000000000000', status: 'Inactive' }),
+      svc.changeUserAccountStatus(admin, { reason: 'test reason', userId: '00000000-0000-7000-8000-000000000000', status: 'Inactive' }),
       'NotFound',
       'UserNotFound',
     );
-    await expectUseCaseError(svc.changeUserAccountStatus(admin, { userId: await h.fx.user(), status: 'Active' }), 'Conflict', 'StatusUnchanged');
-    await expectUseCaseError(svc.changeUserAccountStatus(admin, { userId: admin.userId, status: 'Inactive' }), 'Forbidden', 'CannotChangeOwnStatus');
+    await expectUseCaseError(svc.changeUserAccountStatus(admin, { reason: 'test reason', userId: await h.fx.user(), status: 'Active' }), 'Conflict', 'StatusUnchanged');
+    await expectUseCaseError(svc.changeUserAccountStatus(admin, { reason: 'test reason', userId: admin.userId, status: 'Inactive' }), 'Forbidden', 'CannotChangeOwnStatus');
     const invalidRec = h.direct.find((r) => r.reason === 'InvalidInput')!;
     expect(JSON.stringify(invalidRec)).not.toContain('Frozen');
   });
@@ -84,7 +97,7 @@ describe('UC-IAL-02 Change User Account Status (integration)', () => {
     await h.fx.session(target);
     await h.pg.query(`ALTER TABLE user_sessions ADD CONSTRAINT tmp_block_revoke CHECK (revoke_reason IS DISTINCT FROM 'AccountDeactivated') NOT VALID`);
     try {
-      await expect(svc.changeUserAccountStatus(admin, { userId: target, status: 'Deactivated' })).rejects.toThrow(/tmp_block_revoke/);
+      await expect(svc.changeUserAccountStatus(admin, { reason: 'test reason', userId: target, status: 'Deactivated' })).rejects.toThrow(/tmp_block_revoke/);
     } finally {
       await h.pg.query(`ALTER TABLE user_sessions DROP CONSTRAINT tmp_block_revoke`);
     }
