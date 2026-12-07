@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { AuditService } from '../common/audit/audit.service';
 import { DATABASE, type Database } from '../common/database/database';
 import { loadActor, requireActor, type UserCaller } from '../common/use-case/caller';
-import { invalid } from '../common/use-case/errors';
+import { forbidden, invalid } from '../common/use-case/errors';
 import { parseInput, runUseCase, uuid } from '../common/use-case/run-use-case';
 import { AUDIT_QUERY, type AuditCoverage, type AuditPage, type AuditQuery } from './audit-query';
 import { type OperationalSnapshot, readOperationalSnapshot } from './operational-snapshot';
@@ -31,7 +31,8 @@ const reviewSchema = z
   .strict();
 
 export interface OversightReview {
-  snapshot: OperationalSnapshot;
+  /** Ecosystem-wide counts: Super Admin only (null for a Facility Admin). */
+  snapshot: OperationalSnapshot | null;
   audit: AuditPage & { from: Date; to: Date; coverage: AuditCoverage };
 }
 
@@ -44,8 +45,10 @@ export class OversightReviewService {
   ) {}
 
   /**
-   * UC-OSO-01 Review Operational & Security Information. Actor: WAH Central Administrator only
-   * (C8: Facility Administrators get no audit or monitoring access).
+   * UC-OSO-01 Review Operational & Security Information. Actors: Super Admin (WAH Central
+   * Administrator), and a Facility Admin for their OWN facility's audit log only (client answer,
+   * 7 Dec 2026, replacing the C8 interim rule): their facility filter is forced from their scope,
+   * another facility is refused, and they get no ecosystem-wide snapshot.
    *
    * Returns the current operational snapshot (accounts, locks, live sessions, facilities, module
    * availability, open requests, service credentials, audit backlog; counts only) and one page of
@@ -68,13 +71,17 @@ export class OversightReviewService {
       },
       async (tx) => {
         const actor = await loadActor(tx, caller);
-        requireActor(actor, 'CentralAdministrator');
+        const kind = requireActor(actor, 'CentralAdministrator', 'FacilityAdministrator');
         const q = parseInput(reviewSchema, input).audit;
+        if (kind === 'FacilityAdministrator') {
+          if (q.facilityId && q.facilityId !== actor.adminFacilityId) throw forbidden('WrongFacility');
+          q.facilityId = actor.adminFacilityId!;
+        }
         const to = q.to ?? new Date();
         const from = q.from ?? new Date(to.getTime() - 7 * DAY);
         if (from >= to) throw invalid('InvalidPeriod', ['audit.from', 'audit.to']);
 
-        const snapshot = await readOperationalSnapshot(tx);
+        const snapshot = kind === 'CentralAdministrator' ? await readOperationalSnapshot(tx) : null;
         const filter = { from, to, useCaseCode: q.useCase, outcome: q.outcome, actorUserId: q.actorUserId, facilityId: q.facilityId };
         const page = await this.auditQuery.search(filter, { limit: q.limit, cursor: q.cursor });
         return {

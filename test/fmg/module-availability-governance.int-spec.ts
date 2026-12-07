@@ -28,8 +28,8 @@ describe('Module Availability Governance (integration)', () => {
       const admin = await h.fx.central();
       const [f, m] = [await h.fx.facility(), await h.fx.module()];
       await configure.configureFacilityModuleAvailability(admin, { facilityId: f, moduleId: m, status: 'Enabled' });
-      await configure.configureFacilityModuleAvailability(admin, { facilityId: f, moduleId: m, status: 'Disabled' });
-      await configure.configureFacilityModuleAvailability(admin, { facilityId: f, moduleId: m, status: 'Removed' });
+      await configure.configureFacilityModuleAvailability(admin, { reason: 'test reason', facilityId: f, moduleId: m, status: 'Disabled' });
+      await configure.configureFacilityModuleAvailability(admin, { reason: 'test reason', facilityId: f, moduleId: m, status: 'Removed' });
       expect(await status(f, m)).toBe('Removed');
       expect((await history(f, m)).map((r) => [r.old_status, r.new_status, r.changed_by])).toEqual([
         [null, 'Enabled', admin.userId],
@@ -50,9 +50,9 @@ describe('Module Availability Governance (integration)', () => {
       await expectUseCaseError(configure.configureFacilityModuleAvailability(admin, { facilityId: f, moduleId: inactiveMod, status: 'Enabled' }), 'Conflict', 'ModuleInactive');
       await expectUseCaseError(configure.configureFacilityModuleAvailability(admin, { facilityId: await h.fx.facility('Inactive'), moduleId: m, status: 'Enabled' }), 'Conflict', 'FacilityInactive');
       await expectUseCaseError(configure.configureFacilityModuleAvailability(admin, { facilityId: f, moduleId: '00000000-0000-7000-8000-000000000000', status: 'Enabled' }), 'NotFound', 'ModuleNotFound');
-      await expectUseCaseError(configure.configureFacilityModuleAvailability(admin, { facilityId: f, moduleId: m, status: 'On' }), 'Invalid', 'InvalidInput');
+      await expectUseCaseError(configure.configureFacilityModuleAvailability(admin, { reason: 'test reason', facilityId: f, moduleId: m, status: 'On' }), 'Invalid', 'InvalidInput');
       const fa = await h.fx.facilityAdmin(f);
-      await expectUseCaseError(configure.configureFacilityModuleAvailability(fa, { facilityId: f, moduleId: m, status: 'Disabled' }), 'Forbidden', 'WrongActor');
+      await expectUseCaseError(configure.configureFacilityModuleAvailability(fa, { reason: 'test reason', facilityId: f, moduleId: m, status: 'Disabled' }), 'Forbidden', 'WrongActor');
       expect(await status(f, m)).toBe('Enabled');
     });
 
@@ -88,15 +88,15 @@ describe('Module Availability Governance (integration)', () => {
     it('refuses duplicates, no-op requests, a facility field in the input, and the wrong actors', async () => {
       const fa = await h.fx.facilityAdmin();
       const m = await h.fx.module();
-      await request.requestFacilityModuleChange(fa, { moduleId: m, requestedStatus: 'Enabled' });
-      await expectUseCaseError(request.requestFacilityModuleChange(fa, { moduleId: m, requestedStatus: 'Enabled' }), 'Conflict', 'DuplicatePendingRequest');
-      await expectUseCaseError(request.requestFacilityModuleChange(fa, { moduleId: await h.fx.module(), requestedStatus: 'Disabled' }), 'Conflict', 'AlreadyInRequestedStatus');
+      await request.requestFacilityModuleChange(fa, { reason: 'test reason', moduleId: m, requestedStatus: 'Enabled' });
+      await expectUseCaseError(request.requestFacilityModuleChange(fa, { reason: 'test reason', moduleId: m, requestedStatus: 'Enabled' }), 'Conflict', 'DuplicatePendingRequest');
+      await expectUseCaseError(request.requestFacilityModuleChange(fa, { reason: 'test reason', moduleId: await h.fx.module(), requestedStatus: 'Disabled' }), 'Conflict', 'AlreadyInRequestedStatus');
       const enabled = await h.fx.module();
       await h.fx.moduleStatus(fa.facilityId, enabled, 'Enabled');
-      await expectUseCaseError(request.requestFacilityModuleChange(fa, { moduleId: enabled, requestedStatus: 'Enabled' }), 'Conflict', 'AlreadyInRequestedStatus');
-      await expectUseCaseError(request.requestFacilityModuleChange(fa, { moduleId: m, requestedStatus: 'Disabled', facilityId: await h.fx.facility() }), 'Invalid', 'InvalidInput');
+      await expectUseCaseError(request.requestFacilityModuleChange(fa, { reason: 'test reason', moduleId: enabled, requestedStatus: 'Enabled' }), 'Conflict', 'AlreadyInRequestedStatus');
+      await expectUseCaseError(request.requestFacilityModuleChange(fa, { reason: 'test reason', moduleId: m, requestedStatus: 'Disabled', facilityId: await h.fx.facility() }), 'Invalid', 'InvalidInput');
       for (const caller of [await h.fx.central(), await h.fx.plainUser()]) {
-        await expectUseCaseError(request.requestFacilityModuleChange(caller, { moduleId: m, requestedStatus: 'Enabled' }), 'Forbidden', 'WrongActor');
+        await expectUseCaseError(request.requestFacilityModuleChange(caller, { reason: 'test reason', moduleId: m, requestedStatus: 'Enabled' }), 'Forbidden', 'WrongActor');
       }
     });
 
@@ -118,7 +118,7 @@ describe('Module Availability Governance (integration)', () => {
       const fa = await h.fx.facilityAdmin();
       const m = await h.fx.module();
       if (requestedStatus === 'Disabled') await h.fx.moduleStatus(fa.facilityId, m, 'Enabled');
-      const { requestId } = await request.requestFacilityModuleChange(fa, { moduleId: m, requestedStatus });
+      const { requestId } = await request.requestFacilityModuleChange(fa, { reason: 'test reason', moduleId: m, requestedStatus });
       return { fa, m, requestId };
     };
 
@@ -128,12 +128,12 @@ describe('Module Availability Governance (integration)', () => {
       await expect(review.reviewFacilityModuleChangeRequest(admin, { requestId, decision: 'Approved' })).resolves.toEqual({ requestId, status: 'Approved', approvedStatus: 'Enabled' });
       expect(await status(fa.facilityId, m)).toBeNull();
 
-      await expectUseCaseError(configure.configureFacilityModuleAvailability(admin, { facilityId: fa.facilityId, moduleId: m, status: 'Removed', sourceRequestId: requestId }), 'Forbidden', 'RequestStatusMismatch');
+      await expectUseCaseError(configure.configureFacilityModuleAvailability(admin, { reason: 'test reason', facilityId: fa.facilityId, moduleId: m, status: 'Removed', sourceRequestId: requestId }), 'Forbidden', 'RequestStatusMismatch');
       const r = await configure.configureFacilityModuleAvailability(admin, { facilityId: fa.facilityId, moduleId: m, status: 'Enabled', sourceRequestId: requestId });
       expect(r.fulfilledRequestId).toBe(requestId);
       expect(await req(requestId)).toMatchObject({ fulfilled_by: admin.userId });
       expect((await history(fa.facilityId, m))[0]).toMatchObject({ new_status: 'Enabled', source_request_id: requestId });
-      await configure.configureFacilityModuleAvailability(admin, { facilityId: fa.facilityId, moduleId: m, status: 'Disabled' });
+      await configure.configureFacilityModuleAvailability(admin, { reason: 'test reason', facilityId: fa.facilityId, moduleId: m, status: 'Disabled' });
       await expectUseCaseError(configure.configureFacilityModuleAvailability(admin, { facilityId: fa.facilityId, moduleId: m, status: 'Enabled', sourceRequestId: requestId }), 'Conflict', 'RequestAlreadyFulfilled');
     });
 
@@ -142,10 +142,10 @@ describe('Module Availability Governance (integration)', () => {
       const a = await pending('Disabled');
       await review.reviewFacilityModuleChangeRequest(admin, { requestId: a.requestId, decision: 'ModifiedApproved', approvedStatus: 'Removed', note: 'retire it' });
       expect(await req(a.requestId)).toMatchObject({ status: 'ModifiedApproved', approved_status: 'Removed' });
-      await configure.configureFacilityModuleAvailability(admin, { facilityId: a.fa.facilityId, moduleId: a.m, status: 'Removed', sourceRequestId: a.requestId });
+      await configure.configureFacilityModuleAvailability(admin, { reason: 'test reason', facilityId: a.fa.facilityId, moduleId: a.m, status: 'Removed', sourceRequestId: a.requestId });
 
       const b = await pending();
-      await review.reviewFacilityModuleChangeRequest(admin, { requestId: b.requestId, decision: 'Rejected' });
+      await review.reviewFacilityModuleChangeRequest(admin, { note: 'test reason', requestId: b.requestId, decision: 'Rejected' });
       expect(await req(b.requestId)).toMatchObject({ status: 'Rejected', approved_status: null });
       await expectUseCaseError(configure.configureFacilityModuleAvailability(admin, { facilityId: b.fa.facilityId, moduleId: b.m, status: 'Enabled', sourceRequestId: b.requestId }), 'Conflict', 'RequestNotApproved');
       const other = await h.fx.facility();
@@ -157,14 +157,14 @@ describe('Module Availability Governance (integration)', () => {
     it('validates the decision, never overwrites a decided request, and refuses the requester and Facility Administrators', async () => {
       const [a1, a2] = [await h.fx.central(), await h.fx.central()];
       const { fa, requestId } = await pending();
-      await expectUseCaseError(review.reviewFacilityModuleChangeRequest(a1, { requestId, decision: 'ModifiedApproved' }), 'Invalid', 'ApprovedStatusRequired');
-      await expectUseCaseError(review.reviewFacilityModuleChangeRequest(a1, { requestId, decision: 'ModifiedApproved', approvedStatus: 'Enabled' }), 'Invalid', 'UseApprovedInstead');
+      await expectUseCaseError(review.reviewFacilityModuleChangeRequest(a1, { note: 'test reason', requestId, decision: 'ModifiedApproved' }), 'Invalid', 'ApprovedStatusRequired');
+      await expectUseCaseError(review.reviewFacilityModuleChangeRequest(a1, { note: 'test reason', requestId, decision: 'ModifiedApproved', approvedStatus: 'Enabled' }), 'Invalid', 'UseApprovedInstead');
       await expectUseCaseError(review.reviewFacilityModuleChangeRequest(a1, { requestId, decision: 'Approved', approvedStatus: 'Disabled' }), 'Invalid', 'ApprovedStatusOnlyWithModifiedApproved');
       await expectUseCaseError(review.reviewFacilityModuleChangeRequest(fa, { requestId, decision: 'Approved' }), 'Forbidden', 'WrongActor');
 
       const results = await Promise.allSettled([
         review.reviewFacilityModuleChangeRequest(a1, { requestId, decision: 'Approved' }),
-        review.reviewFacilityModuleChangeRequest(a2, { requestId, decision: 'Rejected' }),
+        review.reviewFacilityModuleChangeRequest(a2, { note: 'test reason', requestId, decision: 'Rejected' }),
       ]);
       expect(results.filter((r) => r.status === 'fulfilled')).toHaveLength(1);
       expect(results.find((r) => r.status === 'rejected')).toMatchObject({ reason: { code: 'RequestNoLongerPending' } });

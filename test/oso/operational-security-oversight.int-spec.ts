@@ -4,7 +4,7 @@ import { OperationalReportService } from '../../src/oso/operational-report.servi
 import { OversightReviewService } from '../../src/oso/oversight-review.service';
 import { FacilityOnboardingService } from '../../src/fmg/fa/facility-onboarding.service';
 import { DATABASE, type Database } from '../../src/common/database/database';
-import { expectUseCaseError, type Harness, startHarness } from '../support/use-case-harness';
+import { expectUseCaseError, type Harness, startHarness, facilityForm } from '../support/use-case-harness';
 
 describe('Module 5 OSO (integration)', () => {
   let h: Harness;
@@ -25,16 +25,16 @@ describe('Module 5 OSO (integration)', () => {
     it('returns the snapshot and the audit trail, with coverage; audits the review without its content', async () => {
       const c = await h.fx.central();
       const onboard = h.get(FacilityOnboardingService);
-      const f = await onboard.onboardHealthcareFacility(c, { code: 'OSO-F1', name: 'Oversight Facility' });
+      const f = await onboard.onboardHealthcareFacility(c, { ...facilityForm(), code: 'OSO-F1', name: 'Oversight Facility' });
       await h.fx.user({ password: false });
       const locked = await h.fx.user();
       await h.pg.query(`UPDATE user_credentials SET locked_until = now() + interval '10 minutes' WHERE user_id = $1`, [locked]);
 
       const r = await review.reviewOperationalAndSecurityInformation(c, { audit: { useCase: 'UC-FMG-01' } });
-      expect(r.snapshot.facilities.byStatus.Active).toBeGreaterThanOrEqual(1);
-      expect(r.snapshot.accounts.lockedNow).toBe(1);
-      expect(r.snapshot.accounts.withoutPassword).toBeGreaterThanOrEqual(1);
-      expect(r.snapshot.sessions.byApp.Portal).toBeGreaterThanOrEqual(1);
+      expect(r.snapshot!.facilities.byStatus.Active).toBeGreaterThanOrEqual(1);
+      expect(r.snapshot!.accounts.lockedNow).toBe(1);
+      expect(r.snapshot!.accounts.withoutPassword).toBeGreaterThanOrEqual(1);
+      expect(r.snapshot!.sessions.byApp.Portal).toBeGreaterThanOrEqual(1);
       expect(r.audit.records).toEqual([expect.objectContaining({ use_case_code: 'UC-FMG-01', outcome: 'Success', target: expect.objectContaining({ id: f.facilityId }) })]);
       expect(r.audit.coverage).toMatchObject({ source: 'PostgresOutbox', outcomes: ['Success'] });
       expect(r.audit.coverage.missing.join(' ')).toMatch(/Denied and Failure/);
@@ -47,7 +47,7 @@ describe('Module 5 OSO (integration)', () => {
     it('pages newest first with a cursor, and filters by actor and outcome', async () => {
       const c = await h.fx.central();
       const onboard = h.get(FacilityOnboardingService);
-      for (let i = 0; i < 3; i++) await onboard.onboardHealthcareFacility(c, { code: `OSO-P${i}`, name: `Paged ${i}` });
+      for (let i = 0; i < 3; i++) await onboard.onboardHealthcareFacility(c, { ...facilityForm(), code: `OSO-P${i}`, name: `Paged ${i}` });
       const p1 = await review.reviewOperationalAndSecurityInformation(c, { audit: { actorUserId: c.userId, useCase: 'UC-FMG-01', limit: 2 } });
       expect(p1.audit.records.map((r) => r.after)).toEqual([expect.objectContaining({ code: 'OSO-P2' }), expect.objectContaining({ code: 'OSO-P1' })]);
       expect(p1.audit.nextCursor).not.toBeNull();
@@ -59,11 +59,19 @@ describe('Module 5 OSO (integration)', () => {
       expect(denied.audit.records).toEqual([]);
     });
 
-    it('rejects a Facility Administrator and a plain user (C8), audited Denied', async () => {
-      for (const who of [await h.fx.facilityAdmin(), await h.fx.plainUser()]) {
-        await expectUseCaseError(review.reviewOperationalAndSecurityInformation(who, {}), 'Forbidden');
-        expect(lastDirect()).toMatchObject({ use_case_code: 'UC-OSO-01', outcome: 'Denied' });
-      }
+    it('rejects a plain user, audited Denied', async () => {
+      await expectUseCaseError(review.reviewOperationalAndSecurityInformation(await h.fx.plainUser(), {}), 'Forbidden');
+      expect(lastDirect()).toMatchObject({ use_case_code: 'UC-OSO-01', outcome: 'Denied' });
+    });
+
+    it('gives a Facility Admin their OWN facility audit log only, without the ecosystem snapshot (client answer)', async () => {
+      const fa = await h.fx.facilityAdmin();
+      const other = await h.fx.facility();
+      const r = await review.reviewOperationalAndSecurityInformation(fa, {});
+      expect(r.snapshot).toBeNull();
+      expect(r.audit.records.every((x) => x.facility_id === fa.facilityId)).toBe(true);
+      await expectUseCaseError(review.reviewOperationalAndSecurityInformation(fa, { audit: { facilityId: other } }), 'Forbidden', 'WrongFacility');
+      expect(lastDirect()).toMatchObject({ use_case_code: 'UC-OSO-01', outcome: 'Denied', reason: 'WrongFacility' });
     });
 
     it('rejects invalid input', async () => {
@@ -106,8 +114,8 @@ describe('Module 5 OSO (integration)', () => {
       const onboard = h.get(FacilityOnboardingService);
       const before = await report.generateOperationalReport(c, period());
       const base = before.activity.find((r) => r.useCase === 'UC-FMG-01')?.count ?? 0;
-      await onboard.onboardHealthcareFacility(c, { code: 'OSO-R1', name: 'Report One' });
-      await onboard.onboardHealthcareFacility(c, { code: 'OSO-R2', name: 'Report Two' });
+      await onboard.onboardHealthcareFacility(c, { ...facilityForm(), code: 'OSO-R1', name: 'Report One' });
+      await onboard.onboardHealthcareFacility(c, { ...facilityForm(), code: 'OSO-R2', name: 'Report Two' });
       const r = await report.generateOperationalReport(c, period());
       expect(r.activity).toContainEqual({ useCase: 'UC-FMG-01', outcome: 'Success', count: base + 2 });
       expect(r.totals.Success).toBe(r.activity.reduce((a, x) => a + x.count, 0));

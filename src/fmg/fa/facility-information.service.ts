@@ -6,7 +6,17 @@ import { DATABASE, type Database } from '../../common/database/database';
 import { loadActor, requireActor, type UserCaller } from '../../common/use-case/caller';
 import { conflict, invalid, notFound } from '../../common/use-case/errors';
 import { parseInput, rawId, runUseCase, uuid } from '../../common/use-case/run-use-case';
-import { addressColumns, FACILITY_COLUMNS, facilityAddress, facilityName, facilityType } from './facility-onboarding.service';
+import {
+  addressColumns,
+  dohCodeTaken,
+  FACILITY_COLUMNS,
+  facilityAddress,
+  facilityName,
+  facilityProfile,
+  facilityType,
+  needsPhilhealth,
+  profileColumns,
+} from './facility-onboarding.service';
 
 const updateSchema = z
   .object({
@@ -15,6 +25,8 @@ const updateSchema = z
     facilityType: facilityType.optional(),
     /** Only the address fields given change; null clears one. */
     address: facilityAddress.optional(),
+    /** The client's onboarding form fields; only those given change, null clears an optional one. */
+    ...facilityProfile,
     /**
      * Facility lifecycle (never deleted). An Inactive facility's Facility Administrator scope stops
      * working and UC-AGA-07 denies everything there (SRS REQ-04.1: UC-FMG-02 updates "facility
@@ -35,8 +47,9 @@ export class FacilityInformationService {
 
   /**
    * UC-FMG-02 Update Facility Information. Actor: WAH Central Administrator.
-   * Changes a facility's name, type, address hierarchy or status (Active / Inactive). The code is
-   * immutable.
+   * Changes a facility's name, type, address hierarchy, onboarding-form fields (DOH code, system,
+   * PhilHealth accreditation, contacts, documents on file) or status (Active / Inactive). The code
+   * is immutable; the DOH code and system can be changed but not cleared.
    * Before/after audited.
    */
   updateFacilityInformation(caller: UserCaller, input: unknown): Promise<{ facilityId: string }> {
@@ -59,11 +72,17 @@ export class FacilityInformationService {
           ...(cmd.facilityType !== undefined ? { facility_type: cmd.facilityType } : {}),
           ...(cmd.status !== undefined ? { status: cmd.status } : {}),
           ...addressColumns(cmd.address),
+          ...profileColumns(cmd),
         };
         if (!Object.keys(changes).length) throw invalid('NothingToChange');
 
         const before = await tx.selectFrom('facilities').select(COLUMNS).where('id', '=', cmd.facilityId).forUpdate().executeTakeFirst();
         if (!before) throw notFound('FacilityNotFound');
+        if (cmd.dohCode === null || cmd.wahGroup === null) throw invalid('RequiredFieldCannotBeCleared', [cmd.dohCode === null ? 'dohCode' : 'wahGroup']);
+        if (cmd.dohCode && (await dohCodeTaken(tx, cmd.dohCode, cmd.facilityId))) throw conflict('DohCodeTaken');
+        const type = cmd.facilityType !== undefined ? cmd.facilityType : before.facility_type;
+        const accreditation = cmd.philhealthAccreditation !== undefined ? cmd.philhealthAccreditation : before.philhealth_accreditation;
+        if (needsPhilhealth(type, accreditation)) throw invalid('PhilhealthAccreditationRequired', ['philhealthAccreditation']);
         const same = (a: unknown, b: unknown) => (a === null || b === null ? a === b : String(a) === String(b) || Number(a) === Number(b));
         const unchanged = Object.entries(changes).every(([k, v]) => same(before[k as keyof typeof before], v));
         if (unchanged) throw conflict('NothingChanged');
