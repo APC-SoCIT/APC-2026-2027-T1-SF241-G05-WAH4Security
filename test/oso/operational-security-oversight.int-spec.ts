@@ -72,7 +72,7 @@ describe('Module 5 OSO (integration)', () => {
         { audit: { from: '2026-12-02', to: '2026-12-01' } },
         { audit: { limit: 1000 } },
         { audit: { useCase: 'UC-XXX-01' } },
-        { audit: { cursor: 'abc' } },
+        { audit: { cursor: 'not a cursor!' } },
         { extra: true },
       ]) {
         await expectUseCaseError(review.reviewOperationalAndSecurityInformation(c, bad), 'Invalid');

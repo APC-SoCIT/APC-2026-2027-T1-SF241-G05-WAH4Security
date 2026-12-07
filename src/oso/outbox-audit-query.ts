@@ -40,7 +40,10 @@ export class OutboxAuditQuery implements AuditQuery {
     if (f.useCaseCode) q = q.where(sql<string>`payload->>'use_case_code'`, '=', f.useCaseCode);
     if (f.actorUserId) q = q.where('actor_user_id', '=', f.actorUserId);
     if (f.facilityId) q = q.where(sql<string>`payload->>'facility_id'`, '=', f.facilityId);
-    if (page.cursor) q = q.where('id', '<', page.cursor);
+    if (page.cursor) {
+      if (!/^\d{1,19}$/.test(page.cursor)) return { records: [], nextCursor: null };
+      q = q.where('id', '<', page.cursor);
+    }
     const rows = await q.execute();
     const more = rows.length > page.limit;
     const kept = more ? rows.slice(0, page.limit) : rows;

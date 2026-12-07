@@ -23,7 +23,7 @@ const reviewSchema = z
         actorUserId: uuid().optional(),
         facilityId: uuid().optional(),
         limit: z.number().int().min(1).max(200).default(50),
-        cursor: z.string().regex(/^\d{1,19}$/).optional(),
+        cursor: z.string().regex(/^[A-Za-z0-9_-]{1,200}$/).optional(),
       })
       .strict()
       .default({ limit: 50 }),

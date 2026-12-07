@@ -12,7 +12,7 @@ export interface AuditFilter {
 
 export interface AuditPage {
   records: (AuditRecord & { record_id: string })[];
-  /** Pass back as `cursor` for the next (older) page; null when there is none. */
+  /** Opaque; pass back as `cursor` for the next (older) page; null when there is none. */
   nextCursor: string | null;
 }
 
@@ -32,8 +32,8 @@ export interface AuditCoverage {
 }
 
 /**
- * Read side of the audit trail, used only by OSO. Today's implementation reads the Postgres outbox;
- * TODO(audit-mongo): add a MongoDB implementation (find-only, rule 5) and bind it to AUDIT_QUERY.
+ * Read side of the audit trail, used only by OSO: MongoAuditQuery when MongoDB is configured,
+ * otherwise OutboxAuditQuery (the Postgres outbox; Success records only).
  */
 export interface AuditQuery {
   readonly coverage: AuditCoverage;
