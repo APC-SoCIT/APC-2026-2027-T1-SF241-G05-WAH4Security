@@ -44,7 +44,7 @@ describe('UC-ASS-01 Change Authentication Credential (integration)', () => {
   it('counts a wrong current password toward the lockout (committed), and refuses while locked', async () => {
     const u = await h.fx.user();
     const me = await h.fx.session(u);
-    for (let i = 1; i <= 4; i++) {
+    for (let i = 1; i <= 2; i++) {
       await expectUseCaseError(svc.changeAuthenticationCredential(me, { currentPassword: 'nope', newPassword: NEW }), 'Forbidden', 'WrongCurrentPassword');
       expect((await cred(u)).failed_attempts).toBe(i);
     }
@@ -110,13 +110,34 @@ describe('UC-ASS-04 Terminate Active Session (integration)', () => {
     expect((await h.outbox()).find((r) => r.action === 'TerminateActiveSession')).toMatchObject({ outcome: 'Success', target: { id: s.sessionId } });
   });
 
-  it('refuses Facility Administrators and plain users, for terminating and for listing', async () => {
+  it('refuses Facility Administrators and plain users for terminating, and plain users for listing', async () => {
     const s = await h.fx.session(await h.fx.user());
     for (const caller of [await h.fx.facilityAdmin(), await h.fx.plainUser()]) {
       await expectUseCaseError(svc.terminateActiveSession(caller, { sessionId: s.sessionId }), 'Forbidden', 'WrongActor');
-      await expectUseCaseError(svc.listActiveSessions(caller), 'Forbidden', 'WrongActor');
     }
+    await expectUseCaseError(svc.listActiveSessions(await h.fx.plainUser()), 'Forbidden', 'WrongActor');
     expect(h.direct.filter((r) => r.target?.id === s.sessionId && r.reason === 'WrongActor')).toHaveLength(2);
+  });
+
+  it('lets a Facility Admin list (not end) the sessions of people in their own WAH group only', async () => {
+    const group = async (g: string | null) => {
+      const f = await h.fx.facility();
+      await h.pg.query(`UPDATE facilities SET wah_group = $2 WHERE id = $1`, [f, g]);
+      return f;
+    };
+    const [mine, sameGroup, otherGroup] = [await group('WAH4C'), await group('WAH4C'), await group('WAH4H')];
+    const fa = await h.fx.facilityAdmin(mine);
+    const person = async (f: string) => {
+      const u = await h.fx.user();
+      await h.fx.affiliate(u, f);
+      return (await h.fx.session(u)).sessionId;
+    };
+    const [a, b, c] = [await person(mine), await person(sameGroup), await person(otherGroup)];
+    const seen = (await svc.listActiveSessions(fa)).map((x) => x.id);
+    expect(seen).toEqual(expect.arrayContaining([a, b]));
+    expect(seen).not.toContain(c);
+    const all = (await svc.listActiveSessions(await h.fx.central())).map((x) => x.id);
+    expect(all).toEqual(expect.arrayContaining([a, b, c]));
   });
 
   it('reports unknown and already-ended sessions', async () => {

@@ -8,7 +8,7 @@ import { DATABASE, type Database } from '../../common/database/database';
 import { loadActor, requireActor, type UserCaller } from '../../common/use-case/caller';
 import { forbidden, invalid } from '../../common/use-case/errors';
 import { parseInput, runUseCase } from '../../common/use-case/run-use-case';
-import { LOCKOUT_MINUTES, MAX_FAILED_ATTEMPTS } from './authentication.policy';
+import { afterFailedAttempt } from './authentication.policy';
 
 const changeSchema = z
   .object({
@@ -33,7 +33,7 @@ export class CredentialService {
    * UC-ASS-01 Change Authentication Credential. Actor: WAH Service User (their own password only).
    *
    * Verifies the current password, then stores an argon2id hash of the new one. A wrong current
-   * password counts toward the decision-11 lockout exactly like a failed sign-in, so a stolen
+   * password counts toward the sign-in lockout (authentication.policy.ts) exactly like a failed sign-in, so a stolen
    * session cannot be used to guess the password; a locked account cannot change it until the
    * lock expires. On success every other live session of the user is ended (the current one
    * stays), and the counters reset. No password or hash is ever audited.
@@ -58,6 +58,7 @@ export class CredentialService {
           .select([
             'password_hash',
             'failed_attempts',
+            'lockout_count',
             sql<number | null>`ceil(extract(epoch from (locked_until - now())))`.as('lock_seconds_left'),
           ])
           .where('user_id', '=', actor.userId)
@@ -67,17 +68,17 @@ export class CredentialService {
         if (Number(cred.lock_seconds_left ?? 0) > 0) throw forbidden('AccountLocked');
 
         if (!(await verify(cred.password_hash, cmd.currentPassword).catch(() => false))) {
-          const attempts = cred.failed_attempts + 1;
-          const lockNow = attempts >= MAX_FAILED_ATTEMPTS;
+          const next = afterFailedAttempt(cred);
           await tx
             .updateTable('user_credentials')
             .set({
-              failed_attempts: lockNow ? 0 : attempts,
-              locked_until: lockNow ? sql`now() + make_interval(mins => ${LOCKOUT_MINUTES})` : null,
+              failed_attempts: next.failed_attempts,
+              lockout_count: next.lockout_count,
+              locked_until: next.lockSeconds ? sql`now() + make_interval(secs => ${next.lockSeconds})` : null,
             })
             .where('user_id', '=', actor.userId)
             .execute();
-          return { deniedAfterCommit: forbidden(lockNow ? 'WrongCurrentPasswordLockedOut' : 'WrongCurrentPassword') };
+          return { deniedAfterCommit: forbidden(next.lockSeconds ? 'WrongCurrentPasswordLockedOut' : 'WrongCurrentPassword') };
         }
         if (await verify(cred.password_hash, cmd.newPassword).catch(() => false)) {
           throw invalid('NewPasswordSameAsCurrent', ['newPassword']);
@@ -89,6 +90,7 @@ export class CredentialService {
             password_hash: await hash(cmd.newPassword, ARGON2_OPTIONS),
             password_changed_at: sql`now()`,
             failed_attempts: 0,
+            lockout_count: 0,
             locked_until: null,
           })
           .where('user_id', '=', actor.userId)

@@ -5,13 +5,12 @@ import { randomBytes } from 'node:crypto';
 import type { AuditRecord } from '../../common/audit/audit-record';
 import { AuditService } from '../../common/audit/audit.service';
 import { DATABASE, type Database, withTransaction } from '../../common/database/database';
-import {
-  LOCKOUT_MINUTES,
-  MAX_FAILED_ATTEMPTS,
-  SESSION_ABSOLUTE_HOURS,
-  SESSION_IDLE_MINUTES,
-} from './authentication.policy';
+import { afterFailedAttempt, SESSION_ABSOLUTE_HOURS, SESSION_IDLE_MINUTES } from './authentication.policy';
 import { newSessionToken } from '../../common/auth/session-token';
+import { isIP } from 'node:net';
+
+/** Only a well-formed IPv4/IPv6 address is stored (the column is inet). */
+const validIp = (ip: string | null): string | null => (ip && isIP(ip) ? ip : null);
 
 const UC = 'UC-ASS-03';
 
@@ -54,13 +53,16 @@ export class AuthenticationService {
   /**
    * UC-ASS-03 Authenticate User.
    *
-   * Verifies the password (argon2id), enforces the 5-attempt / 15-minute lockout, and issues a
+   * Verifies the password (argon2id), enforces the lockout (3 wrong passwords -> 1 minute, doubling
+   * for each further lock; see authentication.policy.ts), and issues a
    * session for the requested app, superseding the user's previous live session for that app
    * (one live session per user per app). Authentication grants no access to any service
    * function (rule 7): only UC-AGA-07 decides that.
    *
-   * TODO(inactive): `Inactive` accounts may sign in and stay Inactive until the lead developers
-   * decide what Inactive restricts (CLAUDE.md section 8).
+   * `Inactive` accounts may sign in (client answer, 7 Dec 2026) and stay Inactive.
+   * A `PendingActivation` account has no password yet, so it gets the same InvalidCredentials
+   * answer as an unknown email until the person uses their activation link.
+   * The session records the client IP and user agent (device / browser) for UC-ASS-04 and OSO.
    * TODO(additional-auth): OTP "additional authentication" (SRS 1.1, verification_challenges) is
    * not built; the schema has no verification_challenges table yet.
    */
@@ -103,6 +105,7 @@ export class AuthenticationService {
             'u.status',
             'c.password_hash',
             'c.failed_attempts',
+            'c.lockout_count',
             sql<number | null>`ceil(extract(epoch from (c.locked_until - now())))`.as('lock_seconds_left'),
           ])
           .where('u.email', '=', cmd.email)
@@ -121,20 +124,20 @@ export class AuthenticationService {
 
         const passwordOk = await verify(row.password_hash, cmd.password).catch(() => false);
         if (!passwordOk) {
-          const attempts = row.failed_attempts + 1;
-          const lockNow = attempts >= MAX_FAILED_ATTEMPTS;
+          const next = afterFailedAttempt(row);
           await tx
             .updateTable('user_credentials')
             .set({
-              failed_attempts: lockNow ? 0 : attempts,
-              locked_until: lockNow ? sql`now() + make_interval(mins => ${LOCKOUT_MINUTES})` : null,
+              failed_attempts: next.failed_attempts,
+              lockout_count: next.lockout_count,
+              locked_until: next.lockSeconds ? sql`now() + make_interval(secs => ${next.lockSeconds})` : null,
             })
             .where('user_id', '=', row.id)
             .execute();
           // The counter update must persist even though the attempt is denied, so this commits.
           return {
-            denied: lockNow
-              ? ({ result: { outcome: 'Locked', retryAfterSeconds: LOCKOUT_MINUTES * 60 }, reason: 'WrongPasswordLockedOut', userId: row.id } as Denial)
+            denied: next.lockSeconds
+              ? ({ result: { outcome: 'Locked', retryAfterSeconds: next.lockSeconds }, reason: 'WrongPasswordLockedOut', userId: row.id } as Denial)
               : ({ result: { outcome: 'InvalidCredentials' }, reason: 'WrongPassword', userId: row.id } as Denial),
           };
         }
@@ -144,7 +147,7 @@ export class AuthenticationService {
         }
 
         // Success.
-        await tx.updateTable('user_credentials').set({ failed_attempts: 0, locked_until: null }).where('user_id', '=', row.id).execute();
+        await tx.updateTable('user_credentials').set({ failed_attempts: 0, lockout_count: 0, locked_until: null }).where('user_id', '=', row.id).execute();
         await tx.updateTable('users').set({ last_login_at: sql`now()` }).where('id', '=', row.id).execute();
 
         const superseded = await tx
@@ -163,6 +166,8 @@ export class AuthenticationService {
             user_id: row.id,
             service_id: serviceId,
             token_hash: tokenHash,
+            client_ip: validIp(cmd.client.ip),
+            user_agent: cmd.client.userAgent ? cmd.client.userAgent.slice(0, 512) : null,
             idle_expires_at: sql`now() + make_interval(mins => ${SESSION_IDLE_MINUTES})`,
             absolute_expires_at: sql`now() + make_interval(hours => ${SESSION_ABSOLUTE_HOURS})`,
           })

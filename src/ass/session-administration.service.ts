@@ -3,6 +3,7 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 import { AuditService } from '../common/audit/audit.service';
 import { DATABASE, type Database } from '../common/database/database';
+import { visibleFacilityIds } from '../common/scope/group-facilities';
 import { loadActor, requireActor, type UserCaller } from '../common/use-case/caller';
 import { conflict, notFound } from '../common/use-case/errors';
 import { parseInput, rawId, runUseCase, uuid } from '../common/use-case/run-use-case';
@@ -25,6 +26,9 @@ export interface ActiveSessionView {
   lastSeenAt: Date;
   idleExpiresAt: Date;
   absoluteExpiresAt: Date;
+  /** Device / browser and IP, as the client asked to see them (null for sessions before migration 11). */
+  clientIp: string | null;
+  userAgent: string | null;
 }
 
 @Injectable()
@@ -81,7 +85,9 @@ export class SessionAdministrationService {
 
   /**
    * UC-ASS-04 supporting query: lists live sessions so the administrator can pick one to end
-   * (decision G4: each use case gets the reads its flow needs). Central Administrator only.
+   * (decision G4: each use case gets the reads its flow needs). Super Admin: every session.
+   * Facility Admin: read-only, sessions of people with live access in their own WAH group
+   * (frontend: group-wide visibility); ending a session stays Super Admin only.
    * Refusals are audited; successful reads are not state changes and are not audited.
    */
   listActiveSessions(caller: UserCaller, input: unknown = {}): Promise<ActiveSessionView[]> {
@@ -90,8 +96,9 @@ export class SessionAdministrationService {
       { useCase: 'UC-ASS-04', action: 'ListActiveSessions', actor: { type: 'User', id: caller.userId }, client: caller.client },
       async (tx) => {
         const actor = await loadActor(tx, caller);
-        requireActor(actor, 'CentralAdministrator');
+        const kind = requireActor(actor, 'CentralAdministrator', 'FacilityAdministrator');
         const q = parseInput(listSchema, input);
+        const visible = kind === 'FacilityAdministrator' ? await visibleFacilityIds(tx, actor.adminFacilityId!) : null;
         let query = tx
           .selectFrom('user_sessions as s')
           .innerJoin('users as u', 'u.id', 's.user_id')
@@ -105,6 +112,8 @@ export class SessionAdministrationService {
             's.last_seen_at as lastSeenAt',
             's.idle_expires_at as idleExpiresAt',
             's.absolute_expires_at as absoluteExpiresAt',
+            sql<string | null>`host(s.client_ip)`.as('clientIp'),
+            's.user_agent as userAgent',
           ])
           .where('s.revoked_at', 'is', null)
           .where('s.idle_expires_at', '>', sql<Date>`now()`)
@@ -112,6 +121,11 @@ export class SessionAdministrationService {
           .orderBy('s.last_seen_at', 'desc')
           .limit(q.limit);
         if (q.userId) query = query.where('s.user_id', '=', q.userId);
+        if (visible) {
+          query = query.where(({ exists, selectFrom }) =>
+            exists(selectFrom('user_facilities as uf').select(sql`1`.as('x')).whereRef('uf.user_id', '=', 's.user_id').where('uf.status', '=', 'Active').where('uf.facility_id', 'in', visible)),
+          );
+        }
         return { readOnly: await query.execute() };
       },
     );

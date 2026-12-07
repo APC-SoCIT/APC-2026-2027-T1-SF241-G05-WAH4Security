@@ -12,7 +12,7 @@ export interface LiveSession {
 /**
  * Finds a live session by token hash (HTTP guard) or by id (service-layer callers), with the
  * user's one live administrative scope. "Live" means: not revoked, idle and absolute expiry in
- * the future, issued after users.sessions_valid_after, and the user not Deactivated.
+ * the future, issued after users.sessions_valid_after, and the user Active or Inactive (not Deactivated, not Pending Activation).
  * A Facility Administrator of an Inactive facility holds no usable scope (conservative interim).
  */
 export async function findLiveSession(
@@ -36,7 +36,7 @@ export async function findLiveSession(
     .where('s.revoked_at', 'is', null)
     .where('s.idle_expires_at', '>', sql<Date>`now()`)
     .where('s.absolute_expires_at', '>', sql<Date>`now()`)
-    .where('u.status', '<>', 'Deactivated')
+    .where('u.status', 'in', ['Active', 'Inactive']) // never Deactivated or PendingActivation
     .where((eb) => eb.or([eb('u.sessions_valid_after', 'is', null), eb('s.created_at', '>=', eb.ref('u.sessions_valid_after'))]));
   q = 'tokenHash' in by ? q.where('s.token_hash', '=', by.tokenHash) : q.where('s.id', '=', by.sessionId).where('s.user_id', '=', by.userId);
 

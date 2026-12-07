@@ -136,37 +136,50 @@ describe('UC-ASS-03 Authenticate User (integration)', () => {
     expect(unknown).toBeGreaterThan(wrong * 0.4);
   });
 
-  it('locks for 15 minutes on the 5th consecutive failure, refuses even the right password, then clears automatically', async () => {
+  it('locks for 1 minute on the 3rd consecutive failure, refuses even the right password, then clears automatically', async () => {
     const u = await newUser();
-    for (let i = 1; i <= 4; i++) {
+    for (let i = 1; i <= 2; i++) {
       expect((await signIn({ email: u.email, password: `wrong ${i}` })).status).toBe(401);
       expect((await creds(u.id)).failed_attempts).toBe(i);
     }
-    const fifth = await signIn({ email: u.email, password: 'wrong 5' });
-    expect(fifth.status).toBe(423);
-    expect(fifth.headers.get('retry-after')).toBe('900');
-    expect(await fifth.json()).toEqual({ error: 'AccountLocked', retryAfterSeconds: 900 });
+    const third = await signIn({ email: u.email, password: 'wrong 3' });
+    expect(third.status).toBe(423);
+    expect(third.headers.get('retry-after')).toBe('60');
+    expect(await third.json()).toEqual({ error: 'AccountLocked', retryAfterSeconds: 60 });
     const c = await creds(u.id);
-    expect(c.failed_attempts).toBe(0);
-    expect((c.locked_until!.getTime() - Date.now()) / 60_000).toBeGreaterThan(14.9);
+    expect(c.failed_attempts).toBe(2); // one short of the limit: the next wrong password locks again
+    expect((c.locked_until!.getTime() - Date.now()) / 1000).toBeGreaterThan(55);
 
     const whileLocked = await signIn({ email: u.email, password: PASSWORD });
     expect(whileLocked.status).toBe(423);
-    expect(Number(whileLocked.headers.get('retry-after'))).toBeGreaterThan(890);
+    expect(Number(whileLocked.headers.get('retry-after'))).toBeGreaterThan(50);
     expect(await sessions(u.id)).toEqual([]);
-    expect(auditsFor(u.email).map((a) => a.reason)).toEqual([
-      'WrongPassword', 'WrongPassword', 'WrongPassword', 'WrongPassword', 'WrongPasswordLockedOut', 'AccountLocked',
-    ]);
+    expect(auditsFor(u.email).map((a) => a.reason)).toEqual(['WrongPassword', 'WrongPassword', 'WrongPasswordLockedOut', 'AccountLocked']);
 
     await pg.query(`UPDATE user_credentials SET locked_until = now() - interval '1 second' WHERE user_id = $1`, [u.id]);
     expect((await signIn({ email: u.email, password: PASSWORD })).status).toBe(201);
     expect(await creds(u.id)).toEqual({ failed_attempts: 0, locked_until: null });
+    expect((await pg.query(`SELECT lockout_count FROM user_credentials WHERE user_id = $1`, [u.id])).rows[0].lockout_count).toBe(0);
+  });
+
+  it('doubles the lock for each further wrong password after a lock ends (1, 2, 4 minutes)', async () => {
+    const u = await newUser();
+    for (let i = 1; i <= 3; i++) await signIn({ email: u.email, password: `wrong ${i}` });
+    const expire = () => pg.query(`UPDATE user_credentials SET locked_until = now() - interval '1 second' WHERE user_id = $1`, [u.id]);
+    await expire();
+    const second = await signIn({ email: u.email, password: 'wrong again' });
+    expect(second.status).toBe(423);
+    expect(second.headers.get('retry-after')).toBe('120');
+    await expire();
+    const third = await signIn({ email: u.email, password: 'and again' });
+    expect(third.headers.get('retry-after')).toBe('240');
+    expect((await pg.query(`SELECT lockout_count FROM user_credentials WHERE user_id = $1`, [u.id])).rows[0].lockout_count).toBe(3);
   });
 
   it('counts concurrent failures exactly (row lock), so parallel guessing cannot skip the lockout', async () => {
     const u = await newUser();
     const statuses = await Promise.all(Array.from({ length: 5 }, (_, i) => signIn({ email: u.email, password: `parallel ${i}` }).then((r) => r.status)));
-    expect(statuses.sort()).toEqual([401, 401, 401, 401, 423]);
+    expect(statuses.sort()).toEqual([401, 401, 423, 423, 423]);
     expect((await creds(u.id)).locked_until).not.toBeNull();
   });
 
