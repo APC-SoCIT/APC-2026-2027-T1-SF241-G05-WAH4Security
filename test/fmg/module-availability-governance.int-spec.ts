@@ -40,6 +40,51 @@ describe('Module Availability Governance (integration)', () => {
       expect(recs[1]).toMatchObject({ before: { status: 'Enabled' }, after: { status: 'Disabled' } });
     });
 
+    it('for all facilities: Enabled at every Active facility not yet Enabled; turning off needs a reason and hits every facility', async () => {
+      const admin = await h.fx.central();
+      const m = await h.fx.module();
+      const [f1, f2, off] = [await h.fx.facility(), await h.fx.facility(), await h.fx.facility('Inactive')];
+      await configure.configureFacilityModuleAvailability(admin, { facilityId: f1, moduleId: m, status: 'Enabled' });
+      const on = await configure.configureFacilityModuleAvailability(admin, { allFacilities: true, moduleId: m, status: 'Enabled' });
+      expect(on).toMatchObject({ facilityId: null, status: 'Enabled' });
+      expect(on.changedFacilityIds).toContain(f2);
+      expect(on.changedFacilityIds).not.toContain(f1);
+      expect(on.changedFacilityIds).not.toContain(off);
+      expect([await status(f1, m), await status(f2, m), await status(off, m)]).toEqual(['Enabled', 'Enabled', null]);
+      await expectUseCaseError(configure.configureFacilityModuleAvailability(admin, { allFacilities: true, moduleId: m, status: 'Enabled' }), 'Conflict', 'StatusUnchanged');
+
+      await expectUseCaseError(configure.configureFacilityModuleAvailability(admin, { allFacilities: true, moduleId: m, status: 'Disabled' }), 'Invalid', 'InvalidInput');
+      const offAll = await configure.configureFacilityModuleAvailability(admin, { allFacilities: true, moduleId: m, status: 'Disabled', reason: 'vendor outage' });
+      expect(offAll.changedFacilityIds).toEqual(expect.arrayContaining([f1, f2]));
+      expect([await status(f1, m), await status(f2, m)]).toEqual(['Disabled', 'Disabled']);
+      expect((await h.outbox()).filter((r) => r.use_case_code === 'UC-FMG-03' && r.target?.id === m).at(-1)).toMatchObject({
+        facility_id: null,
+        after: { all_facilities: true, reason: 'vendor outage' },
+      });
+
+      // Exactly one of facilityId / allFacilities; a request is for one facility only.
+      await expectUseCaseError(configure.configureFacilityModuleAvailability(admin, { facilityId: f1, allFacilities: true, moduleId: m, status: 'Enabled' }), 'Invalid', 'InvalidInput');
+      await expectUseCaseError(configure.configureFacilityModuleAvailability(admin, { moduleId: m, status: 'Enabled' }), 'Invalid', 'InvalidInput');
+      await expectUseCaseError(
+        configure.configureFacilityModuleAvailability(admin, { allFacilities: true, moduleId: m, status: 'Enabled', sourceRequestId: '00000000-0000-7000-8000-000000000000' }),
+        'Invalid',
+        'InvalidInput',
+      );
+    });
+
+    it('retries setup: a ConfigFailed module can be Enabled again (audited as a retry); ConfigFailed cannot be set by an admin', async () => {
+      const admin = await h.fx.central();
+      const [f, m] = [await h.fx.facility(), await h.fx.module()];
+      await h.pg.query(`INSERT INTO facility_modules (facility_id, module_id, status) VALUES ($1, $2, 'ConfigFailed')`, [f, m]);
+      await expectUseCaseError(configure.configureFacilityModuleAvailability(admin, { facilityId: f, moduleId: m, status: 'ConfigFailed', reason: 'x' }), 'Invalid', 'InvalidInput');
+      await configure.configureFacilityModuleAvailability(admin, { facilityId: f, moduleId: m, status: 'Enabled' });
+      expect(await status(f, m)).toBe('Enabled');
+      expect((await h.outbox()).filter((r) => r.use_case_code === 'UC-FMG-03' && r.facility_id === f).at(-1)).toMatchObject({
+        before: { status: 'ConfigFailed' },
+        after: { status: 'Enabled', retried_setup_at: [f] },
+      });
+    });
+
     it('refuses no-op changes, inactive modules/facilities, unknown ids and the wrong actors', async () => {
       const admin = await h.fx.central();
       const [f, m] = [await h.fx.facility(), await h.fx.module()];
@@ -110,6 +155,36 @@ describe('Module Availability Governance (integration)', () => {
       }
       expect((await h.pg.query(`SELECT count(*)::int AS n FROM module_change_requests WHERE facility_id = $1`, [fa.facilityId])).rows[0].n).toBe(0);
       expect(h.direct.find((r) => r.use_case_code === 'UC-FMG-04' && r.outcome === 'Failure')).toBeDefined();
+    });
+  });
+
+  describe('UC-FMG-04 cancel and reasons (frontend rules)', () => {
+    it('needs a reason; only the requester can cancel, only while Pending; a cancelled request cannot be reviewed', async () => {
+      const fa = await h.fx.facilityAdmin();
+      const m = await h.fx.module();
+      await expectUseCaseError(request.requestFacilityModuleChange(fa, { moduleId: m, requestedStatus: 'Enabled' }), 'Invalid', 'InvalidInput');
+      const { requestId } = await request.requestFacilityModuleChange(fa, { reason: 'need it', moduleId: m, requestedStatus: 'Enabled' });
+
+      const otherFa = await h.fx.facilityAdmin(fa.facilityId);
+      await expectUseCaseError(request.cancelFacilityModuleChangeRequest(otherFa, { requestId }), 'NotFound', 'RequestNotFound');
+      await expectUseCaseError(request.cancelFacilityModuleChangeRequest(await h.fx.central(), { requestId }), 'Forbidden', 'WrongActor');
+      await expect(request.cancelFacilityModuleChangeRequest(fa, { requestId })).resolves.toEqual({ requestId, status: 'Cancelled' });
+      const row = (await h.pg.query(`SELECT status, cancelled_by, cancelled_at IS NOT NULL AS c FROM module_change_requests WHERE id = $1`, [requestId])).rows[0];
+      expect(row).toEqual({ status: 'Cancelled', cancelled_by: fa.userId, c: true });
+      await expectUseCaseError(request.cancelFacilityModuleChangeRequest(fa, { requestId }), 'Conflict', 'RequestNoLongerPending');
+      await expectUseCaseError(review.reviewFacilityModuleChangeRequest(await h.fx.central(), { requestId, decision: 'Approved' }), 'Conflict');
+      // A new request may follow a cancelled one.
+      await request.requestFacilityModuleChange(fa, { reason: 'need it after all', moduleId: m, requestedStatus: 'Enabled' });
+      expect((await h.outbox()).find((r) => r.request_id === requestId && r.action === 'CancelFacilityModuleChangeRequest')).toMatchObject({ use_case_code: 'UC-FMG-04', after: { status: 'Cancelled' } });
+    });
+
+    it('a reviewed request cannot be cancelled; Rejected needs a reviewer reason', async () => {
+      const fa = await h.fx.facilityAdmin();
+      const { requestId } = await request.requestFacilityModuleChange(fa, { reason: 'r', moduleId: await h.fx.module(), requestedStatus: 'Enabled' });
+      const admin = await h.fx.central();
+      await expectUseCaseError(review.reviewFacilityModuleChangeRequest(admin, { requestId, decision: 'Rejected' }), 'Invalid', 'ReasonRequired');
+      await review.reviewFacilityModuleChangeRequest(admin, { requestId, decision: 'Rejected', note: 'not licensed yet' });
+      await expectUseCaseError(request.cancelFacilityModuleChangeRequest(fa, { requestId }), 'Conflict', 'RequestNoLongerPending');
     });
   });
 
