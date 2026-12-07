@@ -4,7 +4,7 @@
  * MongoDB uses the local `mongod` binary, always started with --auth so the
  * insert/find-only audit role (rule 5) is enforced exactly as in production.
  */
-import { ChildProcess, spawn } from 'node:child_process';
+import { ChildProcess, spawn, spawnSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -76,11 +76,24 @@ export interface MongoHandle {
   rootUrl: string;
 }
 
+/** The mongod binary to use (MONGOD_BIN, else `mongod` on PATH). */
+export const mongodBin = (): string => process.env.MONGOD_BIN ?? 'mongod';
+
+/**
+ * Whether mongod can be started here. MongoDB is not connected to the app yet (TODO(audit-mongo)),
+ * so machines without it (most Windows setups) still run every PostgreSQL-backed test.
+ * Set REQUIRE_MONGO=1 to make a missing mongod an error instead.
+ */
+export function mongodAvailable(): boolean {
+  const r = spawnSync(mongodBin(), ['--version'], { stdio: 'ignore', windowsHide: true });
+  return !r.error && r.status === 0;
+}
+
 export async function startMongo(rootPassword: string): Promise<MongoHandle> {
   const dir = mkdtempSync(join(tmpdir(), 'wahrden-mongo-'));
   const port = await freePort();
   const proc = spawn(
-    process.env.MONGOD_BIN ?? 'mongod',
+    mongodBin(),
     ['--dbpath', dir, '--port', String(port), '--bind_ip', '127.0.0.1', '--auth', '--quiet'],
     { stdio: 'ignore' },
   );

@@ -1,4 +1,9 @@
+# Packages allowed to run install scripts. embedded-postgres (integration tests) is listed for
+# every platform the team uses: macOS (Apple silicon and Intel), Linux and Windows.
 onlyBuiltDependencies:
   - '@embedded-postgres/darwin-arm64'
+  - '@embedded-postgres/darwin-x64'
+  - '@embedded-postgres/linux-arm64'
   - '@embedded-postgres/linux-x64'
+  - '@embedded-postgres/windows-x64'
   - argon2

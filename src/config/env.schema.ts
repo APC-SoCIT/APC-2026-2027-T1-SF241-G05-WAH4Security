@@ -8,7 +8,9 @@ export const envSchema = z
     NODE_ENV: z.enum(['development', 'test', 'production']),
     PORT: z.coerce.number().int().min(1).max(65535).default(3000),
     DATABASE_URL: z.string().url(),
-    MONGO_URL: z.string().url(),
+    // Optional until MongoDB is connected (TODO(audit-mongo)); validated when set. An empty
+    // `MONGO_URL=` line in .env counts as not set.
+    MONGO_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),
     WAHRDEN_AUTH_STUB: z.enum(['0', '1']).default('0'),
   })
   .superRefine((env, ctx) => {

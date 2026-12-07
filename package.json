@@ -3,8 +3,9 @@
   "version": "0.0.0",
   "private": true,
   "license": "UNLICENSED",
+  "packageManager": "pnpm@10.30.1",
   "engines": {
-    "node": ">=22"
+    "node": ">=22.9"
   },
   "scripts": {
     "build": "nest build",
@@ -20,7 +21,7 @@
     "db:seed": "node --env-file-if-exists=.env node_modules/ts-node/dist/bin.js --transpile-only scripts/db/seed-catalog.ts",
     "db:seed:dev-facilities": "node --env-file-if-exists=.env node_modules/ts-node/dist/bin.js --transpile-only scripts/db/seed-dev-facilities.ts",
     "ops:bootstrap-admin": "node --env-file-if-exists=.env node_modules/ts-node/dist/bin.js --transpile-only scripts/db/bootstrap-central-admin.ts",
-    "db:codegen": "node --env-file-if-exists=.env node_modules/kysely-codegen/dist/cli/bin.js --dialect postgres --url 'env(DATABASE_URL_UNPOOLED)' --exclude-pattern pgmigrations --out-file src/common/database/db.types.ts",
+    "db:codegen": "node --env-file-if-exists=.env node_modules/kysely-codegen/dist/cli/bin.js --dialect postgres --url \"env(DATABASE_URL_UNPOOLED)\" --exclude-pattern pgmigrations --out-file src/common/database/db.types.ts",
     "ops:inactivity-job": "node --env-file-if-exists=.env node_modules/ts-node/dist/bin.js --transpile-only scripts/db/inactivity-job.ts",
     "ops:issue-service-credential": "node --env-file-if-exists=.env node_modules/ts-node/dist/bin.js --transpile-only scripts/db/issue-service-credential.ts"
   },

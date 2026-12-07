@@ -23,7 +23,8 @@ describe('Integration infrastructure', () => {
     }
   });
 
-  it('runs mongod with authentication enforced', async () => {
+  // Skipped when mongod is not installed (see test/support/global-setup.ts).
+  (process.env.TEST_MONGO_PORT ? it : it.skip)('runs mongod with authentication enforced', async () => {
     const port = process.env.TEST_MONGO_PORT;
     const anon = await createMongoClient(`mongodb://127.0.0.1:${port}/?directConnection=true`).connect();
     await expect(anon.db('probe').collection('x').insertOne({ a: 1 })).rejects.toThrow(/auth/i);

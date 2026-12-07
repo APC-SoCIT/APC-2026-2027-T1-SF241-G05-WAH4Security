@@ -18,6 +18,13 @@ describe('loadEnv', () => {
     expect(() => loadEnv(rest)).toThrow(InvalidEnvironmentError);
   });
 
+  it('accepts a missing MONGO_URL while MongoDB is not connected, but validates one that is set', () => {
+    const { MONGO_URL: _omit, ...rest } = valid;
+    expect(loadEnv(rest).MONGO_URL).toBeUndefined();
+    expect(loadEnv({ ...valid, MONGO_URL: '' }).MONGO_URL).toBeUndefined();
+    expect(() => loadEnv({ ...valid, MONGO_URL: 'not a url' })).toThrow(/MONGO_URL/);
+  });
+
   it('rejects an unknown NODE_ENV', () => {
     expect(() => loadEnv({ ...valid, NODE_ENV: 'staging' })).toThrow(/NODE_ENV/);
   });
