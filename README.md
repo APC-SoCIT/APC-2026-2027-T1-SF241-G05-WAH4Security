@@ -101,7 +101,8 @@ The service layer follows the portal's rules (WAH4Security `app/wahrden-ui`). In
 - **Sign-in lockout:** 3 failed tries lock the account for 1 minute, and each further lock doubles (capped at 24 hours). Inactive accounts can still sign in.
 - **Facility Admins** can onboard people (one at a time, or a checked batch file), remove roles and add Revoke exceptions at their facility (at least one role stays), change account status for people at their facility, see people across their WAH group, and see their own facility's audit log.
 - **Requests** need a reason, reviewers must give one to reject or modify, and the requester can cancel while it is Pending.
-- **Modules** can be turned on or off for all facilities at once; a module whose setup failed (`ConfigFailed`) can be retried by enabling it again.
+- **Modules** can be turned on or off for all facilities at once; a module whose setup failed (`ConfigFailed`) can be retried by enabling it again. A new facility starts with its type's modules (`facility_type_modules`, filled by `pnpm db:seed:dev-demo` on dev).
+- **Sessions:** Facility Admins can end the sessions of people in their WAH group (not their own, not another administrator's).
 
 Still no HTTP endpoints for these: they are service methods, covered by the integration tests.
 
@@ -182,6 +183,8 @@ pnpm ops:mongo-setup
 ```bash
 pnpm ops:mongo-setup --check
 ```
+
+For the portal's audit log, every record also carries `severity` (critical, high, medium, low, info; an interim mapping in `src/common/audit/audit-severity.ts`) and `wah_group` (the WAH group of its facility). UC-OSO-01 can filter by both. Run `pnpm ops:mongo-setup` again after pulling this change so the validator and the two new indexes are in place.
 
 The check must print `OK: the app user is append-only`. The app user must never be allowed to update or delete audit records (rule 5). Connection strings are never printed.
 

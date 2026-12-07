@@ -2,7 +2,7 @@
 
 **Project:** WAHrden, the Identity, Access and Module Governance platform for the Wireless Access for Health (WAH) ecosystem
 **Scope of this report:** the backend database and business logic (service layer)
-**Status as of:** 8 December 2026, 00:45 PHT
+**Status as of:** 8 December 2026, 01:30 PHT
 **Code location:** `APC-SoCIT/APC-2026-2027-T1-SF241-G05-WAH4Security`, branch `feat/frontend-rules` (the backend, updated to follow the portal's rules)
 
 All times are Philippine time (PHT, UTC+8).
@@ -14,7 +14,7 @@ All times are Philippine time (PHT, UTC+8).
 - **All 21 use cases** in the revised use-case diagrams are built in the backend service layer, across the five WAHrden modules.
 - The backend is built with **NestJS** (TypeScript) on **PostgreSQL**, as requested.
 - **The backend now follows the portal's rules** (8 December): account activation links, the portal's sign-in lockout, Facility Administrator onboarding (one person or a batch file), removals, request reasons and cancelling, and modules for all facilities (section 3, "Portal rules").
-- **Every use case is tested.** 50 unit tests and 236 integration tests pass against a real PostgreSQL database.
+- **Every use case is tested.** 53 unit tests and 239 integration tests pass against a real PostgreSQL database.
 - **Sign-in is available as an API endpoint.** The other use cases are ready as backend services; exposing them as API endpoints is the next phase.
 - A few decisions are still needed from the client and the lead developers (section 6).
 
@@ -24,7 +24,7 @@ All times are Philippine time (PHT, UTC+8).
 |---|---|
 | Backend framework | NestJS 11 (Node.js, TypeScript) |
 | Database | PostgreSQL 18 (hosted development database; the production database has not been touched) |
-| Database structure | 26 tables, created through 11 versioned migrations |
+| Database structure | 27 tables, created through 12 versioned migrations |
 | Passwords and secrets | Hashed with argon2id. Session tokens and one-time codes are stored only as hashes and never logged. |
 | Audit trail | Every action is recorded. MongoDB, the planned long-term audit store, is not connected yet (section 5). |
 
@@ -98,7 +98,9 @@ The frontend team asked the backend to follow the portal's rules where the two d
 | Administrators per facility | More than one Facility Administrator per facility is allowed |
 | Requests | Reasons required; reviewers give a reason to reject or modify; the requester can cancel while Pending; one queue for all request types |
 | Modules | On or off for all facilities at once; a module whose setup failed can be retried |
-| Sessions | Device and IP address recorded |
+| Sessions | Device and IP address recorded; Facility Administrators can end sessions in their WAH group |
+| New facilities | Start with their type's modules (for example, a Rural Health Unit gets all of them) |
+| Audit log | Each record has a severity and the facility's WAH group, so the portal can filter by them (in MongoDB too) |
 | Admin roles | "Super Admin" and "Facility Admin" exist as roles, but authority still comes from the administrator assignment, and they cannot be granted through access assignment |
 
 ### Sample data
@@ -107,13 +109,13 @@ For testing, the development database has 10 fictional demo facilities around Me
 
 ## 4. Testing
 
-Last full run: 8 December 2026, 00:30 PHT.
+Last full run: 8 December 2026, 01:25 PHT.
 
 | Check | Result |
 |---|---|
 | Type checking and code style | Passed, no issues |
-| Unit tests | 50 of 50 passed |
-| Integration tests (real PostgreSQL database) | 236 of 236 passed |
+| Unit tests | 53 of 53 passed |
+| Integration tests (real PostgreSQL database) | 239 of 239 passed |
 | End-to-end check against the development database | 62 of 62 steps passed (6 December; not re-run for the portal rules) |
 
 **For every use case, the tests check that:**
@@ -182,6 +184,11 @@ Most recent first.
 
 | Time (PHT) | Completed |
 |---|---|
+| 01:30 | README and this report updated; pushed |
+| 01:25 | Full test run: 53 unit and 239 integration tests passed |
+| 01:20 | New facilities start with their type's modules; database change applied to the development database |
+| 01:05 | Facility Administrators can end sessions in their WAH group |
+| 00:55 | Audit records carry a severity and WAH group for the portal's audit log (MongoDB fields, indexes and filters) |
 | 00:45 | README and this report updated |
 | 00:30 | Database changes applied to the development database; demo data loaded |
 | 00:30 | Full test run: 50 unit and 236 integration tests passed |
