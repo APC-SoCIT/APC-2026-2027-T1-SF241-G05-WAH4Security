@@ -2,10 +2,10 @@ import { Inject, Injectable } from '@nestjs/common';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import { AuditService } from '../common/audit/audit.service';
-import { DATABASE, type Database } from '../common/database/database';
+import { DATABASE, type Database, type Tx } from '../common/database/database';
 import { visibleFacilityIds } from '../common/scope/group-facilities';
 import { loadActor, requireActor, type UserCaller } from '../common/use-case/caller';
-import { conflict, notFound } from '../common/use-case/errors';
+import { conflict, forbidden, notFound } from '../common/use-case/errors';
 import { parseInput, rawId, runUseCase, uuid } from '../common/use-case/run-use-case';
 
 const terminateSchema = z
@@ -53,9 +53,11 @@ export class SessionAdministrationService {
         client: caller.client,
         target: { type: 'session', id: rawId(input, 'sessionId') },
       },
-      async (tx) => {
+      async (tx, ctx) => {
         const actor = await loadActor(tx, caller);
-        requireActor(actor, 'CentralAdministrator');
+        const kind = requireActor(actor, 'CentralAdministrator', 'FacilityAdministrator');
+        const facilityId = kind === 'FacilityAdministrator' ? actor.adminFacilityId! : null;
+        ctx.setActor({ type: 'User', id: actor.userId }, facilityId);
         const cmd = parseInput(terminateSchema, input);
 
         const before = await tx
@@ -66,6 +68,7 @@ export class SessionAdministrationService {
           .forUpdate()
           .executeTakeFirst();
         if (!before) throw notFound('SessionNotFound');
+        if (facilityId) await this.checkFacilityAdministrator(tx, facilityId, actor.userId, before.user_id);
         if (!before.live) throw conflict('SessionAlreadyEnded');
 
         const after = await tx
@@ -77,17 +80,38 @@ export class SessionAdministrationService {
 
         return {
           result: { sessionId: before.id, userId: before.user_id },
-          audit: { target: { type: 'session', id: before.id, user_id: before.user_id }, session_id: actor.sessionId, before, after },
+          audit: { target: { type: 'session', id: before.id, user_id: before.user_id }, facility_id: facilityId, session_id: actor.sessionId, before, after },
         };
       },
     );
   }
 
   /**
+   * A Facility Admin may end the sessions of people with live access at a facility of their own
+   * WAH group (frontend: the Sessions page they can open lists and ends those sessions), but not
+   * their own session (sign-out does that) nor another administrator's. Sessions they cannot see
+   * look the same as missing ones.
+   */
+  private async checkFacilityAdministrator(tx: Tx, facilityId: string, actorUserId: string, targetUserId: string): Promise<void> {
+    if (targetUserId === actorUserId) throw forbidden('UseSignOutForOwnSession');
+    const visible = await visibleFacilityIds(tx, facilityId);
+    const here = await tx
+      .selectFrom('user_facilities')
+      .select('id')
+      .where('user_id', '=', targetUserId)
+      .where('facility_id', 'in', visible)
+      .where('status', '=', 'Active')
+      .executeTakeFirst();
+    if (!here) throw notFound('SessionNotFound');
+    const admin = await tx.selectFrom('administrative_assignments').select('id').where('user_id', '=', targetUserId).where('revoked_at', 'is', null).executeTakeFirst();
+    if (admin) throw forbidden('TargetIsAdministrator');
+  }
+
+  /**
    * UC-ASS-04 supporting query: lists live sessions so the administrator can pick one to end
    * (decision G4: each use case gets the reads its flow needs). Super Admin: every session.
    * Facility Admin: read-only, sessions of people with live access in their own WAH group
-   * (frontend: group-wide visibility); ending a session stays Super Admin only.
+   * (frontend: group-wide visibility); they may also end those sessions (terminateActiveSession).
    * Refusals are audited; successful reads are not state changes and are not audited.
    */
   listActiveSessions(caller: UserCaller, input: unknown = {}): Promise<ActiveSessionView[]> {

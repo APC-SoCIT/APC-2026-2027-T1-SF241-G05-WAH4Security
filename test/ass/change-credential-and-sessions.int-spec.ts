@@ -110,13 +110,28 @@ describe('UC-ASS-04 Terminate Active Session (integration)', () => {
     expect((await h.outbox()).find((r) => r.action === 'TerminateActiveSession')).toMatchObject({ outcome: 'Success', target: { id: s.sessionId } });
   });
 
-  it('refuses Facility Administrators and plain users for terminating, and plain users for listing', async () => {
+  it('refuses plain users for terminating and listing; a Facility Admin cannot see sessions outside their group', async () => {
     const s = await h.fx.session(await h.fx.user());
-    for (const caller of [await h.fx.facilityAdmin(), await h.fx.plainUser()]) {
-      await expectUseCaseError(svc.terminateActiveSession(caller, { sessionId: s.sessionId }), 'Forbidden', 'WrongActor');
-    }
+    await expectUseCaseError(svc.terminateActiveSession(await h.fx.plainUser(), { sessionId: s.sessionId }), 'Forbidden', 'WrongActor');
+    await expectUseCaseError(svc.terminateActiveSession(await h.fx.facilityAdmin(), { sessionId: s.sessionId }), 'NotFound', 'SessionNotFound');
     await expectUseCaseError(svc.listActiveSessions(await h.fx.plainUser()), 'Forbidden', 'WrongActor');
-    expect(h.direct.filter((r) => r.target?.id === s.sessionId && r.reason === 'WrongActor')).toHaveLength(2);
+    expect((await h.pg.query(`SELECT revoked_at FROM user_sessions WHERE id = $1`, [s.sessionId])).rows[0].revoked_at).toBeNull();
+  });
+
+  it('lets a Facility Admin end sessions of people in their WAH group (frontend Sessions page), not their own or another administrator’s', async () => {
+    const f = await h.fx.facility();
+    await h.pg.query(`UPDATE facilities SET wah_group = 'WAH4H' WHERE id = $1`, [f]);
+    const fa = await h.fx.facilityAdmin(f);
+    const u = await h.fx.user();
+    await h.fx.affiliate(u, f);
+    const s = await h.fx.session(u);
+    await expect(svc.terminateActiveSession(fa, { sessionId: s.sessionId })).resolves.toEqual({ sessionId: s.sessionId, userId: u });
+    expect((await h.outbox()).filter((r) => r.action === 'TerminateActiveSession').at(-1)).toMatchObject({ facility_id: f, severity: 'high', wah_group: 'WAH4H' });
+
+    await expectUseCaseError(svc.terminateActiveSession(fa, { sessionId: fa.sessionId }), 'Forbidden', 'UseSignOutForOwnSession');
+    const other = await h.fx.facilityAdmin(f);
+    await h.fx.affiliate(other.userId, f);
+    await expectUseCaseError(svc.terminateActiveSession(fa, { sessionId: other.sessionId }), 'Forbidden', 'TargetIsAdministrator');
   });
 
   it('lets a Facility Admin list (not end) the sessions of people in their own WAH group only', async () => {
