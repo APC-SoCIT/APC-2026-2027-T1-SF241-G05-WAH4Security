@@ -9,7 +9,7 @@ const CLI = join(ROOT, 'node_modules', 'node-pg-migrate', 'bin', 'node-pg-migrat
 
 /** Runs the real migration CLI (the same one `pnpm db:migrate` uses) against a database. */
 export async function migrate(databaseUrl: string, direction: 'up' | 'down', count?: number | 'all'): Promise<string> {
-  const args = [CLI, direction, '-m', join(ROOT, 'migrations')];
+  const args = [CLI, direction, '--no-single-transaction', '-m', join(ROOT, 'migrations')];
   if (count === 'all') args.push(String(readdirSync(join(ROOT, 'migrations')).filter((f) => f.endsWith('.sql')).length));
   else if (count !== undefined) args.push(String(count));
   const { stdout } = await run(process.execPath, args, {

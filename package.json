@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json",
     "test": "jest --config jest.unit.config.js",
     "test:int": "jest --config jest.int.config.js --runInBand",
-    "db:migrate": "node --env-file-if-exists=.env node_modules/node-pg-migrate/bin/node-pg-migrate.js up -m migrations -d DATABASE_URL_UNPOOLED",
+    "db:migrate": "node --env-file-if-exists=.env node_modules/node-pg-migrate/bin/node-pg-migrate.js up --no-single-transaction -m migrations -d DATABASE_URL_UNPOOLED",
     "db:rollback": "node --env-file-if-exists=.env node_modules/node-pg-migrate/bin/node-pg-migrate.js down -m migrations -d DATABASE_URL_UNPOOLED",
     "db:migration:new": "node --env-file-if-exists=.env node_modules/node-pg-migrate/bin/node-pg-migrate.js create -m migrations -j sql -d DATABASE_URL_UNPOOLED",
     "db:seed": "node --env-file-if-exists=.env node_modules/ts-node/dist/bin.js --transpile-only scripts/db/seed-catalog.ts",
