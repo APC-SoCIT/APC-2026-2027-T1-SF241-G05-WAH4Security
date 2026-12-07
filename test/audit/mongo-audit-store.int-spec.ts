@@ -17,7 +17,7 @@ import { FacilityOnboardingService } from '../../src/fmg/fa/facility-onboarding.
 import { OperationalReportService } from '../../src/oso/operational-report.service';
 import { OversightReviewService } from '../../src/oso/oversight-review.service';
 import { freePort } from '../support/infra';
-import { expectUseCaseError, type Harness, startHarness } from '../support/use-case-harness';
+import { expectUseCaseError, facilityForm, type Harness, startHarness } from '../support/use-case-harness';
 
 const mongo = process.env.TEST_MONGO_ROOT_URL ? describe : describe.skip;
 
@@ -54,7 +54,7 @@ mongo('MongoDB audit store (integration)', () => {
 
   it('writes Denied records straight to MongoDB in the team schema', async () => {
     const fa = await h.fx.facilityAdmin();
-    await expectUseCaseError(h.get(FacilityOnboardingService).onboardHealthcareFacility(fa, { code: 'MDB-X', name: 'X' }), 'Forbidden');
+    await expectUseCaseError(h.get(FacilityOnboardingService).onboardHealthcareFacility(fa, { ...facilityForm(), code: 'MDB-X', name: 'X' }), 'Forbidden');
     const d = await docs().findOne({ use_case_code: 'UC-FMG-01', outcome: 'Denied', actor_user_id: fa.userId });
     expect(d).toMatchObject({ actor_type: 'User', external_service_actor: null, action_type: 'OnboardHealthcareFacility', reason_code: 'WrongActor', source: 'direct' });
     expect(d!.created_at).toBeInstanceOf(Date);
@@ -62,7 +62,7 @@ mongo('MongoDB audit store (integration)', () => {
 
   it('relays Success records from the outbox exactly once, even after a crash between insert and mark', async () => {
     const c = await h.fx.central();
-    const f = await h.get(FacilityOnboardingService).onboardHealthcareFacility(c, { code: 'MDB-R1', name: 'Relayed' });
+    const f = await h.get(FacilityOnboardingService).onboardHealthcareFacility(c, { ...facilityForm(), code: 'MDB-R1', name: 'Relayed' });
     const row = (await h.pg.query(`SELECT id FROM outbox_events WHERE aggregate_id = $1`, [f.facilityId])).rows[0];
     const r1 = await relay.relayOnce();
     expect(r1.published).toBeGreaterThanOrEqual(1);
@@ -96,7 +96,7 @@ mongo('MongoDB audit store (integration)', () => {
     const store = relay['store'];
     await store.client!.close();
     const fa = await h.fx.facilityAdmin();
-    await expectUseCaseError(h.get(FacilityOnboardingService).onboardHealthcareFacility(fa, { code: 'MDB-R', name: 'R' }), 'Forbidden');
+    await expectUseCaseError(h.get(FacilityOnboardingService).onboardHealthcareFacility(fa, { ...facilityForm(), code: 'MDB-R', name: 'R' }), 'Forbidden');
     expect(await docs().countDocuments({ use_case_code: 'UC-FMG-01', actor_user_id: fa.userId })).toBe(1);
   });
 
@@ -142,8 +142,8 @@ mongo('MongoDB audit store (integration)', () => {
     const c = await h.fx.central();
     const fa = await h.fx.facilityAdmin();
     const onboard = h.get(FacilityOnboardingService);
-    for (let i = 0; i < 3; i++) await onboard.onboardHealthcareFacility(c, { code: `MDB-P${i}`, name: `Paged ${i}` });
-    await expectUseCaseError(onboard.onboardHealthcareFacility(fa, { code: 'MDB-D', name: 'D' }), 'Forbidden');
+    for (let i = 0; i < 3; i++) await onboard.onboardHealthcareFacility(c, { ...facilityForm(), code: `MDB-P${i}`, name: `Paged ${i}` });
+    await expectUseCaseError(onboard.onboardHealthcareFacility(fa, { ...facilityForm(), code: 'MDB-D', name: 'D' }), 'Forbidden');
     await relay.relayOnce();
 
     const review = h.get(OversightReviewService);
@@ -200,7 +200,7 @@ mongo('MongoDB unreachable (integration)', () => {
 
   it('the relay leaves records in the outbox and counts the attempt', async () => {
     const c = await h.fx.central();
-    const f = await h.get(FacilityOnboardingService).onboardHealthcareFacility(c, { code: 'DEAD-1', name: 'Dead' });
+    const f = await h.get(FacilityOnboardingService).onboardHealthcareFacility(c, { ...facilityForm(), code: 'DEAD-1', name: 'Dead' });
     const r = await h.get(OutboxRelay).relayOnce();
     expect(r.published).toBe(0);
     expect(r.failed).toBeGreaterThanOrEqual(1);

@@ -1,25 +1,166 @@
 {
-  "$comment": "DEV ONLY. Fictional demo facilities around Metro Manila for testing. Names are invented placeholders (not real hospitals or clinics); addresses are generic (barangay + city) and coordinates are approximate city-level points. Loaded by `pnpm db:seed:dev-facilities`, which refuses to run outside the Neon dev branch.",
+  "$comment": "DEV ONLY. Fictional demo facilities around Metro Manila for testing. Names are invented placeholders (not real hospitals or clinics); addresses are generic (barangay + city) and coordinates are approximate city-level points. Loaded by `pnpm db:seed:dev-facilities`, which refuses to run outside the Neon dev branch. Types, DOH codes (DEMO-DOH-*), systems and PhilHealth numbers are placeholders mapped to the client's fixed type list (migration 11).",
   "facilities": [
-    { "code": "DEMO-MNL-01", "name": "Sample Barangay Health Station – Ermita, Manila", "facilityType": "Barangay Health Station",
-      "address": { "addressLine": "100 Sample Street", "barangay": "Ermita", "cityMunicipality": "Manila", "region": "NCR", "postalCode": "1000", "latitude": 14.5826, "longitude": 120.9787 } },
-    { "code": "DEMO-QZN-01", "name": "Sample Health Center – Bagong Pag-asa, Quezon City", "facilityType": "Health Center",
-      "address": { "addressLine": "200 Sample Avenue", "barangay": "Bagong Pag-asa", "cityMunicipality": "Quezon City", "region": "NCR", "postalCode": "1105", "latitude": 14.6577, "longitude": 121.0337 } },
-    { "code": "DEMO-MKT-01", "name": "Sample Community Clinic – Poblacion, Makati", "facilityType": "Clinic",
-      "address": { "addressLine": "300 Sample Road", "barangay": "Poblacion", "cityMunicipality": "Makati", "region": "NCR", "postalCode": "1210", "latitude": 14.5652, "longitude": 121.0300 } },
-    { "code": "DEMO-PSG-01", "name": "Sample Rural Health Unit – Kapitolyo, Pasig", "facilityType": "Rural Health Unit",
-      "address": { "addressLine": "400 Sample Street", "barangay": "Kapitolyo", "cityMunicipality": "Pasig", "region": "NCR", "postalCode": "1603", "latitude": 14.5713, "longitude": 121.0610 } },
-    { "code": "DEMO-TGG-01", "name": "Sample Barangay Health Station – Ususan, Taguig", "facilityType": "Barangay Health Station",
-      "address": { "addressLine": "500 Sample Lane", "barangay": "Ususan", "cityMunicipality": "Taguig", "region": "NCR", "postalCode": "1639", "latitude": 14.5370, "longitude": 121.0700 } },
-    { "code": "DEMO-CLN-01", "name": "Sample Health Center – Bagong Silang, Caloocan", "facilityType": "Health Center",
-      "address": { "addressLine": "600 Sample Street", "barangay": "Bagong Silang", "cityMunicipality": "Caloocan", "region": "NCR", "postalCode": "1428", "latitude": 14.7720, "longitude": 121.0410 } },
-    { "code": "DEMO-MKN-01", "name": "Sample Barangay Health Center – Concepcion Uno, Marikina", "facilityType": "Barangay Health Station",
-      "address": { "addressLine": "700 Sample Avenue", "barangay": "Concepcion Uno", "cityMunicipality": "Marikina", "region": "NCR", "postalCode": "1807", "latitude": 14.6420, "longitude": 121.1160 } },
-    { "code": "DEMO-PRQ-01", "name": "Sample General Hospital – San Dionisio, Parañaque", "facilityType": "Hospital",
-      "address": { "addressLine": "800 Sample Road", "barangay": "San Dionisio", "cityMunicipality": "Parañaque", "region": "NCR", "postalCode": "1700", "latitude": 14.4930, "longitude": 120.9940 } },
-    { "code": "DEMO-LPS-01", "name": "Sample Community Clinic – Almanza Uno, Las Piñas", "facilityType": "Clinic",
-      "address": { "addressLine": "900 Sample Street", "barangay": "Almanza Uno", "cityMunicipality": "Las Piñas", "region": "NCR", "postalCode": "1750", "latitude": 14.4330, "longitude": 121.0090 } },
-    { "code": "DEMO-VLZ-01", "name": "Sample Rural Health Unit – Malinta, Valenzuela", "facilityType": "Rural Health Unit",
-      "address": { "addressLine": "1000 Sample Lane", "barangay": "Malinta", "cityMunicipality": "Valenzuela", "region": "NCR", "postalCode": "1440", "latitude": 14.6950, "longitude": 120.9690 } }
+    {
+      "code": "DEMO-MNL-01",
+      "name": "Sample Barangay Health Station – Ermita, Manila",
+      "facilityType": "Rural Health Unit",
+      "address": {
+        "addressLine": "100 Sample Street",
+        "barangay": "Ermita",
+        "cityMunicipality": "Manila",
+        "region": "NCR",
+        "postalCode": "1000",
+        "latitude": 14.5826,
+        "longitude": 120.9787
+      },
+      "dohCode": "DEMO-DOH-0001",
+      "wahGroup": "WAH4C"
+    },
+    {
+      "code": "DEMO-QZN-01",
+      "name": "Sample Health Center – Bagong Pag-asa, Quezon City",
+      "facilityType": "Rural Health Unit",
+      "address": {
+        "addressLine": "200 Sample Avenue",
+        "barangay": "Bagong Pag-asa",
+        "cityMunicipality": "Quezon City",
+        "region": "NCR",
+        "postalCode": "1105",
+        "latitude": 14.6577,
+        "longitude": 121.0337
+      },
+      "dohCode": "DEMO-DOH-0002",
+      "wahGroup": "WAH4C"
+    },
+    {
+      "code": "DEMO-MKT-01",
+      "name": "Sample Community Clinic – Poblacion, Makati",
+      "facilityType": "Private facility with MCP",
+      "address": {
+        "addressLine": "300 Sample Road",
+        "barangay": "Poblacion",
+        "cityMunicipality": "Makati",
+        "region": "NCR",
+        "postalCode": "1210",
+        "latitude": 14.5652,
+        "longitude": 121.03
+      },
+      "dohCode": "DEMO-DOH-0003",
+      "wahGroup": "WAH4C"
+    },
+    {
+      "code": "DEMO-PSG-01",
+      "name": "Sample Rural Health Unit – Kapitolyo, Pasig",
+      "facilityType": "Rural Health Unit",
+      "address": {
+        "addressLine": "400 Sample Street",
+        "barangay": "Kapitolyo",
+        "cityMunicipality": "Pasig",
+        "region": "NCR",
+        "postalCode": "1603",
+        "latitude": 14.5713,
+        "longitude": 121.061
+      },
+      "dohCode": "DEMO-DOH-0004",
+      "wahGroup": "WAH4C"
+    },
+    {
+      "code": "DEMO-TGG-01",
+      "name": "Sample Barangay Health Station – Ususan, Taguig",
+      "facilityType": "Rural Health Unit",
+      "address": {
+        "addressLine": "500 Sample Lane",
+        "barangay": "Ususan",
+        "cityMunicipality": "Taguig",
+        "region": "NCR",
+        "postalCode": "1639",
+        "latitude": 14.537,
+        "longitude": 121.07
+      },
+      "dohCode": "DEMO-DOH-0005",
+      "wahGroup": "WAH4C"
+    },
+    {
+      "code": "DEMO-CLN-01",
+      "name": "Sample Health Center – Bagong Silang, Caloocan",
+      "facilityType": "Rural Health Unit",
+      "address": {
+        "addressLine": "600 Sample Street",
+        "barangay": "Bagong Silang",
+        "cityMunicipality": "Caloocan",
+        "region": "NCR",
+        "postalCode": "1428",
+        "latitude": 14.772,
+        "longitude": 121.041
+      },
+      "dohCode": "DEMO-DOH-0006",
+      "wahGroup": "WAH4C"
+    },
+    {
+      "code": "DEMO-MKN-01",
+      "name": "Sample Barangay Health Center – Concepcion Uno, Marikina",
+      "facilityType": "Rural Health Unit",
+      "address": {
+        "addressLine": "700 Sample Avenue",
+        "barangay": "Concepcion Uno",
+        "cityMunicipality": "Marikina",
+        "region": "NCR",
+        "postalCode": "1807",
+        "latitude": 14.642,
+        "longitude": 121.116
+      },
+      "dohCode": "DEMO-DOH-0007",
+      "wahGroup": "WAH4C"
+    },
+    {
+      "code": "DEMO-PRQ-01",
+      "name": "Sample General Hospital – San Dionisio, Parañaque",
+      "facilityType": "OPD Hospital with YAKAP",
+      "address": {
+        "addressLine": "800 Sample Road",
+        "barangay": "San Dionisio",
+        "cityMunicipality": "Parañaque",
+        "region": "NCR",
+        "postalCode": "1700",
+        "latitude": 14.493,
+        "longitude": 120.994
+      },
+      "dohCode": "DEMO-DOH-0008",
+      "wahGroup": "WAH4H",
+      "philhealthAccreditation": "DEMO-PHIC-0001"
+    },
+    {
+      "code": "DEMO-LPS-01",
+      "name": "Sample Community Clinic – Almanza Uno, Las Piñas",
+      "facilityType": "Private facility with MCP",
+      "address": {
+        "addressLine": "900 Sample Street",
+        "barangay": "Almanza Uno",
+        "cityMunicipality": "Las Piñas",
+        "region": "NCR",
+        "postalCode": "1750",
+        "latitude": 14.433,
+        "longitude": 121.009
+      },
+      "dohCode": "DEMO-DOH-0009",
+      "wahGroup": "WAH4C"
+    },
+    {
+      "code": "DEMO-VLZ-01",
+      "name": "Sample Rural Health Unit – Malinta, Valenzuela",
+      "facilityType": "Rural Health Unit",
+      "address": {
+        "addressLine": "1000 Sample Lane",
+        "barangay": "Malinta",
+        "cityMunicipality": "Valenzuela",
+        "region": "NCR",
+        "postalCode": "1440",
+        "latitude": 14.695,
+        "longitude": 120.969
+      },
+      "dohCode": "DEMO-DOH-0010",
+      "wahGroup": "WAH4C"
+    }
   ]
 }

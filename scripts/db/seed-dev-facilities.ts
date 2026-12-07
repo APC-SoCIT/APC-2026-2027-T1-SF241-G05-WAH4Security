@@ -17,6 +17,7 @@ import { sql } from 'kysely';
 import { AuditService, LoggingAuditSink } from '../../src/common/audit/audit.service';
 import { newSessionToken } from '../../src/common/auth/session-token';
 import { createDatabase } from '../../src/common/database/database';
+import { FacilityInformationService } from '../../src/fmg/fa/facility-information.service';
 import { FacilityOnboardingService } from '../../src/fmg/fa/facility-onboarding.service';
 
 const SEEDER_EMAIL = 'dev-seeder@example.test';
@@ -25,6 +26,9 @@ interface DemoFacility {
   code: string;
   name: string;
   facilityType: string;
+  dohCode: string;
+  wahGroup: 'WAH4C' | 'WAH4H';
+  philhealthAccreditation?: string;
   address: Record<string, unknown>;
 }
 
@@ -36,12 +40,13 @@ async function main(): Promise<void> {
   let sessionId: string | null = null;
   try {
     const { facilities } = JSON.parse(readFileSync(join(__dirname, '../../seeds/dev-facilities.json'), 'utf8')) as { facilities: DemoFacility[] };
-    const existing = new Set(
-      (await db.selectFrom('facilities').select('code').where('code', 'in', facilities.map((f) => f.code)).execute()).map((r) => r.code),
-    );
+    const rows = await db.selectFrom('facilities').select(['id', 'code', 'doh_code']).where('code', 'in', facilities.map((f) => f.code)).execute();
+    const existing = new Set(rows.map((r) => r.code));
     const todo = facilities.filter((f) => !existing.has(f.code));
-    if (!todo.length) {
-      console.log(`All ${facilities.length} demo facilities already exist; nothing to do.`);
+    // Facilities created before migration 11 lack the onboarding-form fields: fill them in (UC-FMG-02).
+    const stale = rows.filter((r) => r.doh_code === null).map((r) => ({ id: r.id, f: facilities.find((f) => f.code === r.code)! }));
+    if (!todo.length && !stale.length) {
+      console.log(`All ${facilities.length} demo facilities already exist and are complete; nothing to do.`);
       return;
     }
 
@@ -69,12 +74,19 @@ async function main(): Promise<void> {
         .executeTakeFirstOrThrow()
     ).id;
 
-    const svc = new FacilityOnboardingService(db, new AuditService(new LoggingAuditSink()));
+    const audit = new AuditService(new LoggingAuditSink());
+    const svc = new FacilityOnboardingService(db, audit);
+    const info = new FacilityInformationService(db, audit);
+    const form = (f: DemoFacility) => ({ facilityType: f.facilityType, dohCode: f.dohCode, wahGroup: f.wahGroup, ...(f.philhealthAccreditation ? { philhealthAccreditation: f.philhealthAccreditation } : {}) });
     for (const f of todo) {
-      const r = await svc.onboardHealthcareFacility({ userId: seeder, sessionId }, { code: f.code, name: f.name, facilityType: f.facilityType, address: f.address });
+      const r = await svc.onboardHealthcareFacility({ userId: seeder, sessionId }, { code: f.code, name: f.name, address: f.address, ...form(f) });
       console.log(`created ${r.code}`);
     }
-    console.log(`${todo.length} demo facilities created, ${existing.size} already present.`);
+    for (const { id, f } of stale) {
+      await info.updateFacilityInformation({ userId: seeder, sessionId }, { facilityId: id, ...form(f) });
+      console.log(`completed ${f.code}`);
+    }
+    console.log(`${todo.length} demo facilities created, ${stale.length} completed, ${existing.size - stale.length} already complete.`);
   } finally {
     if (sessionId) {
       await db.updateTable('user_sessions').set({ revoked_at: sql`now()`, revoke_reason: 'DevSeedFinished' }).where('id', '=', sessionId).execute();

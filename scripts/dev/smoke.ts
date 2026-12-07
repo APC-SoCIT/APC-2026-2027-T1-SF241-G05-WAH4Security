@@ -43,6 +43,11 @@ import type { UserCaller } from '../../src/common/use-case/caller';
 import { AccountStatusService } from '../../src/ial/account-status.service';
 import { ProfileService } from '../../src/ial/profile.service';
 import { UserAccountService } from '../../src/ial/user-account.service';
+import { ActivationService } from '../../src/ial/activation.service';
+import type { ActivationDelivery, ActivationMessage } from '../../src/ial/activation-delivery';
+
+let dohSeq = 0;
+const facilityForm = () => ({ dohCode: `SMOKE-DOH-${Date.now()}-${++dohSeq}`, wahGroup: 'WAH4C' as const });
 
 if (process.env.NEON_BRANCH !== 'dev' || !process.env.DATABASE_URL?.includes('ep-frosty-tree')) {
   console.error('Refusing to run: .env is not the Neon dev branch.');
@@ -83,12 +88,15 @@ async function main() {
   const audit = new AuditService({ write: async (r: AuditRecord) => void audited.push(r) });
   const inbox: OtpMessage[] = [];
   const otp: OtpDelivery = { send: async (m) => void inbox.push(m) };
+  const links: ActivationMessage[] = [];
+  const activationDelivery: ActivationDelivery = { send: async (m) => void links.push(m) };
 
   const auth = new AuthenticationService(db, audit);
   const svc = {
     status: new AccountStatusService(db, audit),
     profile: new ProfileService(db, audit),
-    account: new UserAccountService(db, audit),
+    account: new UserAccountService(db, audit, activationDelivery),
+    activation: new ActivationService(db, audit, activationDelivery),
     cred: new CredentialService(db, audit),
     recovery: new RecoveryService(db, audit, otp),
     sessions: new SessionAdministrationService(db, audit),
@@ -155,12 +163,12 @@ async function main() {
     const req = await step('UC-AGA-03 request onboarding', () => svc.request.requestFacilityUserOnboarding(fa, { email: newEmail, displayName: 'Smoke Onboarded', roleIds: [role.id], reason: 'SMOKE test' }));
     await expectRefused('UC-AGA-04 refuses the requester / FA', svc.review.reviewFacilityUserOnboardingRequest(fa, { requestId: req.requestId, decision: 'Approved' }), 'WrongActor');
     await step('UC-AGA-04 approve', () => svc.review.reviewFacilityUserOnboardingRequest(central, { requestId: req.requestId, decision: 'Approved', note: 'SMOKE' }), (r) => r.status);
-    await expectRefused('UC-AGA-04 second review refused', svc.review.reviewFacilityUserOnboardingRequest(central, { requestId: req.requestId, decision: 'Rejected' }), 'RequestNoLongerPending');
+    await expectRefused('UC-AGA-04 second review refused', svc.review.reviewFacilityUserOnboardingRequest(central, { note: 'test reason', requestId: req.requestId, decision: 'Rejected' }), 'RequestNoLongerPending');
     const onboarded = await step('UC-IAL-01 create account from the approved request', () =>
       svc.account.createUserAccount(central, { email: newEmail, displayName: 'Smoke Onboarded', mobileNumber: '+639170000000', profile: { profession: 'Nurse' }, sourceRequestId: req.requestId }),
     );
     await step('UC-AGA-02 assign approved access (fulfils the request)', () =>
-      svc.assign.assignUserAccess(central, { userId: onboarded.userId, facilityId: setup.facility, sourceRequestId: req.requestId, changes: [{ type: 'AssignToFacility' }, { type: 'AddRole', roleId: role.id }] }),
+      svc.assign.assignUserAccess(central, { reason: 'test reason', userId: onboarded.userId, facilityId: setup.facility, sourceRequestId: req.requestId, changes: [{ type: 'AssignToFacility' }, { type: 'AddRole', roleId: role.id }] }),
       (r) => `fulfilledRequestId set: ${r.fulfilledRequestId === req.requestId}`,
     );
     await step('check: request fulfilled exactly once', async () => {
@@ -172,22 +180,17 @@ async function main() {
     // ---- Decision 14: Facility Administrator creates + assigns directly ----
     const direct = await step('UC-IAL-01 Facility Administrator creates an account', () => svc.account.createUserAccount(fa, { email: mail('direct'), displayName: 'Smoke Direct' }));
     await step('UC-AGA-02 Facility Administrator assigns allowlisted role + permission', () =>
-      svc.assign.assignUserAccess(fa, { userId: direct.userId, changes: [{ type: 'AssignToFacility' }, { type: 'AddRole', roleId: role.id }, { type: 'GrantPermission', permissionId: perm2.id }] }),
+      svc.assign.assignUserAccess(fa, { reason: 'test reason', userId: direct.userId, changes: [{ type: 'AssignToFacility' }, { type: 'AddRole', roleId: role.id }, { type: 'GrantPermission', permissionId: perm2.id }] }),
     );
-    await expectRefused('UC-AGA-02 FA refused a role outside the allowlist', svc.assign.assignUserAccess(fa, { userId: direct.userId, changes: [{ type: 'AddRole', roleId: offRole.id }] }), 'RoleNotGrantable');
-    await expectRefused('UC-AGA-02 FA refused a removal (interim add-only)', svc.assign.assignUserAccess(fa, { userId: direct.userId, changes: [{ type: 'RemoveRole', roleId: role.id }] }), 'ChangeNotAllowedForFacilityAdministrator');
+    await expectRefused('UC-AGA-02 FA refused a role outside the allowlist', svc.assign.assignUserAccess(fa, { reason: 'test reason', userId: direct.userId, changes: [{ type: 'AddRole', roleId: offRole.id }] }), 'RoleNotGrantable');
+    await expectRefused('UC-AGA-02 FA refused ending access at the facility', svc.assign.assignUserAccess(fa, { reason: 'test reason', userId: direct.userId, changes: [{ type: 'EndFacilityAssignment' }] }), 'ChangeNotAllowedForFacilityAdministrator');
 
-    // ---- UC-ASS-02: the onboarded user sets their first password ----
+    // ---- UC-IAL-01 activation: the onboarded user sets their first password with the link ----
     const userPw = secret();
-    await step('UC-ASS-02 start (code issued to email; read in-process only)', async () => {
-      inbox.length = 0;
-      const r = await svc.recovery.startAccountRecovery({ email: newEmail }, client);
-      if (inbox.length !== 1) throw new Error('no code delivered');
-      return r;
-    });
-    await step('UC-ASS-02 complete (first password set)', async () => {
-      const challengeId = (await sql<{ id: string }>`SELECT id FROM verification_challenges WHERE user_id = ${onboarded.userId} AND closed_at IS NULL`.execute(db)).rows[0]!.id;
-      return svc.recovery.completeAccountRecovery({ challengeId, code: inbox[0]!.code, newPassword: userPw }, client);
+    await step('UC-IAL-01 activate the account with the activation link (token read in-process only)', async () => {
+      const link = links.find((l) => l.to === newEmail);
+      if (!link) throw new Error('no activation link delivered');
+      return svc.activation.activateAccount({ token: link.token, newPassword: userPw }, client);
     });
     await step('UC-ASS-02 unknown email gives the same answer (no enumeration)', () => svc.recovery.startAccountRecovery({ email: mail('nobody') }, client), () => 'generic challenge id');
 
@@ -215,15 +218,15 @@ async function main() {
 
     // ---- Module 4 FMG: UC-FMG-01, UC-FMG-02, UC-FMG-03 ----
     const fac2 = await step('UC-FMG-01 onboard a facility (with Metro Manila address)', () =>
-      svc.facility.onboardHealthcareFacility(central, {
+      svc.facility.onboardHealthcareFacility(central, { ...facilityForm(),
         code: `SMOKE-F-${RUN}`,
         name: 'Smoke Second Facility',
         facilityType: 'Health Center',
         address: { addressLine: '1 Sample Street', barangay: 'Ermita', cityMunicipality: 'Manila', region: 'NCR', postalCode: '1000', latitude: 14.5826, longitude: 120.9787 },
       }),
     );
-    await expectRefused('UC-FMG-01 duplicate code refused', svc.facility.onboardHealthcareFacility(central, { code: `SMOKE-F-${RUN}`, name: 'Dup' }), 'FacilityCodeTaken');
-    await expectRefused('UC-FMG-01 refuses a Facility Administrator', svc.facility.onboardHealthcareFacility(fa, { code: `SMOKE-G-${RUN}`, name: 'X' }), 'WrongActor');
+    await expectRefused('UC-FMG-01 duplicate code refused', svc.facility.onboardHealthcareFacility(central, { ...facilityForm(), code: `SMOKE-F-${RUN}`, name: 'Dup' }), 'FacilityCodeTaken');
+    await expectRefused('UC-FMG-01 refuses a Facility Administrator', svc.facility.onboardHealthcareFacility(fa, { ...facilityForm(), code: `SMOKE-G-${RUN}`, name: 'X' }), 'WrongActor');
     await step('UC-FMG-02 update facility information', () => svc.facilityInfo.updateFacilityInformation(central, { facilityId: fac2.facilityId, name: 'Smoke Second Facility (renamed)' }));
     await step('UC-FMG-03 enable the smoke module at the new facility', () => svc.modules.configureFacilityModuleAvailability(central, { facilityId: fac2.facilityId, moduleId: setup.mod, status: 'Enabled' }));
 
@@ -234,7 +237,7 @@ async function main() {
     await expectRefused('UC-AGA-05 refuses a Central Administrator', svc.changeRequest.requestFacilityUserAccessChange(central, { userId: onboarded.userId, items: [{ action: 'GrantPermission', permissionId: perm2.id }] }), 'WrongActor');
     await step('UC-AGA-06 approve the access change', () => svc.changeReview.reviewFacilityUserAccessChangeRequest(central, { requestId: change.requestId, decision: 'Approved' }), (r) => r.status);
     await step('UC-AGA-02 fulfil the approved access change', () =>
-      svc.assign.assignUserAccess(central, { userId: onboarded.userId, facilityId: setup.facility, sourceRequestId: change.requestId, changes: [{ type: 'GrantPermission', permissionId: perm2.id }] }),
+      svc.assign.assignUserAccess(central, { reason: 'test reason', userId: onboarded.userId, facilityId: setup.facility, sourceRequestId: change.requestId, changes: [{ type: 'GrantPermission', permissionId: perm2.id }] }),
       (r) => `fulfilledRequestId set: ${r.fulfilledRequestId === change.requestId}`,
     );
 
@@ -260,8 +263,8 @@ async function main() {
     // ---- UC-FMG-04 -> UC-FMG-05 -> UC-FMG-03 fulfilment, then UC-AGA-07 denies ----
     const modReq = await step('UC-FMG-04 Facility Administrator requests disabling the module', () => svc.moduleRequest.requestFacilityModuleChange(fa, { moduleId: setup.mod, requestedStatus: 'Disabled', reason: 'SMOKE' }));
     await step('UC-FMG-05 approve the module change', () => svc.moduleReview.reviewFacilityModuleChangeRequest(central, { requestId: modReq.requestId, decision: 'Approved' }), (r) => r.status);
-    await expectRefused('UC-FMG-05 second review refused', svc.moduleReview.reviewFacilityModuleChangeRequest(central, { requestId: modReq.requestId, decision: 'Rejected' }), 'RequestNoLongerPending');
-    await step('UC-FMG-03 fulfil: disable the module', () => svc.modules.configureFacilityModuleAvailability(central, { facilityId: setup.facility, moduleId: setup.mod, status: 'Disabled', sourceRequestId: modReq.requestId }), (r) => `fulfilledRequestId set: ${r.fulfilledRequestId === modReq.requestId}`);
+    await expectRefused('UC-FMG-05 second review refused', svc.moduleReview.reviewFacilityModuleChangeRequest(central, { note: 'test reason', requestId: modReq.requestId, decision: 'Rejected' }), 'RequestNoLongerPending');
+    await step('UC-FMG-03 fulfil: disable the module', () => svc.modules.configureFacilityModuleAvailability(central, { reason: 'test reason', facilityId: setup.facility, moduleId: setup.mod, status: 'Disabled', sourceRequestId: modReq.requestId }), (r) => `fulfilledRequestId set: ${r.fulfilledRequestId === modReq.requestId}`);
     await expectDecision('UC-AGA-07 module now Disabled -> Denied', authz(setup.facility, `smoke.chart.read.${RUN}`), AuthorizationDecision.Denied);
 
     // ---- UC-ASS-01 ----
@@ -274,11 +277,11 @@ async function main() {
 
     // ---- UC-IAL-02 ----
     await step('UC-IAL-02 deactivate (ends sessions)', () => svc.status.changeUserAccountStatus(central, { userId: direct.userId, status: 'Deactivated', reason: 'SMOKE' }));
-    await expectRefused('UC-IAL-02 refuses a Facility Administrator', svc.status.changeUserAccountStatus(fa, { userId: direct.userId, status: 'Active' }), 'WrongActor');
+    await expectRefused('UC-IAL-02 refuses a Facility Administrator', svc.status.changeUserAccountStatus(fa, { reason: 'test reason', userId: direct.userId, status: 'Active' }), 'WrongActor');
     await step('UC-IAL-02 inactivity job (System path, all of dev)', () => svc.status.applyInactivityRule(), (r) => `${r.markedInactive.length} account(s) marked Inactive`);
 
     // ---- Module 5 OSO ----
-    await step('UC-OSO-01 review operations and the audit trail', () => svc.oversight.reviewOperationalAndSecurityInformation(central, { audit: { actorUserId: central.userId, limit: 20 } }), (r) => `${r.audit.records.length} records; ${r.snapshot.sessions.live} live sessions; source ${r.audit.coverage.source}`);
+    await step('UC-OSO-01 review operations and the audit trail', () => svc.oversight.reviewOperationalAndSecurityInformation(central, { audit: { actorUserId: central.userId, limit: 20 } }), (r) => `${r.audit.records.length} records; ${r.snapshot!.sessions.live} live sessions; source ${r.audit.coverage.source}`);
     await expectRefused('UC-OSO-01 refuses a Facility Administrator (C8)', svc.oversight.reviewOperationalAndSecurityInformation(fa, {}), 'WrongActor');
     await step('UC-OSO-02 generate an operational report (last hour, CSV)', () => svc.report.generateOperationalReport(central, { from: new Date(Date.now() - 3600_000).toISOString(), to: new Date().toISOString(), format: 'csv' }), (r) => `${r.activity.length} activity rows, ${r.totals.Success} successful actions`);
 
@@ -288,7 +291,7 @@ async function main() {
     }, (n) => `${n} outbox records; ${audited.length} Denied/Failure records to the interim sink`);
     await step('audit: no password or OTP in any audit record', async () => {
       const all = JSON.stringify(audited) + JSON.stringify((await sql`SELECT payload FROM outbox_events WHERE occurred_at > now() - interval '15 minutes'`.execute(db)).rows);
-      for (const s of [pw.central, pw.fa, userPw, inbox[0]?.code ?? 'none', http.token, cred.clientSecret]) if (all.includes(s)) throw new Error('secret found in audit');
+      for (const s of [pw.central, pw.fa, userPw, inbox[0]?.code ?? 'none', ...links.map((l) => l.token), http.token, cred.clientSecret]) if (all.includes(s)) throw new Error('secret found in audit');
       return true;
     });
   } catch {
