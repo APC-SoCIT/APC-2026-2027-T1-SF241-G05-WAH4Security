@@ -7,13 +7,15 @@ import type { ColumnType } from "kysely";
 
 export type AccessRequestType = "AccessChange" | "Onboarding";
 
-export type AccountStatus = "Active" | "Deactivated" | "Inactive";
+export type AccountStatus = "Active" | "Deactivated" | "Inactive" | "PendingActivation";
+
+export type ActivationEmailResult = "Failed" | "Sent";
 
 export type AdminScope = "Central" | "Facility";
 
 export type AffiliationStatus = "Active" | "Ended";
 
-export type AvailabilityStatus = "Disabled" | "Enabled" | "Removed";
+export type AvailabilityStatus = "ConfigFailed" | "Disabled" | "Enabled" | "Removed";
 
 export type FacilityStatus = "Active" | "Inactive";
 
@@ -39,11 +41,15 @@ export type Numeric = ColumnType<string, number | string, number | string>;
 
 export type OverrideType = "Grant" | "Revoke";
 
+export type PolicyDocument = "DataPrivacyStatement" | "TermsAndConditions";
+
 export type RequestItemAction = "AddRole" | "CreateUser" | "GrantPermission" | "RemoveOverride" | "RemoveRole" | "RevokePermission";
 
 export type RequestItemOrigin = "Requested" | "Reviewer";
 
-export type RequestStatus = "Approved" | "ModifiedApproved" | "Pending" | "Rejected";
+export type RequestStatus = "Approved" | "Cancelled" | "ModifiedApproved" | "Pending" | "Rejected";
+
+export type RoleScope = "Central" | "Facility" | "Service";
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
@@ -82,6 +88,8 @@ export interface AccessRequestItems {
 }
 
 export interface AccessRequests {
+  cancelled_at: Timestamp | null;
+  cancelled_by: string | null;
   facility_id: string;
   fulfilled_at: Timestamp | null;
   fulfilled_by: string | null;
@@ -94,6 +102,20 @@ export interface AccessRequests {
   reviewer_note: string | null;
   status: Generated<RequestStatus>;
   submitted_at: Generated<Timestamp>;
+}
+
+export interface AccountActivationLinks {
+  created_at: Generated<Timestamp>;
+  created_by: string | null;
+  email_result: ActivationEmailResult | null;
+  expires_at: Timestamp;
+  id: Generated<string>;
+  resend_count: Generated<number>;
+  sent_to: string;
+  superseded_at: Timestamp | null;
+  token_hash: string;
+  used_at: Timestamp | null;
+  user_id: string;
 }
 
 export interface AdministrativeAssignments {
@@ -124,21 +146,31 @@ export interface AssignmentPermissionOverrides {
 export interface Facilities {
   address_line: string | null;
   barangay: string | null;
+  cipherkey_on_file: Generated<boolean>;
   city_municipality: string | null;
   code: string;
+  contact_email: string | null;
+  contact_person: string | null;
+  contact_phone: string | null;
   created_at: Generated<Timestamp>;
   created_by: string | null;
+  doh_code: string | null;
   facility_type: string | null;
   id: Generated<string>;
   latitude: Numeric | null;
   longitude: Numeric | null;
+  moa_annexes_on_file: Generated<boolean>;
+  moa_on_file: Generated<boolean>;
   name: string;
+  nda_on_file: Generated<boolean>;
+  philhealth_accreditation: string | null;
   postal_code: string | null;
   province: string | null;
   region: string | null;
   status: Generated<FacilityStatus>;
   updated_at: Generated<Timestamp>;
   updated_by: string | null;
+  wah_group: string | null;
 }
 
 export interface FacilityGrantablePermissions {
@@ -177,6 +209,8 @@ export interface FacilityModules {
 
 export interface ModuleChangeRequests {
   approved_status: AvailabilityStatus | null;
+  cancelled_at: Timestamp | null;
+  cancelled_by: string | null;
   facility_id: string;
   fulfilled_at: Timestamp | null;
   fulfilled_by: string | null;
@@ -235,6 +269,14 @@ export interface Permissions {
   updated_by: string | null;
 }
 
+export interface PolicyAcceptances {
+  accepted_at: Generated<Timestamp>;
+  document: PolicyDocument;
+  id: Generated<string>;
+  recorded_by: string | null;
+  user_id: string;
+}
+
 export interface RolePermissions {
   added_at: Generated<Timestamp>;
   added_by: string | null;
@@ -250,6 +292,7 @@ export interface Roles {
   description: string | null;
   id: Generated<string>;
   name: string;
+  role_scope: Generated<RoleScope>;
   updated_at: Generated<Timestamp>;
   updated_by: string | null;
 }
@@ -267,6 +310,7 @@ export interface ServiceApiCredentials {
 export interface UserCredentials {
   failed_attempts: Generated<number>;
   locked_until: Timestamp | null;
+  lockout_count: Generated<number>;
   password_changed_at: Generated<Timestamp>;
   password_hash: string;
   user_id: string;
@@ -296,16 +340,23 @@ export interface UserProfessionalProfiles {
 }
 
 export interface Users {
+  birth_date: Timestamp | null;
   created_at: Generated<Timestamp>;
   created_by: string | null;
   deactivated_at: Timestamp | null;
   deactivated_by: string | null;
+  designation: string | null;
   display_name: string;
   email: string;
+  employer: string | null;
+  first_name: string | null;
   id: Generated<string>;
   last_login_at: Timestamp | null;
+  last_name: string | null;
+  middle_name: string | null;
   mobile_number: string | null;
   sessions_valid_after: Timestamp | null;
+  sex: string | null;
   status: Generated<AccountStatus>;
   status_changed_at: Timestamp | null;
   status_changed_by: string | null;
@@ -315,6 +366,7 @@ export interface Users {
 export interface UserSessions {
   absolute_expires_at: Timestamp;
   active_facility_id: string | null;
+  client_ip: string | null;
   created_at: Generated<Timestamp>;
   id: Generated<string>;
   idle_expires_at: Timestamp;
@@ -324,6 +376,7 @@ export interface UserSessions {
   revoked_by: string | null;
   service_id: string | null;
   token_hash: string;
+  user_agent: string | null;
   user_id: string;
 }
 
@@ -346,6 +399,7 @@ export interface DB {
   access_assignments: AccessAssignments;
   access_request_items: AccessRequestItems;
   access_requests: AccessRequests;
+  account_activation_links: AccountActivationLinks;
   administrative_assignments: AdministrativeAssignments;
   assignment_permission_overrides: AssignmentPermissionOverrides;
   facilities: Facilities;
@@ -358,6 +412,7 @@ export interface DB {
   outbox_events: OutboxEvents;
   participating_services: ParticipatingServices;
   permissions: Permissions;
+  policy_acceptances: PolicyAcceptances;
   role_permissions: RolePermissions;
   roles: Roles;
   service_api_credentials: ServiceApiCredentials;

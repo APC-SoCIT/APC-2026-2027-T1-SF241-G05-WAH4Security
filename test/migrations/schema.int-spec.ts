@@ -10,6 +10,7 @@ const EXPECTED_TABLES = [
   'access_assignments',
   'access_request_items',
   'access_requests',
+  'account_activation_links',
   'administrative_assignments',
   'assignment_permission_overrides',
   'facilities',
@@ -23,6 +24,7 @@ const EXPECTED_TABLES = [
   'participating_services',
   'permissions',
   'pgmigrations',
+  'policy_acceptances',
   'role_permissions',
   'roles',
   'service_api_credentials',
@@ -181,8 +183,10 @@ describe('Schema constraints', () => {
       await rejects(`DELETE FROM access_requests WHERE id = $1`, [r], /never deleted/);
 
       // The conditional update reviews rely on: the first decision wins, a second one updates nothing.
+      // Rejected (and ModifiedApproved) need the reviewer's reason (migration 11).
+      await rejects(`UPDATE access_requests SET status = 'Rejected', reviewed_by = $2, reviewed_at = now() WHERE id = $1`, [r, ca], /ck_access_request_reason_required/);
       const first = await c.query(
-        `UPDATE access_requests SET status = 'Rejected', reviewed_by = $2, reviewed_at = now()
+        `UPDATE access_requests SET status = 'Rejected', reviewed_by = $2, reviewed_at = now(), reviewer_note = 'why'
           WHERE id = $1 AND status = 'Pending'`,
         [r, ca],
       );
@@ -241,7 +245,7 @@ describe('Schema constraints', () => {
       );
       const decide = (status: string, approved: string) =>
         c.query(
-          `UPDATE module_change_requests SET status = $2, approved_status = $3, reviewed_by = $4, reviewed_at = now()
+          `UPDATE module_change_requests SET status = $2, approved_status = $3, reviewed_by = $4, reviewed_at = now(), reviewer_note = 'why'
             WHERE id = $1`,
           [r, status, approved, ca],
         );
@@ -290,16 +294,9 @@ describe('Schema constraints', () => {
       ).rejects.toThrow(/uq_admin_scope_live_per_user/);
     });
 
-    it('interim: one live Facility Administrator per facility; a revoked one can be replaced', async () => {
+    it('several Facility Administrators may share a facility (migration 11, frontend)', async () => {
       const [a, b, f] = [await user(), await user(), await facility()];
-      const first = await id(
-        `INSERT INTO administrative_assignments (user_id, scope, facility_id) VALUES ($1, 'Facility', $2) RETURNING id`,
-        [a, f],
-      );
-      await expect(
-        c.query(`INSERT INTO administrative_assignments (user_id, scope, facility_id) VALUES ($1, 'Facility', $2)`, [b, f]),
-      ).rejects.toThrow(/uq_admin_one_facility_admin_per_facility_interim/);
-      await c.query(`UPDATE administrative_assignments SET revoked_at = now() WHERE id = $1`, [first]);
+      await c.query(`INSERT INTO administrative_assignments (user_id, scope, facility_id) VALUES ($1, 'Facility', $2)`, [a, f]);
       await c.query(`INSERT INTO administrative_assignments (user_id, scope, facility_id) VALUES ($1, 'Facility', $2)`, [b, f]);
     });
 

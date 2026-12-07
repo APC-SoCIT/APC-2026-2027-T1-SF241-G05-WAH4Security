@@ -142,3 +142,7 @@ function fixtures(pg: Client) {
 export async function expectUseCaseError(p: Promise<unknown>, kind: string, code?: string): Promise<void> {
   await expect(p).rejects.toMatchObject({ name: 'UseCaseError', kind, ...(code ? { code } : {}) });
 }
+
+let dohSeq = 0;
+/** The UC-FMG-01 fields the frontend requires: a unique DOH facility code and the system (WAH group). */
+export const facilityForm = (wahGroup: 'WAH4C' | 'WAH4H' = 'WAH4C') => ({ dohCode: `DOH-T-${process.pid}-${++dohSeq}`, wahGroup });
