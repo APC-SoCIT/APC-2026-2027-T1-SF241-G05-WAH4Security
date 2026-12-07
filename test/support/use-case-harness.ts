@@ -28,17 +28,25 @@ export interface Harness {
   fx: Fixtures;
 }
 
-export async function startHarness(extraProviders: { provide: unknown; useValue: unknown }[] = []): Promise<Harness> {
+export interface HarnessOptions {
+  /** Extra environment variables for the app (e.g. MONGO_URL for the MongoDB tests). */
+  env?: Record<string, string>;
+  /** Keep the configured audit sink instead of capturing Denied/Failure records in `direct`. */
+  realAuditSink?: boolean;
+}
+
+export async function startHarness(extraProviders: { provide: unknown; useValue: unknown }[] = [], opts: HarnessOptions = {}): Promise<Harness> {
   const tdb = await createTestDatabase();
   await migrate(tdb.url, 'up');
   const pg = new Client({ connectionString: tdb.url });
   await pg.connect();
   const direct: AuditRecord[] = [];
   let builder = Test.createTestingModule({
-    imports: [AppModule.forRoot({ NODE_ENV: 'test', DATABASE_URL: tdb.url, MONGO_URL: 'mongodb://unused:unused@127.0.0.1:1/x' })],
-  })
-    .overrideProvider(AUDIT_SINK)
-    .useValue({ write: async (r: AuditRecord) => void direct.push(JSON.parse(JSON.stringify(r))) });
+    imports: [AppModule.forRoot({ NODE_ENV: 'test', DATABASE_URL: tdb.url, AUDIT_RELAY_INTERVAL_MS: '0', ...opts.env })],
+  });
+  if (!opts.realAuditSink) {
+    builder = builder.overrideProvider(AUDIT_SINK).useValue({ write: async (r: AuditRecord) => void direct.push(JSON.parse(JSON.stringify(r))) });
+  }
   for (const p of extraProviders) builder = builder.overrideProvider(p.provide).useValue(p.useValue);
   const moduleRef = await builder.compile();
   const app = await moduleRef.init();

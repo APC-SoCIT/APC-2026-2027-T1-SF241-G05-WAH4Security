@@ -23,7 +23,8 @@
     "ops:bootstrap-admin": "node --env-file-if-exists=.env node_modules/ts-node/dist/bin.js --transpile-only scripts/db/bootstrap-central-admin.ts",
     "db:codegen": "node --env-file-if-exists=.env node_modules/kysely-codegen/dist/cli/bin.js --dialect postgres --url \"env(DATABASE_URL_UNPOOLED)\" --exclude-pattern pgmigrations --out-file src/common/database/db.types.ts",
     "ops:inactivity-job": "node --env-file-if-exists=.env node_modules/ts-node/dist/bin.js --transpile-only scripts/db/inactivity-job.ts",
-    "ops:issue-service-credential": "node --env-file-if-exists=.env node_modules/ts-node/dist/bin.js --transpile-only scripts/db/issue-service-credential.ts"
+    "ops:issue-service-credential": "node --env-file-if-exists=.env node_modules/ts-node/dist/bin.js --transpile-only scripts/db/issue-service-credential.ts",
+    "ops:mongo-setup": "node --env-file-if-exists=.env node_modules/ts-node/dist/bin.js --transpile-only scripts/db/mongo-setup.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.12",

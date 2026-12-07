@@ -59,7 +59,7 @@ describe('UC-AGA-07 Authorize Service Access (integration)', () => {
     expect(r).toEqual({ decision: Authorized, decisionId: expect.any(String) });
     expect(Object.keys(r).sort()).toEqual(['decision', 'decisionId']);
     expect(audits(r.decisionId)).toEqual([
-      expect.objectContaining({ use_case_code: 'UC-AGA-07', outcome: 'Success', actor: { type: 'Service', id: w.serviceId }, facility_id: w.f, session_id: w.sessionId }),
+      expect.objectContaining({ use_case_code: 'UC-AGA-07', outcome: 'Success', actor: { type: 'Service', id: w.serviceId, code: 'APP1' }, facility_id: w.f, session_id: w.sessionId }),
     ]);
     expect(JSON.stringify(h.direct)).not.toContain(w.ctx.sessionToken);
     expect(JSON.stringify(h.direct)).not.toContain(w.creds.clientSecret);

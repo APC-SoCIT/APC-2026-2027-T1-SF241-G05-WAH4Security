@@ -59,7 +59,7 @@ describe('UC-ASS-03 Authenticate User (integration)', () => {
     await pg.query(`INSERT INTO participating_services (code, name) VALUES ('WAH4C', 'WAH4Clinic'), ('WAH4H', 'WAH4H')`);
 
     const moduleRef = await Test.createTestingModule({
-      imports: [AppModule.forRoot({ NODE_ENV: 'test', DATABASE_URL: tdb.url, MONGO_URL: 'mongodb://unused:unused@127.0.0.1:1/x' })],
+      imports: [AppModule.forRoot({ NODE_ENV: 'test', DATABASE_URL: tdb.url, AUDIT_RELAY_INTERVAL_MS: '0' })],
     })
       .overrideProvider(AUDIT_SINK)
       .useValue({ write: async (r: AuditRecord) => void audits.push(JSON.parse(JSON.stringify(r))) })

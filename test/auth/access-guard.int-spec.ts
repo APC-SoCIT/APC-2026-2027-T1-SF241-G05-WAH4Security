@@ -91,7 +91,7 @@ describe('AccessGuard (integration)', () => {
     wah4c = (await pg.query<{ id: string }>(`INSERT INTO participating_services (code, name) VALUES ('WAH4C', 'WAH4Clinic') RETURNING id`)).rows[0]!.id;
 
     const moduleRef = await Test.createTestingModule({
-      imports: [AppModule.forRoot({ NODE_ENV: 'test', DATABASE_URL: tdb.url, MONGO_URL: 'mongodb://unused:unused@127.0.0.1:1/x' })],
+      imports: [AppModule.forRoot({ NODE_ENV: 'test', DATABASE_URL: tdb.url, AUDIT_RELAY_INTERVAL_MS: '0' })],
       controllers: [ProbeController],
     })
       .overrideProvider(AUDIT_SINK)

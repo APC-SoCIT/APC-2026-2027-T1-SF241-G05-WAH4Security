@@ -11,6 +11,8 @@ export interface AuditActor {
   type: 'User' | 'Service' | 'System';
   /** users.id or participating_services.id; null when the caller is not (yet) identified. */
   id: string | null;
+  /** For a Service actor: its code (WAH4C, WAH4H, WAH4PCE), when known. */
+  code?: string | null;
 }
 
 export interface AuditRecord {

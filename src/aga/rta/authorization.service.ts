@@ -86,11 +86,11 @@ export class AuthorizationService {
    */
   async authorizeServiceAccess(credentials: ServiceCredentials, input: unknown): Promise<AuthorizationResult> {
     const decisionId = uuidv7();
-    const base = (service: { id: string | null }): Omit<AuditRecord, 'outcome'> => ({
+    const base = (service: { id: string | null; code?: string | null }): Omit<AuditRecord, 'outcome'> => ({
       occurred_at: new Date(),
       use_case_code: 'UC-AGA-07',
       action: 'AuthorizeServiceAccess',
-      actor: { type: 'Service', id: service.id },
+      actor: { type: 'Service', id: service.id, code: service.code ?? null },
       target: null,
       facility_id: null,
       session_id: null,
@@ -100,11 +100,12 @@ export class AuthorizationService {
     });
 
     // Service authentication comes first and is not a decision (401, not Denied).
-    const service = await this.authenticate(credentials).catch(() => undefined);
-    if (!service) {
+    const verified = await this.authenticate(credentials).catch(() => undefined);
+    if (!verified) {
       await this.audit.recordDirect({ ...base({ id: null }), outcome: 'Denied', reason: 'InvalidServiceCredentials', after: { decision_id: decisionId } });
       throw new UseCaseError('Unauthenticated', 'InvalidServiceCredentials');
     }
+    const service = verified.serviceId;
 
     const parsed = contextSchema.safeParse(input);
     const facilityId = parsed.success ? parsed.data.facilityId : null;
@@ -122,9 +123,8 @@ export class AuthorizationService {
     }
 
     const record: AuditRecord = {
-      ...base({ id: service }),
+      ...base({ id: service, code: verified.serviceCode }),
       outcome: ev.decision === AuthorizationDecision.Authorized ? 'Success' : 'Denied',
-      actor: { type: 'Service', id: service },
       target: { type: 'permission', id: ev.permissionId ?? null, code: permissionCode, user_id: ev.userId ?? null },
       facility_id: facilityId,
       session_id: ev.sessionId ?? null,
@@ -142,10 +142,10 @@ export class AuthorizationService {
     return { decision: ev.decision, decisionId };
   }
 
-  private async authenticate(c: ServiceCredentials): Promise<string | null> {
+  private async authenticate(c: ServiceCredentials): Promise<{ serviceId: string; serviceCode: string } | null> {
     if (!c || typeof c.clientId !== 'string' || typeof c.clientSecret !== 'string' || !c.clientId || !c.clientSecret) return null;
     if (c.clientId.length > 200 || c.clientSecret.length > 512) return null;
-    return (await verifyServiceCredential(this.db, c.clientId, c.clientSecret))?.serviceId ?? null;
+    return verifyServiceCredential(this.db, c.clientId, c.clientSecret);
   }
 
   /** Never throws: any error is a denial. */

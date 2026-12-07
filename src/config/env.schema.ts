@@ -11,6 +11,12 @@ export const envSchema = z
     // Optional until MongoDB is connected (TODO(audit-mongo)); validated when set. An empty
     // `MONGO_URL=` line in .env counts as not set.
     MONGO_URL: z.preprocess((v) => (v === '' ? undefined : v), z.string().url().optional()),
+    /** Audit database name (an Atlas connection string usually names none). */
+    MONGO_DB: z.string().regex(/^[A-Za-z0-9_-]{1,63}$/).default('wahrden_audit'),
+    /** How long a MongoDB operation may wait for a server before failing (UC-AGA-07 then denies). */
+    MONGO_TIMEOUT_MS: z.coerce.number().int().min(100).max(60000).default(5000),
+    /** How often Success records are relayed from the PostgreSQL outbox to MongoDB; 0 turns the relay off. */
+    AUDIT_RELAY_INTERVAL_MS: z.coerce.number().int().min(0).max(3600000).default(5000),
     WAHRDEN_AUTH_STUB: z.enum(['0', '1']).default('0'),
   })
   .superRefine((env, ctx) => {
