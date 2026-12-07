@@ -173,13 +173,14 @@ export class FacilityOnboardingService {
    * client's onboarding form fields: DOH facility code (required, unique), system / WAH group
    * (required), PhilHealth accreditation (required for YAKAP types), contact email / phone / person,
    * and which documents are on file (Cipherkey, MOA, MOA annexes, NDA; never the Cipherkey itself).
-   * TODO(open-question): the frontend gives each facility type default modules; no module catalog
-   * mapping exists yet, so onboarding still enables none. Onboarding enables no
-   * module (UC-FMG-03) and appoints no Facility Administrator (admin scopes are ops-script only
+   * Starting modules (frontend: each facility type has its modules): the active modules listed for
+   * the facility's type in `facility_type_modules` (seed / ops managed) are Enabled in the same
+   * transaction; none when the type has no list or no type is given. Every later availability change
+   * is UC-FMG-03. Onboarding appoints no Facility Administrator (admin scopes are ops-script only
    * until a use case owns them, C5). Updating the facility later is UC-FMG-02.
    */
-  onboardHealthcareFacility(caller: UserCaller, input: unknown): Promise<{ facilityId: string; code: string }> {
-    return runUseCase<{ facilityId: string; code: string }>(
+  onboardHealthcareFacility(caller: UserCaller, input: unknown): Promise<{ facilityId: string; code: string; enabledModuleIds: string[] }> {
+    return runUseCase<{ facilityId: string; code: string; enabledModuleIds: string[] }>(
       { db: this.db, audit: this.audit },
       {
         useCase: 'UC-FMG-01',
@@ -209,9 +210,33 @@ export class FacilityOnboardingService {
           .returning([...FACILITY_COLUMNS, 'created_at'])
           .executeTakeFirst();
         if (!after) throw conflict('FacilityCodeTaken');
+
+        // The facility type's starting modules (frontend: a new facility gets its type's modules).
+        const modules = after.facility_type
+          ? await tx
+              .selectFrom('facility_type_modules as t')
+              .innerJoin('modules as m', 'm.id', 't.module_id')
+              .select('m.id')
+              .where('t.facility_type', '=', after.facility_type)
+              .where('m.active', '=', true)
+              .orderBy('m.code')
+              .execute()
+          : [];
+        if (modules.length) {
+          await tx
+            .insertInto('facility_modules')
+            .values(modules.map((m) => ({ facility_id: after.id, module_id: m.id, status: 'Enabled' as const, changed_by: actor.userId })))
+            .execute();
+        }
         return {
-          result: { facilityId: after.id, code: after.code },
-          audit: { target: { type: 'facility', id: after.id }, facility_id: after.id, session_id: actor.sessionId, before: null, after },
+          result: { facilityId: after.id, code: after.code, enabledModuleIds: modules.map((m) => m.id) },
+          audit: {
+            target: { type: 'facility', id: after.id },
+            facility_id: after.id,
+            session_id: actor.sessionId,
+            before: null,
+            after: { ...after, enabled_module_ids: modules.map((m) => m.id) },
+          },
         };
       },
     );

@@ -18,6 +18,7 @@ const EXPECTED_TABLES = [
   'facility_grantable_roles',
   'facility_module_history',
   'facility_modules',
+  'facility_type_modules',
   'module_change_requests',
   'modules',
   'outbox_events',

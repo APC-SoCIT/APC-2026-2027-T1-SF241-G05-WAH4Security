@@ -207,6 +207,12 @@ export interface FacilityModules {
   status: AvailabilityStatus;
 }
 
+export interface FacilityTypeModules {
+  added_at: Generated<Timestamp>;
+  facility_type: string;
+  module_id: string;
+}
+
 export interface ModuleChangeRequests {
   approved_status: AvailabilityStatus | null;
   cancelled_at: Timestamp | null;
@@ -407,6 +413,7 @@ export interface DB {
   facility_grantable_roles: FacilityGrantableRoles;
   facility_module_history: FacilityModuleHistory;
   facility_modules: FacilityModules;
+  facility_type_modules: FacilityTypeModules;
   module_change_requests: ModuleChangeRequests;
   modules: Modules;
   outbox_events: OutboxEvents;

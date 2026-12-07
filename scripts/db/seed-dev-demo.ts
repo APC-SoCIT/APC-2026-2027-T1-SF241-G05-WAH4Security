@@ -5,7 +5,8 @@
  *   pnpm db:seed:dev-demo
  *
  * Adds, if missing (idempotent, never deletes):
- *  - demo modules for WAH4C (DEMO-*), demo permissions, and roles: Super Admin (SUPERVISORY, role
+ *  - demo modules for WAH4C (DEMO-*), the starting modules of each facility type (frontend
+ *    TYPE_MODULES; used by UC-FMG-01 for facilities onboarded afterwards), demo permissions, and roles: Super Admin (SUPERVISORY, role
  *    scope Central), Facility Admin (ADMINISTRATOR, Facility) and Physician / Nurse / Encoder;
  *  - module availability at three facilities of different types (Enabled, one Disabled, one
  *    ConfigFailed) and their grantable-role allowlists;
@@ -35,6 +36,14 @@ const MODULES = [
   { code: 'DEMO-MATERNAL', name: 'Maternal Care' },
   { code: 'DEMO-ABTC', name: 'Animal Bite Treatment Center (ABTC)' },
 ];
+/** Starting modules per facility type (frontend data.ts TYPE_MODULES; Rural Health Unit: all). */
+const TYPE_MODULES: Record<string, string[]> = {
+  'Rural Health Unit': MODULES.map((m) => m.code),
+  'Private YAKAP facility': ['DEMO-ITR', 'DEMO-CONSULT', 'DEMO-NCD'],
+  'OPD Hospital with YAKAP': ['DEMO-ITR', 'DEMO-CONSULT', 'DEMO-NCD'],
+  'Private facility with MCP': ['DEMO-MATERNAL', 'DEMO-ITR'],
+  'Private facility with ABTC': ['DEMO-ABTC'],
+};
 const ROLES = [
   { code: 'SUPERVISORY', name: 'Super Admin', scope: 'Central', perms: [] as string[] },
   { code: 'ADMINISTRATOR', name: 'Facility Admin', scope: 'Facility', perms: [] as string[] },
@@ -79,6 +88,15 @@ export async function seedDevDemo(db: ClientBase, opts: { userPassword?: string;
         log(`module ${m.code}`);
       }
       moduleId.set(m.code, row!.id);
+    }
+    for (const [type, codes] of Object.entries(TYPE_MODULES)) {
+      for (const code of codes) {
+        const added = await db.query(`INSERT INTO facility_type_modules (facility_type, module_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`, [type, moduleId.get(code)]);
+        if (added.rowCount) {
+          await audit('SetFacilityTypeModule', 'facility_type_module', moduleId.get(code)!, { facility_type: type, module: code });
+          log(`type module ${type}: ${code}`);
+        }
+      }
     }
 
     const permId = new Map<string, string>();

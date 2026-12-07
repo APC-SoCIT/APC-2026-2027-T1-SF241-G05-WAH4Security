@@ -57,6 +57,25 @@ describe('UC-FMG-01 / UC-FMG-02 Facility Administration (integration)', () => {
       expect((await h.pg.query(`SELECT moa_annexes_on_file, wah_group FROM facilities WHERE id = $1`, [r.facilityId])).rows[0]).toEqual({ moa_annexes_on_file: true, wah_group: 'WAH4H' });
     });
 
+    it('turns on the facility type’s starting modules (frontend TYPE_MODULES), active ones only, in the same change', async () => {
+      const admin = await h.fx.central();
+      const [itr, abtc, retired] = [await h.fx.module(), await h.fx.module(), await h.fx.module()];
+      await h.pg.query(`UPDATE modules SET active = false WHERE id = $1`, [retired]);
+      await h.pg.query(
+        `INSERT INTO facility_type_modules (facility_type, module_id) VALUES ('Private facility with MCP', $1), ('Private facility with MCP', $3), ('Private facility with ABTC', $2)`,
+        [itr, abtc, retired],
+      );
+      const r = await onboard.onboardHealthcareFacility(admin, { ...facilityForm(), code: code(), name: 'Maternal Clinic', facilityType: 'Private facility with MCP' });
+      expect(r.enabledModuleIds).toEqual([itr]);
+      expect((await h.pg.query(`SELECT module_id, status, changed_by FROM facility_modules WHERE facility_id = $1`, [r.facilityId])).rows).toEqual([
+        { module_id: itr, status: 'Enabled', changed_by: admin.userId },
+      ]);
+      expect((await h.outbox()).find((x) => x.use_case_code === 'UC-FMG-01' && x.target?.id === r.facilityId)).toMatchObject({ after: { enabled_module_ids: [itr] } });
+      // Head office (no list) and no type: no modules.
+      const head = await onboard.onboardHealthcareFacility(admin, { ...facilityForm(), code: code(), name: 'Head Office', facilityType: 'Client head office' });
+      expect(head.enabledModuleIds).toEqual([]);
+    });
+
     it('stores the address hierarchy and coordinates', async () => {
       const admin = await h.fx.central();
       const r = await onboard.onboardHealthcareFacility(admin, { ...facilityForm(),
