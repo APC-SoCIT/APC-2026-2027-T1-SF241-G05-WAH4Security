@@ -1,5 +1,6 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { z } from 'zod';
+import { AUDIT_SEVERITIES } from '../common/audit/audit-severity';
 import { AuditService } from '../common/audit/audit.service';
 import { DATABASE, type Database } from '../common/database/database';
 import { loadActor, requireActor, type UserCaller } from '../common/use-case/caller';
@@ -22,6 +23,9 @@ const reviewSchema = z
         outcome: z.enum(['Success', 'Denied', 'Failure']).optional(),
         actorUserId: uuid().optional(),
         facilityId: uuid().optional(),
+        /** Portal audit log filters. */
+        severity: z.enum(AUDIT_SEVERITIES).optional(),
+        wahGroup: z.enum(['WAH4C', 'WAH4H']).optional(),
         limit: z.number().int().min(1).max(200).default(50),
         cursor: z.string().regex(/^[A-Za-z0-9_-]{1,200}$/).optional(),
       })
@@ -82,7 +86,7 @@ export class OversightReviewService {
         if (from >= to) throw invalid('InvalidPeriod', ['audit.from', 'audit.to']);
 
         const snapshot = kind === 'CentralAdministrator' ? await readOperationalSnapshot(tx) : null;
-        const filter = { from, to, useCaseCode: q.useCase, outcome: q.outcome, actorUserId: q.actorUserId, facilityId: q.facilityId };
+        const filter = { from, to, useCaseCode: q.useCase, outcome: q.outcome, actorUserId: q.actorUserId, facilityId: q.facilityId, severity: q.severity, wahGroup: q.wahGroup };
         const page = await this.auditQuery.search(filter, { limit: q.limit, cursor: q.cursor });
         return {
           result: { snapshot, audit: { ...page, from, to, coverage: this.auditQuery.coverage } },

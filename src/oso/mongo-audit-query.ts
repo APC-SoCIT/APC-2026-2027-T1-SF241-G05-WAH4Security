@@ -38,6 +38,8 @@ export class MongoAuditQuery implements AuditQuery {
     if (f.outcome) q.outcome = f.outcome;
     if (f.actorUserId) q.actor_user_id = f.actorUserId;
     if (f.facilityId) q.facility_id = f.facilityId;
+    if (f.severity) q.severity = f.severity;
+    if (f.wahGroup) q.wah_group = f.wahGroup;
     if (page.cursor) {
       const c = decodeCursor(page.cursor);
       if (!c) return { records: [], nextCursor: null };

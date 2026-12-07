@@ -1,3 +1,5 @@
+import type { AuditSeverity } from './audit-severity';
+
 /**
  * One audit document. Field names follow the audit store's JSON schema in the SRS (section 2.x):
  * occurred_at, use_case_code, action, outcome, actor, target, facility_id, session_id, request_id,
@@ -31,4 +33,8 @@ export interface AuditRecord {
   /** Why a Denied/Failure happened, as a fixed code (never free text from the request). */
   reason?: string;
   client?: { ip: string | null; user_agent: string | null };
+  /** Portal severity (auditSeverity); filled in by AuditService. */
+  severity?: AuditSeverity;
+  /** WAH group (WAH4C / WAH4H) of `facility_id`, for the portal's group view; filled in by AuditService. */
+  wah_group?: string | null;
 }

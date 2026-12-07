@@ -40,6 +40,8 @@ export class OutboxAuditQuery implements AuditQuery {
     if (f.useCaseCode) q = q.where(sql<string>`payload->>'use_case_code'`, '=', f.useCaseCode);
     if (f.actorUserId) q = q.where('actor_user_id', '=', f.actorUserId);
     if (f.facilityId) q = q.where(sql<string>`payload->>'facility_id'`, '=', f.facilityId);
+    if (f.severity) q = q.where(sql<string>`payload->>'severity'`, '=', f.severity);
+    if (f.wahGroup) q = q.where(sql<string>`payload->>'wah_group'`, '=', f.wahGroup);
     if (page.cursor) {
       if (!/^\d{1,19}$/.test(page.cursor)) return { records: [], nextCursor: null };
       q = q.where('id', '<', page.cursor);

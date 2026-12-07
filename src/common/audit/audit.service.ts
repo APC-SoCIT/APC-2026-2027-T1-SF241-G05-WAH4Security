@@ -1,6 +1,10 @@
-import { Inject, Injectable, Logger } from '@nestjs/common';
-import type { Tx } from '../database/database';
+import { Inject, Injectable, Logger, Optional } from '@nestjs/common';
+import { DATABASE, type Database, type Tx } from '../database/database';
 import type { AuditRecord } from './audit-record';
+import { auditSeverity } from './audit-severity';
+
+/** How long a facility's WAH group is remembered for audit records (UC-FMG-02 can change it). */
+const GROUP_CACHE_MS = 60_000;
 
 /** Where Denied/Failure records go directly, outside any (rolled-back) transaction. */
 export interface AuditSink {
@@ -33,9 +37,39 @@ export class LoggingAuditSink implements AuditSink {
 export class AuditService {
   private readonly logger = new Logger('AuditService');
 
-  constructor(@Inject(AUDIT_SINK) private readonly sink: AuditSink) {}
+  private readonly groups = new Map<string, { group: string | null; at: number }>();
 
-  async recordInTransaction(tx: Tx, record: AuditRecord): Promise<void> {
+  constructor(
+    @Inject(AUDIT_SINK) private readonly sink: AuditSink,
+    @Optional() @Inject(DATABASE) private readonly db?: Database,
+  ) {}
+
+  /**
+   * Adds the portal's fields to a record: its severity, and the WAH group of its facility.
+   * The group lookup is best effort: if it fails the record keeps `wah_group: null`, so a database
+   * problem never stops a record from being written.
+   */
+  private async enrich(record: AuditRecord, tx?: Tx): Promise<AuditRecord> {
+    return { ...record, severity: record.severity ?? auditSeverity(record), wah_group: record.wah_group ?? (await this.groupOf(record.facility_id, tx)) };
+  }
+
+  private async groupOf(facilityId: string | null, tx?: Tx): Promise<string | null> {
+    const db = tx ?? this.db;
+    if (!facilityId || !db) return null;
+    const hit = this.groups.get(facilityId);
+    if (hit && Date.now() - hit.at < GROUP_CACHE_MS) return hit.group;
+    try {
+      const row = await db.selectFrom('facilities').select('wah_group').where('id', '=', facilityId).executeTakeFirst();
+      const group = row?.wah_group ?? null;
+      this.groups.set(facilityId, { group, at: Date.now() });
+      return group;
+    } catch {
+      return null;
+    }
+  }
+
+  async recordInTransaction(tx: Tx, original: AuditRecord): Promise<void> {
+    const record = await this.enrich(original, tx);
     await tx
       .insertInto('outbox_events')
       .values({
@@ -54,13 +88,13 @@ export class AuditService {
    */
   async recordDirect(record: AuditRecord): Promise<void> {
     try {
-      await this.sink.write(record);
+      await this.sink.write(await this.enrich(record));
     } catch (e) {
       this.logger.error(`Audit write failed for ${record.use_case_code ?? 'ops'} ${record.action}: ${(e as Error).message}`);
     }
   }
 
-  recordDirectOrThrow(record: AuditRecord): Promise<void> {
-    return this.sink.write(record);
+  async recordDirectOrThrow(record: AuditRecord): Promise<void> {
+    await this.sink.write(await this.enrich(record));
   }
 }

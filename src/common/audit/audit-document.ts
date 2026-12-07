@@ -1,4 +1,5 @@
 import type { AuditOutcome, AuditRecord } from './audit-record';
+import { AUDIT_SEVERITIES, type AuditSeverity, auditSeverity } from './audit-severity';
 
 /**
  * The MongoDB audit document (collection `audit_logs`, database `wahrden_audit` by default).
@@ -9,7 +10,9 @@ import type { AuditOutcome, AuditRecord } from './audit-record';
  *  - `_id` is a string, so a record relayed from the outbox can never be inserted twice;
  *  - use-case codes are not limited to 01..07, and ops scripts write `use_case_code: null`;
  *  - a User actor may be unidentified (a failed sign-in for an unknown email must still be audited);
- *  - extra fields: reason_code, session_id, request_id, affected_resource_details, client, source.
+ *  - extra fields: reason_code, session_id, request_id, affected_resource_details, client, source;
+ *  - portal fields (WAH4Security admin console audit log): severity and wah_group (the facility's
+ *    WAH group, for the group view). Both are optional so documents written before them stay valid.
  * Never store a password, raw token, OTP or any hash of them (rule 3); AuditRecord already excludes them.
  */
 export interface AuditDocument {
@@ -32,6 +35,10 @@ export interface AuditDocument {
   session_id: string | null;
   request_id: string | null;
   client: { ip: string | null; user_agent: string | null } | null;
+  /** Portal severity (critical, high, medium, low, info). */
+  severity?: AuditSeverity;
+  /** WAH group (WAH4C / WAH4H) of the record's facility, or null. */
+  wah_group?: string | null;
   /** `outbox`: a Success record relayed from PostgreSQL; `direct`: written straight to MongoDB. */
   source: 'outbox' | 'direct';
   created_at: Date;
@@ -69,6 +76,8 @@ export function toAuditDocument(r: AuditRecord, meta: { id: string; source: 'out
     session_id: str(r.session_id),
     request_id: str(r.request_id),
     client: r.client ? { ip: r.client.ip, user_agent: r.client.user_agent } : null,
+    severity: r.severity ?? auditSeverity(r),
+    wah_group: r.wah_group ?? null,
     source: meta.source,
     created_at: meta.createdAt ?? new Date(r.occurred_at),
   };
@@ -96,6 +105,8 @@ export function fromAuditDocument(d: AuditDocument): AuditRecord & { record_id: 
     after: d.resulting_state_json,
     ...(d.reason_code ? { reason: d.reason_code } : {}),
     ...(d.client ? { client: d.client } : {}),
+    severity: d.severity ?? auditSeverity({ use_case_code: d.use_case_code, outcome: d.outcome, reason: d.reason_code ?? undefined, after: d.resulting_state_json }),
+    wah_group: d.wah_group ?? null,
   };
 }
 
@@ -131,6 +142,8 @@ export const AUDIT_VALIDATOR = {
           session_id: nullable('string'),
           request_id: nullable('string'),
           client: nullable('object'),
+          severity: { bsonType: 'string', enum: [...AUDIT_SEVERITIES] },
+          wah_group: { bsonType: ['string', 'null'], enum: ['WAH4C', 'WAH4H', null] },
           source: { bsonType: 'string', enum: ['outbox', 'direct'] },
           created_at: { bsonType: 'date' },
         },
@@ -146,11 +159,14 @@ export const AUDIT_VALIDATOR = {
   ],
 };
 
-/** The team's five indexes, plus the one the outbox relay's idempotency relies on (_id is unique already). */
+/** The team's five indexes (the outbox relay's idempotency relies on _id, unique already), plus two for the portal's filters. */
 export const AUDIT_INDEXES: { key: Record<string, 1 | -1>; name: string }[] = [
   { key: { created_at: -1 }, name: 'idx_audit_created' },
   { key: { use_case_code: 1, outcome: 1 }, name: 'idx_audit_usecase_outcome' },
   { key: { affected_resource_type: 1, affected_resource_id: 1 }, name: 'idx_audit_resource' },
   { key: { actor_user_id: 1, created_at: -1 }, name: 'idx_audit_actor_user' },
   { key: { facility_id: 1, created_at: -1 }, name: 'idx_audit_facility' },
+  // Portal audit log filters (severity, WAH group).
+  { key: { severity: 1, created_at: -1 }, name: 'idx_audit_severity' },
+  { key: { wah_group: 1, created_at: -1 }, name: 'idx_audit_group' },
 ];

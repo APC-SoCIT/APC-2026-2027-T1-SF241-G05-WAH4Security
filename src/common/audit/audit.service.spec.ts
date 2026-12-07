@@ -19,7 +19,7 @@ describe('AuditService.recordDirect', () => {
   it('writes to the sink', async () => {
     const sink: AuditSink = { write: jest.fn().mockResolvedValue(undefined) };
     await new AuditService(sink).recordDirect(record);
-    expect(sink.write).toHaveBeenCalledWith(record);
+    expect(sink.write).toHaveBeenCalledWith({ ...record, severity: 'medium', wah_group: null });
   });
 
   it('never throws when the sink fails, so a denial stays a denial', async () => {

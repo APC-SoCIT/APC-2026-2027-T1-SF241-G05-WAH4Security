@@ -13,6 +13,7 @@ import { issueServiceCredential } from '../../src/common/auth/service-credential
 import { newSessionToken } from '../../src/common/auth/session-token';
 import { AuthorizationDecision } from '../../src/common/authorization-decision';
 import { DATABASE, type Database } from '../../src/common/database/database';
+import { ModuleAvailabilityService } from '../../src/fmg/mag/module-availability.service';
 import { FacilityOnboardingService } from '../../src/fmg/fa/facility-onboarding.service';
 import { OperationalReportService } from '../../src/oso/operational-report.service';
 import { OversightReviewService } from '../../src/oso/oversight-review.service';
@@ -113,12 +114,16 @@ mongo('MongoDB audit store (integration)', () => {
       previous_state_json: null, resulting_state_json: null, session_id: null, request_id: null, client: null, source: 'direct', created_at: new Date(),
     };
     await expect(docs().insertOne({ ...base, _id: 'ok-1' } as AuditDocument)).resolves.toBeDefined();
+    // Documents written before the portal fields existed stay valid; with them they must be well formed.
+    await expect(docs().insertOne({ ...base, _id: 'ok-2', severity: 'critical', wah_group: 'WAH4H' } as AuditDocument)).resolves.toBeDefined();
     for (const bad of [
       { outcome: 'Maybe' },
       { actor_type: 'External_Service' }, // no service code
       { use_case_code: 'UC-XYZ-01' },
       { created_at: '2026-12-07' },
       { password: 'x' }, // additionalProperties: false
+      { severity: 'urgent' },
+      { wah_group: 'WAH4PCE' },
     ]) {
       await expect(docs().insertOne({ ...base, ...bad, _id: `bad-${Math.random()}` } as unknown as AuditDocument)).rejects.toThrow(/validation/i);
     }
@@ -159,6 +164,25 @@ mongo('MongoDB audit store (integration)', () => {
     expect(report.coverage.source).toBe('MongoDB');
     expect(report.totals.Denied).toBeGreaterThanOrEqual(1);
     expect(report.activity).toContainEqual(expect.objectContaining({ useCase: 'UC-FMG-01', outcome: 'Success' }));
+  });
+
+  it('portal fields: every document carries its severity and WAH group, and UC-OSO-01 filters by them', async () => {
+    const c = await h.fx.central();
+    const onboard = h.get(FacilityOnboardingService);
+    const hosp = await onboard.onboardHealthcareFacility(c, { ...facilityForm('WAH4H'), code: 'MDB-G1', name: 'Group H' });
+    const fa = await h.fx.facilityAdmin(hosp.facilityId);
+    // A refusal at that facility (UC-FMG-03 is Super Admin only).
+    await expectUseCaseError(h.get(ModuleAvailabilityService).configureFacilityModuleAvailability(fa, { facilityId: hosp.facilityId, moduleId: await h.fx.module(), status: 'Enabled' }), 'Forbidden');
+    await relay.relayOnce();
+
+    expect(await docs().findOne({ use_case_code: 'UC-FMG-01', affected_resource_id: hosp.facilityId, outcome: 'Success' })).toMatchObject({ severity: 'info', wah_group: 'WAH4H' });
+    expect(await docs().findOne({ actor_user_id: fa.userId, outcome: 'Denied' })).toMatchObject({ severity: 'medium', wah_group: 'WAH4H' });
+
+    const review = h.get(OversightReviewService);
+    const medium = await review.reviewOperationalAndSecurityInformation(c, { audit: { severity: 'medium', wahGroup: 'WAH4H', actorUserId: fa.userId } });
+    expect(medium.audit.records).toEqual([expect.objectContaining({ outcome: 'Denied', severity: 'medium', wah_group: 'WAH4H' })]);
+    expect((await review.reviewOperationalAndSecurityInformation(c, { audit: { severity: 'critical', actorUserId: fa.userId } })).audit.records).toEqual([]);
+    await expectUseCaseError(review.reviewOperationalAndSecurityInformation(c, { audit: { severity: 'urgent' } }), 'Invalid', 'InvalidInput');
   });
 
   it('no password, token or secret reaches MongoDB', async () => {

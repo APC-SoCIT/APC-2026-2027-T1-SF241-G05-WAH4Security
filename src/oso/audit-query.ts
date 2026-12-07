@@ -1,3 +1,4 @@
+import type { AuditSeverity } from '../common/audit/audit-severity';
 import type { AuditOutcome, AuditRecord } from '../common/audit/audit-record';
 
 /** Filters for reading the audit trail (UC-OSO-01, UC-OSO-02). All times are UTC. */
@@ -8,6 +9,9 @@ export interface AuditFilter {
   outcome?: AuditOutcome;
   actorUserId?: string;
   facilityId?: string;
+  /** Portal filters. */
+  severity?: AuditSeverity;
+  wahGroup?: 'WAH4C' | 'WAH4H';
 }
 
 export interface AuditPage {
