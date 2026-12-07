@@ -63,7 +63,7 @@ Then fill in `.env`:
 | `DATABASE_URL_UNPOOLED` | The **dev** database direct connection string (used only by migrations and code generation). From the backend owner as well. |
 | `NODE_ENV` | `development` |
 | `PORT` | `3000`, or any free port |
-| `MONGO_URL` | Leave it empty or remove it for now. MongoDB is not connected yet; if you set it, it must be a valid `mongodb://` URL. |
+| `MONGO_URL` | Optional. The MongoDB audit store (section 10). Leave it empty to run without MongoDB: audit records for denied/failed actions then go to the console only. |
 
 `.env` is git-ignored. Never commit it. Use only the **dev** database, never production.
 
@@ -104,7 +104,7 @@ pnpm test:int       # integration tests (starts its own PostgreSQL 18; takes a f
 
 The integration tests never touch the dev database. They download nothing at run time and need no installed database.
 
-MongoDB isn't connected to the app yet, so the one MongoDB infrastructure test is **skipped** when `mongod` isn't installed; everything else runs. To run it, install MongoDB, or set `MONGOD_BIN` to the full path of `mongod`. To fail instead of skipping, set `REQUIRE_MONGO=1`.
+The MongoDB tests (`test/audit/`, plus one infrastructure test) are **skipped** when `mongod` isn't installed; everything else runs. To run it, install MongoDB, or set `MONGOD_BIN` to the full path of `mongod`. To fail instead of skipping, set `REQUIRE_MONGO=1`.
 
 ## 6. Windows notes
 
@@ -140,7 +140,35 @@ MongoDB isn't connected to the app yet, so the one MongoDB infrastructure test i
 | `pnpm ops:inactivity-job` | The daily 51-day inactivity job |
 | `pnpm ops:issue-service-credential WAH4C` | Issues a service credential for a participating app. The secret is shown once; store it safely. |
 | `pnpm db:seed:dev-facilities` | Loads the 10 fictional Metro Manila demo facilities. Dev database only. |
+| `pnpm ops:mongo-setup` | Creates or updates the MongoDB `audit_logs` collection, its validator and indexes (section 10). `--check` reports whether the app's MongoDB user is append-only. |
 | `pnpm db:codegen` | Regenerates database types after a schema change |
 | `pnpm db:migration:new <name>` | Creates a new migration file |
 
 Regenerating the diagrams needs Graphviz and Python; see [scripts/diagrams/README.md](scripts/diagrams/README.md). On Windows, use `python` or `py` where that file says `python3`.
+
+## 10. MongoDB audit store
+
+Every audited action is stored in MongoDB, database `wahrden_audit` (or `MONGO_DB`), collection `audit_logs`:
+
+- **Denied and failed** actions, and every UC-AGA-07 authorization decision, are written straight to MongoDB. If MongoDB cannot be reached, UC-AGA-07 returns the deny decision (fail closed).
+- **Successful** changes are first written to the PostgreSQL `outbox_events` table in the same transaction as the change. A background relay copies them to MongoDB every `AUDIT_RELAY_INTERVAL_MS`. A record is never copied twice, and records wait in the outbox while MongoDB is down.
+- The audit review and report use cases (UC-OSO-01, UC-OSO-02) read from MongoDB when `MONGO_URL` is set.
+
+One-time setup on MongoDB Atlas (done by the database owner):
+
+1. **Database Access → Custom Roles:** create a role with only `insert` and `find` on database `wahrden_audit`, collection `audit_logs`.
+2. **Database Access → Database Users:** create the app's user with only that custom role.
+3. **Network Access:** allow the IP addresses that run the backend.
+4. Put the app user's connection string in `.env` as `MONGO_URL`. For the setup step, also set `MONGO_SETUP_URL` to a user that can create collections and indexes (for example an Atlas `dbAdmin` on `wahrden_audit`).
+5. Run:
+
+```bash
+pnpm ops:mongo-setup
+```
+
+```bash
+pnpm ops:mongo-setup --check
+```
+
+The check must print `OK: the app user is append-only`. The app user must never be allowed to update or delete audit records (rule 5). Connection strings are never printed.
+
