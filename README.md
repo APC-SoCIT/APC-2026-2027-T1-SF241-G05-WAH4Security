@@ -89,9 +89,21 @@ The app reads `.env` itself when it starts. It listens on `http://localhost:3000
 Skip this for the shared dev database; it's already set up.
 
 ```bash
-pnpm db:migrate     # create the tables
+pnpm db:migrate     # create the tables (each migration runs in its own transaction)
 pnpm db:seed        # participating services (WAH4C, WAH4H, WAH4PCE)
 ```
+
+### Frontend rules (8 Dec 2026)
+
+The service layer follows the portal's rules (WAH4Security `app/wahrden-ui`). In short:
+
+- **New accounts start as Pending Activation.** The person gets a single-use activation link (stored only as a hash, valid 72 hours) at their personal email and sets their own password. Administrators can resend it. Until an email provider is connected, links go to a stub that logs only the masked address.
+- **Sign-in lockout:** 3 failed tries lock the account for 1 minute, and each further lock doubles (capped at 24 hours). Inactive accounts can still sign in.
+- **Facility Admins** can onboard people (one at a time, or a checked batch file), remove roles and add Revoke exceptions at their facility (at least one role stays), change account status for people at their facility, see people across their WAH group, and see their own facility's audit log.
+- **Requests** need a reason, reviewers must give one to reject or modify, and the requester can cancel while it is Pending.
+- **Modules** can be turned on or off for all facilities at once; a module whose setup failed (`ConfigFailed`) can be retried by enabling it again.
+
+Still no HTTP endpoints for these: they are service methods, covered by the integration tests.
 
 ## 5. Tests and checks
 
@@ -139,7 +151,8 @@ The MongoDB tests (`test/audit/`, plus one infrastructure test) are **skipped** 
 | `pnpm ops:bootstrap-admin --email <email> --name "<name>"` | Creates the first WAH Central Administrator. It asks for the password (hidden) and never prints it. |
 | `pnpm ops:inactivity-job` | The daily 51-day inactivity job |
 | `pnpm ops:issue-service-credential WAH4C` | Issues a service credential for a participating app. The secret is shown once; store it safely. |
-| `pnpm db:seed:dev-facilities` | Loads the 10 fictional Metro Manila demo facilities. Dev database only. |
+| `pnpm db:seed:dev-facilities` | Loads the 10 fictional Metro Manila demo facilities, with DOH codes and WAH groups. Dev database only. |
+| `pnpm db:seed:dev-demo` | Dev database only, after `db:seed:dev-facilities`. Adds demo modules, roles (Super Admin, Facility Admin, Physician, Nurse, Encoder), module states at three facilities (Enabled, Disabled, ConfigFailed), and people in every account status. It never creates an administrator. Optional: `DEV_SEED_USER_PASSWORD` (12+ characters, read from the environment, never printed) gives the demo people a password; `DEV_SEED_FACILITY_ADMIN_EMAIL` (an existing Facility Admin) adds requests in every state. Safe to run again. |
 | `pnpm ops:mongo-setup` | Creates or updates the MongoDB `audit_logs` collection, its validator and indexes (section 10). `--check` reports whether the app's MongoDB user is append-only. |
 | `pnpm db:codegen` | Regenerates database types after a schema change |
 | `pnpm db:migration:new <name>` | Creates a new migration file |

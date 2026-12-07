@@ -2,8 +2,8 @@
 
 **Project:** WAHrden, the Identity, Access and Module Governance platform for the Wireless Access for Health (WAH) ecosystem
 **Scope of this report:** the backend database and business logic (service layer)
-**Status as of:** 6 December 2026, 14:13 PHT
-**Code location:** `APC-SoCIT/APC-2026-2027-T1-SF241-G05-WAH4Security`, branch `feat/remaining-use-cases` (the complete backend)
+**Status as of:** 8 December 2026, 00:45 PHT
+**Code location:** `APC-SoCIT/APC-2026-2027-T1-SF241-G05-WAH4Security`, branch `feat/frontend-rules` (the backend, updated to follow the portal's rules)
 
 All times are Philippine time (PHT, UTC+8).
 
@@ -13,7 +13,8 @@ All times are Philippine time (PHT, UTC+8).
 
 - **All 21 use cases** in the revised use-case diagrams are built in the backend service layer, across the five WAHrden modules.
 - The backend is built with **NestJS** (TypeScript) on **PostgreSQL**, as requested.
-- **Every use case is tested.** 46 unit tests and 189 integration tests pass against a real PostgreSQL database. An end-to-end check against the development database passed all 62 steps.
+- **The backend now follows the portal's rules** (8 December): account activation links, the portal's sign-in lockout, Facility Administrator onboarding (one person or a batch file), removals, request reasons and cancelling, and modules for all facilities (section 3, "Portal rules").
+- **Every use case is tested.** 50 unit tests and 236 integration tests pass against a real PostgreSQL database.
 - **Sign-in is available as an API endpoint.** The other use cases are ready as backend services; exposing them as API endpoints is the next phase.
 - A few decisions are still needed from the client and the lead developers (section 6).
 
@@ -23,7 +24,7 @@ All times are Philippine time (PHT, UTC+8).
 |---|---|
 | Backend framework | NestJS 11 (Node.js, TypeScript) |
 | Database | PostgreSQL 18 (hosted development database; the production database has not been touched) |
-| Database structure | 24 tables, created through 9 versioned migrations |
+| Database structure | 26 tables, created through 11 versioned migrations |
 | Passwords and secrets | Hashed with argon2id. Session tokens and one-time codes are stored only as hashes and never logged. |
 | Audit trail | Every action is recorded. MongoDB, the planned long-term audit store, is not connected yet (section 5). |
 
@@ -33,8 +34,8 @@ All times are Philippine time (PHT, UTC+8).
 
 | Use case | Completed (PHT) | What it does |
 |---|---|---|
-| UC-IAL-01 Create User Account | 6 Dec 13:26 | A WAH Central Administrator, or a Facility Administrator for their own facility, creates an account. No password is set by anyone else; the new user sets their own. Duplicate emails are refused. |
-| UC-IAL-02 Change User Account Status | 6 Dec 12:59 | Activates or deactivates an account. Deactivating also ends all of that user's sessions. A daily job marks accounts Inactive after 51 days without a sign-in. |
+| UC-IAL-01 Create User Account | 6 Dec 13:26, updated 8 Dec | A WAH Central Administrator, or a Facility Administrator for their own facility, creates an account with the portal's fields (last, first and middle name, sex, birthday, designation, employer, phone). The account is Pending Activation until the person opens the single-use link sent to their email and sets their own password. Links can be resent. Duplicate emails are refused. |
+| UC-IAL-02 Change User Account Status | 6 Dec 12:59, updated 8 Dec | Activates or deactivates an account, with a reason. Facility Administrators can do this for people at their facility. Deactivating also ends all of that user's sessions. A daily job marks accounts Inactive after 51 days without a sign-in. |
 | UC-IAL-03 Update Own Profile | 6 Dec 13:05 | Users update their own profession, specialty and contact number through WAH4C, WAH4H or WAH4PCE. |
 
 ### Module 2: Authenticating Users & Securing Sessions
@@ -42,8 +43,8 @@ All times are Philippine time (PHT, UTC+8).
 | Use case | Completed (PHT) | What it does |
 |---|---|---|
 | UC-ASS-01 Change Authentication Credential | 6 Dec 13:01 | Users change their own password. Their other sessions are ended. |
-| UC-ASS-02 Recover Account Access | 6 Dec 13:05 | Account recovery with a 6-digit one-time code sent by email or SMS. New users also set their first password this way. |
-| UC-ASS-03 Authenticate User | 5 Dec 21:27 | Sign-in, available as an API endpoint. Five failed attempts lock the account for 15 minutes. |
+| UC-ASS-02 Recover Account Access | 6 Dec 13:05 | Account recovery with a 6-digit one-time code sent by email or SMS. (New users now use their activation link instead.) |
+| UC-ASS-03 Authenticate User | 5 Dec 21:27, updated 8 Dec | Sign-in, available as an API endpoint. Three failed attempts lock the account for 1 minute, doubling with each further lock. Also: "who am I" and sign-out for the portal. |
 | UC-ASS-04 Terminate Active Session | 6 Dec 13:01 | Central Administrators view and end active sessions. |
 
 ### Module 3: Governing User Access & Authorizing Services
@@ -77,27 +78,43 @@ All times are Philippine time (PHT, UTC+8).
 
 ### How a new user is onboarded
 
-1. The Facility Administrator submits an onboarding request (UC-AGA-03).
-2. A WAH Central Administrator reviews and approves it (UC-AGA-04).
-3. The Central Administrator creates the account (UC-IAL-01) and assigns the approved access (UC-AGA-02). The request is then marked as fulfilled.
-4. The new user sets their own password with a one-time code (UC-ASS-02) and signs in (UC-ASS-03).
+1. A Facility Administrator (or Super Admin) onboards the person with a role their facility may grant, one at a time (UC-AGA-09) or from a batch file that is checked first (UC-AGA-08). Someone who already has an account is given access instead of a second account.
+2. The new account is Pending Activation, and an activation link is emailed to the person.
+3. The person opens the link, sets their own password, and signs in (UC-ASS-03).
 
-Facility Administrators can also add users and grant access directly, but only roles and permissions a Central Administrator has approved for their facility.
+Anything outside the facility's approved list still goes through a request (UC-AGA-03) that a WAH Central Administrator reviews (UC-AGA-04) and then carries out (UC-IAL-01, UC-AGA-02).
+
+### Portal rules (8 December 2026)
+
+The frontend team asked the backend to follow the portal's rules where the two differed. What changed:
+
+| Topic | Now |
+|---|---|
+| Sign-in lockout | 3 failed tries, then a 1-minute lock that doubles each time (up to 24 hours) |
+| New accounts | Pending Activation with a single-use, 72-hour activation link; resend; send failures recorded |
+| People's details | Split names, sex, birthday, designation, employer; acceptance of the Data Privacy Statement and Terms and Conditions |
+| Facilities | DOH code (unique), WAH group (WAH4Clinic / WAH4Hospital), PhilHealth accreditation for YAKAP facilities, contact details, documents checklist (Cipherkey, MOA, MOA annexes, NDA), fixed list of facility types |
+| Facility Administrators | Onboard people (single or batch), remove roles and add Revoke exceptions (at least one role stays), change account status for people at their facility, see people across their WAH group, see their own facility's audit log and the sessions of their group |
+| Administrators per facility | More than one Facility Administrator per facility is allowed |
+| Requests | Reasons required; reviewers give a reason to reject or modify; the requester can cancel while Pending; one queue for all request types |
+| Modules | On or off for all facilities at once; a module whose setup failed can be retried |
+| Sessions | Device and IP address recorded |
+| Admin roles | "Super Admin" and "Facility Admin" exist as roles, but authority still comes from the administrator assignment, and they cannot be granted through access assignment |
 
 ### Sample data
 
-For testing, the development database has 10 fictional demo facilities around Metro Manila: Manila, Quezon City, Makati, Pasig, Taguig, Caloocan, Marikina, Parañaque, Las Piñas and Valenzuela. They are placeholders, not real facilities.
+For testing, the development database has 10 fictional demo facilities around Metro Manila: Manila, Quezon City, Makati, Pasig, Taguig, Caloocan, Marikina, Parañaque, Las Piñas and Valenzuela. They are placeholders, not real facilities. Since 8 December it also has demo modules, roles, module states (Enabled, Disabled, setup failed) and demo people in every account status. Demo requests are added once a Facility Administrator account exists (the team creates administrator accounts itself).
 
 ## 4. Testing
 
-Last full run: 6 December 2026, 14:10 to 14:12 PHT.
+Last full run: 8 December 2026, 00:30 PHT.
 
 | Check | Result |
 |---|---|
 | Type checking and code style | Passed, no issues |
-| Unit tests | 46 of 46 passed |
-| Integration tests (real PostgreSQL database) | 189 of 189 passed |
-| End-to-end check against the development database | 62 of 62 steps passed |
+| Unit tests | 50 of 50 passed |
+| Integration tests (real PostgreSQL database) | 236 of 236 passed |
+| End-to-end check against the development database | 62 of 62 steps passed (6 December; not re-run for the portal rules) |
 
 **For every use case, the tests check that:**
 - the normal flow works;
@@ -140,21 +157,36 @@ Last full run: 6 December 2026, 14:10 to 14:12 PHT.
 **Already applied, awaiting confirmation:**
 
 1. **Name of the permit decision:** `Authorized` (the alternative was `Allowed`). It is defined in one place, so it can still be changed easily.
-2. **First password:** new accounts start without a password, and users set their own with a one-time code. Nobody sets or sees another person's password.
-3. **Facility Administrators** can add access but not remove it. Removals go through a request to a Central Administrator.
+2. **First password:** new accounts start Pending Activation, and users set their own password with an activation link valid for 72 hours (the portal does not say how long). Nobody sets or sees another person's password.
+3. **Facility Administrators** can now remove roles and add Revoke exceptions at their facility, but cannot end a person's access there or lift a Revoke.
+3a. **Lockout cap:** the doubling lock stops at 24 hours; the portal does not give a limit.
 
 **Still open:**
 
 4. **Operational report (UC-OSO-02):** what should it contain? It currently gives an overview and counts of actions by type and outcome.
 5. **Administrator roles, participating apps and their credentials:** no use case covers creating these yet, so for now they are set up by the technical team.
 6. **Linking app accounts:** how should a WAHrden user be linked to their WAH4C, WAH4H and WAH4PCE accounts?
-7. **Inactive accounts:** what should an Inactive account be prevented from doing? Today it can still sign in.
+7. **Inactive accounts:** the portal lets them sign in, so the backend does too.
 8. **Sessions in participating apps:** how should WAH4C, WAH4H and WAH4PCE receive and check a user's session after sign-in?
-9. **Existing users at a new facility:** how should a Facility Administrator find someone who already has an account, without seeing other facilities' data?
+9. **Existing users at a new facility:** onboarding by email now reuses an existing account, which tells a Facility Administrator that the email already exists. Is that acceptable?
+10. **Use-case codes for onboarding:** UC-AGA-08 (batch) and UC-AGA-09 (single) come from the portal; the diagrams that define them are not in the backend repository yet.
+11. **Module requests for all facilities:** the portal shows a Super Admin raising these, but only Facility Administrators submit requests. Not built until this is settled.
+12. **Who marks a module's setup as failed:** no screen or use case sets it; for now only the technical team can.
+13. **Deactivation by a Facility Administrator** applies to the whole account, so it also ends the person's access at other facilities.
 
 ## 7. Timeline
 
 Most recent first.
+
+### 8 December 2026: portal rules
+
+| Time (PHT) | Completed |
+|---|---|
+| 00:45 | README and this report updated |
+| 00:30 | Database changes applied to the development database; demo data loaded |
+| 00:30 | Full test run: 50 unit and 236 integration tests passed |
+| 00:09 | Tests for activation, onboarding, removals, request cancelling and the queue, all-facility modules, "who am I", and the people list |
+| 00:04 | Portal rules in the backend: activation links, lockout, people and facility details, Facility Administrator onboarding and removals, request reasons and cancelling, modules for all facilities |
 
 ### 6 December 2026: remaining use cases
 
