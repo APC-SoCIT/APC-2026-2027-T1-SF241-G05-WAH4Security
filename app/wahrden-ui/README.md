@@ -41,13 +41,13 @@ The client is `src/lib/api.ts`, the shape mapping is in `src/lib/apiMap.ts`, and
 
 ### Sample data accounts
 
-When the site is connected to the API, the sign-in page also shows four **sample data** buttons (Super Admin, Facility Admin Hospital, Facility Admin Clinic, Personnel). They open the portal on made-up people and facilities. No call is made to the server, nothing is saved, and a yellow "Sample data" banner stays on every page. Signing out returns to the real sign-in. Remove the buttons before handover if the client does not want them.
+When the site is connected to the API, the sign-in page also shows three **sample data** buttons (Super Admin, Facility Admin Hospital, Facility Admin Clinic). They open the portal on made-up people and facilities. No call is made to the server, nothing is saved, and a yellow "Sample data" banner stays on every page. Signing out returns to the real sign-in. Remove the buttons before handover if the client does not want them.
 
 ## Screens
 
 | Route | View |
 |---|---|
-| `#/login` | SSO entry. Email and password only (the client confirmed WAH has no multi-factor authentication). Three wrong passwords in a row pause sign-in for 1 minute, longer after each further failure. After a failed sign-in the page offers "Forgot your password? Reset it now", and a support ticket is available. Scope follows the account role: Super Admin (Supervisory in the client's questionnaire) sees every system, Facility Admins see their own, everyone else goes to the portal |
+| `#/login` | SSO entry. Email and password only (the client confirmed WAH has no multi-factor authentication). Three wrong passwords in a row pause sign-in for 1 minute, longer after each further failure. After a failed sign-in the page offers "Forgot your password? Reset it now", and a support ticket is available. Scope follows the account role: Super Admin (Supervisory in the client's questionnaire) sees every system, Facility Admins see their own. Healthcare personnel cannot use WAHrden: after a correct password they see "No access to WAHrden" and are signed out again |
 | `#/` | Command center: stat tiles, needs-attention queue, system health, module use, facility growth, recent events |
 | `#/modules`, `#/modules/assignment` | Module governance (health, version, use, turn off with a reason, ask to turn on) and the facility by module grid |
 | `#/access/users` | Identity governance: search, filter, change role or facility with a reason, deactivate or reactivate |
@@ -56,7 +56,6 @@ When the site is connected to the API, the sign-in page also shows four **sample
 | `#/approvals` | Approval queue ("Access review"): approve or reject, reason needed to reject |
 | `#/sessions`, `#/audit` | Session monitoring with risk (end one or all high-risk) and the audit log explorer with severity |
 | `#/analytics`, `#/reports`, `#/settings` | Analytics, reports and system settings (sample data; settings are preview only) |
-| `#/portal` | Personnel portal preview |
 | `#/signed-out` | Session timeout pattern |
 
 The group switcher sits at the top of every page and scopes lists, counts and approvals to All groups or one group.
@@ -99,4 +98,4 @@ Roles, the 13 modules, facility types and fields, facility-module availability, 
 
 ## Who can open what
 
-`src/lib/access.ts` holds the rule. Super Admin (Supervisory in the client's questionnaire) opens everything. Facility Admin (Administrator in the questionnaire) opens the people, facilities, sessions and audit log of their own group, and can change roles and add people inside their own facility only. Moving people to another facility and creating facilities are for a Super Admin. Every other role signs in and goes to the personnel portal. A person can hold several roles; the rule asks if any of them allows the page. The Administrator limits are an assumption to confirm, and the real check must also run on the server.
+`src/lib/access.ts` holds the rule. Super Admin (Supervisory in the client's questionnaire) opens everything. Facility Admin (Administrator in the questionnaire) opens the people, facilities, sessions and audit log of their own group, and can change roles and add people inside their own facility only. Moving people to another facility and creating facilities are for a Super Admin. Every other role (healthcare personnel) cannot use WAHrden: the sign-in page refuses them. A person can hold several roles; the rule asks if any of them allows the page. The Administrator limits are an assumption to confirm, and the real check must also run on the server.

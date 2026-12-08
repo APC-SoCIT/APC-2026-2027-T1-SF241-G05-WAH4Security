@@ -4,7 +4,7 @@ import { ErrorBoundary } from './components/layout/ErrorBoundary';
 import { ToastRegion } from './components/ui/Feedback';
 import { canOpen, isAdminRole } from './lib/access';
 import { apiEnabled, getToken, setSessionLostHandler, setToken, whoAmI } from './lib/api';
-import { loadPortal } from './lib/apiSession';
+import { endPortalSession, loadPortal } from './lib/apiSession';
 import { replaceFacilities } from './lib/data';
 import { navigate, usePath } from './lib/router';
 import { useStore } from './lib/store';
@@ -12,7 +12,6 @@ import { Approvals } from './pages/Approvals';
 import { Dashboard } from './pages/Dashboard';
 import { Facilities } from './pages/Facilities';
 import { Analytics, Reports, Settings } from './pages/Insights';
-import { Portal } from './pages/Portal';
 import { Login, SignedOut } from './pages/Login';
 import { ModuleAssignment, Modules } from './pages/Modules';
 import { AuditLog, More, Sessions } from './pages/More';
@@ -20,7 +19,7 @@ import { Roles } from './pages/Roles';
 import { Users } from './pages/Users';
 
 const TITLES: Record<string, string> = {
-  '/': 'Command center', '/modules': 'Module governance', '/modules/assignment': 'Module assignment', '/access/facilities': 'Facility governance', '/analytics': 'Analytics', '/reports': 'Reports', '/settings': 'System settings', '/portal': 'Personnel portal', '/access/users': 'Identity governance', '/access/roles': 'Roles and permissions',
+  '/': 'Command center', '/modules': 'Module governance', '/modules/assignment': 'Module assignment', '/access/facilities': 'Facility governance', '/analytics': 'Analytics', '/reports': 'Reports', '/settings': 'System settings', '/access/users': 'Identity governance', '/access/roles': 'Roles and permissions',
   '/approvals': 'Access review', '/more': 'More', '/sessions': 'Session monitoring', '/audit': 'Audit log explorer', '/login': 'Sign in', '/signed-out': 'Signed out',
 };
 
@@ -43,7 +42,6 @@ function Page({ path }: { path: string }): ReactNode {
     case '/analytics': return <Analytics />;
     case '/reports': return <Reports />;
     case '/settings': return <Settings />;
-    case '/portal': return <Portal />;
     case '/access':
     case '/access/users': return <Users />;
     case '/access/roles': return <Roles />;
@@ -72,7 +70,8 @@ export function App() {
     const lost = () => { replaceFacilities([]); dispatch({ type: 'signOut' }); navigate('/signed-out'); };
     if (getToken() === null) { setSessionLostHandler(lost); return () => setSessionLostHandler(null); }
     // A stale token on reload just goes to the sign-in page; the "signed out" notice is for a session that ends while someone is working.
-    whoAmI().then(loadPortal).then((s) => dispatch({ type: 'signIn', scope: s.scope, me: s.me, users: s.users }))
+    // Healthcare personnel do not use WAHrden: a leftover personnel session is ended instead of restored.
+    whoAmI().then(async (who) => { if (who.role === 'Personnel') { await endPortalSession(); throw new Error('no-access'); } return loadPortal(who); }).then((s) => dispatch({ type: 'signIn', scope: s.scope, me: s.me, users: s.users }))
       .catch(() => setToken(null)).finally(() => { setRestoring(false); setSessionLostHandler(lost); });
     return () => setSessionLostHandler(null);
   }, [dispatch]);
@@ -83,8 +82,8 @@ export function App() {
   useEffect(() => {
     if (restoring) return;
     if (!signedIn && !isPublic) navigate('/login');
-    else if (signedIn && path === '/login') navigate(isAdminRole(me.roleIds) ? '/' : '/portal');
-    else if (signedIn && !allowed && !isAdminRole(me.roleIds)) navigate('/portal');
+    else if (signedIn && !isAdminRole(me.roleIds)) { void endPortalSession(); dispatch({ type: 'signOut' }); navigate('/login'); }
+    else if (signedIn && path === '/login') navigate('/');
   }, [restoring, signedIn, isPublic, path, allowed, me.roleIds]);
 
   // On every page change: move focus to the page heading and update the tab title.

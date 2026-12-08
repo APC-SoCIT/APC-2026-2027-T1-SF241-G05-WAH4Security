@@ -7,10 +7,10 @@ import { Dialog } from '../components/ui/Dialog';
 import { TextInput } from '../components/ui/Form';
 import { isAdminRole, isCentral } from '../lib/access';
 import { ApiError, apiEnabled, describeError, setSampleMode, setToken, signIn, whoAmI } from '../lib/api';
-import { loadPortal } from '../lib/apiSession';
+import { endPortalSession, loadPortal } from '../lib/apiSession';
 import { USERS, replaceFacilities, roleNames, sampleFacilities } from '../lib/data';
 import { navigate } from '../lib/router';
-import { DEFAULT_ME, useStore, type Me } from '../lib/store';
+import { useStore, type Me } from '../lib/store';
 import { useToast } from '../lib/toast';
 import type { Scope, UserAccount } from '../lib/types';
 
@@ -28,9 +28,9 @@ const TIERS = [
 /**
  * Centralized SSO entry. Email and password only: the client confirmed WAH has no multi-factor authentication.
  * Three wrong passwords in a row lock sign-in for 1 minute; each later failed attempt locks it for longer.
- * Forgotten password: shown only after a failed sign-in or a pause ("Forgot your password? Reset it now"), or send a support ticket if that does not work.
+ * Healthcare personnel cannot use WAHrden: after a correct password they are refused with a notice and signed out again.
  * Nobody picks their scope: the account's role decides it. Super Admin accounts (several, owned by the client)
- * see every system; Administrators see their own; everyone else goes to the personnel portal.
+ * see every system; Administrators see their own; everyone else is refused.
  * PROTOTYPE: no real authentication. Any email and password works; the password "wrong" shows the error state.
  * Demo access skips straight to a role.
  */
@@ -59,6 +59,7 @@ export function Login() {
   const [ticketError, setTicketError] = useState('');
   const [loading, setLoading] = useState<string | null>(null);
   const [serverError, setServerError] = useState('');
+  const [noAccess, setNoAccess] = useState(false);
   const [forgotOpen, setForgotOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
   const [resetError, setResetError] = useState('');
@@ -97,12 +98,14 @@ export function Login() {
 
   /** Real sign-in: the API checks the password and applies the lockout; the portal then reads who this is and what they may see. */
   const apiSignIn = async () => {
-    setLoading('credentials'); setServerError('');
+    setLoading('credentials'); setServerError(''); setNoAccess(false);
     try {
       await signIn(email, password);
-      const session = await loadPortal(await whoAmI());
+      const who = await whoAmI();
+      if (who.role === 'Personnel') { await endPortalSession(); setNoAccess(true); return; }
+      const session = await loadPortal(who);
       dispatch({ type: 'signIn', scope: session.scope, me: session.me, users: session.users });
-      navigate(isAdminRole(session.me.roleIds) ? '/' : '/portal');
+      navigate('/');
     } catch (err) {
       setToken(null);
       if (err instanceof ApiError && err.code === 'AccountLocked') setLockLeft(err.retryAfterSeconds ?? 60);
@@ -112,13 +115,13 @@ export function Login() {
   };
 
   const finish = (user: UserAccount | null, sample = false) => {
-    const central = user ? isCentral(user.roleIds) : false;
-    const me: Me = user
-      ? { name: user.name, role: roleNames(user.roleIds), roleIds: user.roleIds, email: user.email, canSwitchScope: central }
-      : { ...DEFAULT_ME, name: email.trim() || 'Healthcare personnel', role: 'Personnel', roleIds: ['physician'], email: email.trim(), canSwitchScope: false };
-    const scope: Scope = central ? 'all' : user?.group ?? 'wah4h';
+    // Only administrators may use WAHrden. Anyone else (healthcare personnel, or an unknown email in the prototype) is refused.
+    if (!user || !isAdminRole(user.roleIds)) { if (sample) setSampleMode(false); setNoAccess(true); return; }
+    const central = isCentral(user.roleIds);
+    const me: Me = { name: user.name, role: roleNames(user.roleIds), roleIds: user.roleIds, email: user.email, canSwitchScope: central };
+    const scope: Scope = central ? 'all' : user.group;
     dispatch(sample ? { type: 'signInSample', scope, me } : { type: 'signIn', scope, me });
-    navigate(user && isAdminRole(user.roleIds) ? '/' : '/portal');
+    navigate('/');
   };
 
   /** Sample accounts: made-up people. With the server connected this switches the portal to sample mode, so nothing is read from or sent to the server. */
@@ -169,6 +172,10 @@ export function Login() {
                   Too many wrong passwords. Try again in <strong>{clock}</strong>. Each further failed attempt pauses sign-in for longer.
                   {resetPrompt}
                 </Alert>
+              ) : noAccess ? (
+                <Alert tone="warning" title="No access to WAHrden">
+                  WAHrden is for WAH administrators. Healthcare personnel sign in through their WAH app (WAHgyu or WAHter). If you think you should have access, send a support ticket.
+                </Alert>
               ) : serverError ? (
                 <Alert tone="danger" title="We could not sign you in">{serverError}</Alert>
               ) : errors.form ? (
@@ -179,9 +186,9 @@ export function Login() {
               ) : null}
               <div className="wah-login__form">
                 <TextInput label="Email address" requirement="required" type="email" value={email} autoComplete="username" placeholder="you@wah.gov.ph" error={errors.email}
-                  onChange={(v) => { setEmail(v); setErrors({}); }} />
+                  onChange={(v) => { setEmail(v); setErrors({}); setNoAccess(false); }} />
                 <TextInput label="Password" requirement="required" value={password} type="password" autoComplete="current-password" error={errors.password}
-                  revealable revealed={revealed} onToggleReveal={() => setRevealed((r) => !r)} onChange={(v) => { setPassword(v); setErrors({}); }} />
+                  revealable revealed={revealed} onToggleReveal={() => setRevealed((r) => !r)} onChange={(v) => { setPassword(v); setErrors({}); setNoAccess(false); }} />
                 <Button type="submit" variant="primary" block disabled={loading !== null || locked}>{loading === 'credentials' ? 'Signing in...' : locked ? `Try again in ${clock}` : 'Sign in'}</Button>
                 <Button variant="link" onClick={() => { setTicketError(''); setTicketOpen(true); }}>Cannot sign in? Send a support ticket</Button>
               </div>
@@ -194,7 +201,6 @@ export function Login() {
               <Button disabled={loading !== null} onClick={() => demo('u9')}>View as Super Admin</Button>
               <Button disabled={loading !== null} onClick={() => demo('u4')}>View as Facility Admin (Hospital)</Button>
               <Button disabled={loading !== null} onClick={() => demo('u13')}>View as Facility Admin (Clinic)</Button>
-              <Button disabled={loading !== null} onClick={() => demo('u1')}>View as Personnel</Button>
             </div>
           </section>
         </div>

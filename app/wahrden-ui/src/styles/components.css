@@ -305,7 +305,7 @@ a.wah-stat:hover { border-color: var(--color-action-primary); }
 .wah-bar { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: var(--space-1); min-width: 0; }
 .wah-bar__fill { width: 100%; background: var(--color-action-primary); border-radius: var(--radius-sm) var(--radius-sm) 0 0; min-height: 4px; }
 .wah-bar__value { font-weight: var(--weight-bold); }
-.wah-bar__label { font-size: var(--text-caption); text-align: center; overflow-wrap: break-word; }
+.wah-bar__label { font-size: var(--text-caption); text-align: center; overflow-wrap: break-word; hyphens: auto; min-width: 0; max-width: 100%; }
 .wah-table { width: 100%; border-collapse: collapse; }
 .wah-table th, .wah-table td { text-align: left; padding: var(--space-3); border-bottom: 1px solid var(--color-border-subtle); }
 .wah-table thead th { background: var(--color-bg-subtle); }

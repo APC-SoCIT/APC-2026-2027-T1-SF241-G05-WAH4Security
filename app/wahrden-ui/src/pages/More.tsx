@@ -39,10 +39,9 @@ export function More() {
           </div>
         </SectionCard>
       ) : null}
-      <SectionCard title="Other" description="Policies and the personnel view." flush headingId="other">
+      <SectionCard title="Other" description="Policies." flush headingId="other">
         <div className="wah-list">
           {can.open('/settings') ? <ListRow href="/settings" title="Settings" detail="Sign-in, password, session and security policies." /> : null}
-          <ListRow href="/portal" title="Personnel portal" detail="Preview what healthcare personnel see after signing in." />
         </div>
       </SectionCard>
     </>
