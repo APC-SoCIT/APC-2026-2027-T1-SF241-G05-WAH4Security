@@ -3,11 +3,14 @@ import type { Request } from 'express';
 import type { RequestWithPrincipal } from '../auth/principal';
 import type { UserCaller } from '../use-case/caller';
 
-/** First X-Forwarded-For hop (Apache2 behind Cloudflare), else the socket peer. */
+/**
+ * The client's address as Express resolves it with `trust proxy` = TRUST_PROXY_HOPS (configureApp):
+ * the X-Forwarded-For entry added by the outermost trusted proxy, never one the client wrote
+ * itself. Without trusted proxies (tests, a direct connection) it is the socket peer. Used for audit
+ * records, session device details and rate limits alike.
+ */
 export function clientIp(req: Request): string | null {
-  const xff = req.headers['x-forwarded-for'];
-  const first = (Array.isArray(xff) ? xff[0] : xff)?.split(',')[0]?.trim();
-  return first || req.socket?.remoteAddress || null;
+  return req.ip || req.socket?.remoteAddress || null;
 }
 
 /** IP and User-Agent for audit records and session device details. */

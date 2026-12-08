@@ -31,8 +31,10 @@ export const envSchema = z
         .default(['https://apc-2026-2027-t1-sf241-g05-wah4secu.vercel.app']),
     ),
     /**
-     * Reverse proxies in front of the API (Cloudflare, Apache2, or the host's load balancer), so the
-     * rate limiter sees the real client address and not a spoofable X-Forwarded-For entry.
+     * How many proxies append to X-Forwarded-For in front of the API, so audit records, sessions and
+     * rate limits see the real client address and never an entry the client wrote itself.
+     * Render: 3 (Cloudflare, Render's edge, an internal proxy; measured 8 Dec 2026).
+     * Own server behind Cloudflare + Apache2: 2. No proxy: 0.
      */
     TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
     /** Per-IP rate limits on sign-in, recovery and activation. Only tests turn them off; never in production. */

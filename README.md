@@ -66,7 +66,7 @@ Then fill in `.env`:
 | `MONGO_URL` | Optional. The MongoDB audit store (section 10). Leave it empty to run without MongoDB: audit records for denied/failed actions then go to the console only. |
 | `CORS_ORIGINS` | Optional. Browser origins allowed to call the API, comma separated (section 11). Default: the deployed Vercel frontend. Add `http://localhost:5173` (or your dev port) to run the frontend locally. |
 | `API_DOCS` | Optional. `/api/docs` is on outside production; set `1` to force it on, `0` to turn it off. |
-| `TRUST_PROXY_HOPS` | Optional, default `1`. How many reverse proxies sit in front of the API, so rate limits see the real client address. |
+| `TRUST_PROXY_HOPS` | Optional, default `1`. How many proxies sit in front of the API (0 locally, 3 on Render, 2 behind Cloudflare + Apache2), so audit records and rate limits see the real client address. |
 
 `.env` is git-ignored. Never commit it. Use only the **dev** database, never production.
 

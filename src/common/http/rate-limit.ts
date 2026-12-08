@@ -2,6 +2,7 @@ import { CanActivate, ExecutionContext, HttpException, HttpStatus, Inject, Injec
 import { Reflector } from '@nestjs/core';
 import type { Request, Response } from 'express';
 import { ENV } from '../../config/config.module';
+import { clientIp } from './caller';
 import type { Env } from '../../config/env.schema';
 
 export const RATE_LIMIT_KEY = 'wahrden:rate-limit';
@@ -33,9 +34,7 @@ export class RateLimitGuard implements CanActivate {
     const meta = this.reflector.getAllAndOverride<RateLimitMeta | undefined>(RATE_LIMIT_KEY, [ctx.getHandler(), ctx.getClass()]);
     if (!meta) return true;
     const req = ctx.switchToHttp().getRequest<Request>();
-    // req.ip honours TRUST_PROXY_HOPS (set in configureApp): the address the last trusted proxy saw,
-    // not a client-supplied X-Forwarded-For entry.
-    const key = `${req.method} ${req.route?.path ?? req.path} ${req.ip ?? 'unknown'}`;
+    const key = `${req.method} ${req.route?.path ?? req.path} ${clientIp(req) ?? 'unknown'}`;
     const now = Date.now();
     if (this.hits.size > 50_000) this.sweep(now);
     const entry = this.hits.get(key);

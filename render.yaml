@@ -16,10 +16,10 @@ services:
     envVars:
       - key: NODE_ENV
         value: production
-      # Render's load balancer is the one proxy in front of the app. Check after the first deploy
-      # (docs/api/DEPLOYMENT.md, "Check the client address").
+      # Measured on Render (8 Dec 2026): X-Forwarded-For ends with the client, then Cloudflare, then
+      # Render's internal proxy, so the client is 3 hops back. See docs/api/DEPLOYMENT.md.
       - key: TRUST_PROXY_HOPS
-        value: "1"
+        value: "3"
       - key: CORS_ORIGINS
         value: https://apc-2026-2027-t1-sf241-g05-wah4secu.vercel.app
       - key: MONGO_DB

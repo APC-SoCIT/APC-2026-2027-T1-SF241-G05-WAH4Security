@@ -71,6 +71,8 @@ describe('UC-ASS-03 Authenticate User (integration)', () => {
       return original(tx, rec);
     });
     app = moduleRef.createNestApplication({ logger: false });
+    // One trusted proxy in front (as configureApp sets from TRUST_PROXY_HOPS), so X-Forwarded-For counts.
+    (app.getHttpAdapter().getInstance() as { set(k: string, v: unknown): void }).set('trust proxy', 1);
     await app.listen(0, '127.0.0.1');
     base = await app.getUrl();
   });

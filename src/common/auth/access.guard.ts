@@ -4,6 +4,7 @@ import { sql } from 'kysely';
 import { hashSessionToken } from './session-token';
 import { AuditService } from '../audit/audit.service';
 import { DATABASE, type Database } from '../database/database';
+import { clientIp } from '../http/caller';
 import { findLiveSession } from './live-session';
 import type { Principal, RequestWithPrincipal } from './principal';
 import { SESSION_IDLE_MINUTES } from './session-policy';
@@ -130,7 +131,6 @@ export class AccessGuard implements CanActivate {
     reason: string,
     kind: 'unauthenticated' | 'forbidden',
   ): Promise<never> {
-    const xff = req.headers['x-forwarded-for'];
     const ua = req.headers['user-agent'];
     await this.audit.recordDirect({
       occurred_at: new Date(),
@@ -146,7 +146,7 @@ export class AccessGuard implements CanActivate {
       after: null,
       reason,
       client: {
-        ip: (Array.isArray(xff) ? xff[0] : xff)?.split(',')[0]?.trim() || req.socket?.remoteAddress || null,
+        ip: clientIp(req),
         user_agent: typeof ua === 'string' ? ua.slice(0, 512) : null,
       },
     });

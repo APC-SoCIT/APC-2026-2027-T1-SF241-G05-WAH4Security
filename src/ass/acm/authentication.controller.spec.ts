@@ -35,10 +35,11 @@ describe('sign-in request validation', () => {
 });
 
 describe('clientIp', () => {
-  const req = (h: Record<string, string>, remote = '10.0.0.9') => ({ headers: h, socket: { remoteAddress: remote } }) as unknown as Request;
-  it('uses the first X-Forwarded-For hop, else the socket address', () => {
-    expect(clientIp(req({ 'x-forwarded-for': '203.0.113.7, 10.0.0.1' }))).toBe('203.0.113.7');
-    expect(clientIp(req({}))).toBe('10.0.0.9');
+  const req = (ip: string | undefined, remote = '10.0.0.9') =>
+    ({ ip, headers: { 'x-forwarded-for': '203.0.113.7' }, socket: { remoteAddress: remote } }) as unknown as Request;
+  it('uses the proxy-resolved req.ip, never a raw X-Forwarded-For entry; else the socket address', () => {
+    expect(clientIp(req('198.51.100.4'))).toBe('198.51.100.4');
+    expect(clientIp(req(undefined))).toBe('10.0.0.9');
   });
 });
 

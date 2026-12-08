@@ -25,9 +25,9 @@ Every push to `feat/api-v1` redeploys automatically. Migrations are **not** run 
 
 **Free plan:** the service sleeps after 15 minutes without requests, and the next request waits about a minute while it starts. Successful actions waiting in the PostgreSQL outbox are copied to MongoDB when it wakes, so no audit records are lost. The free plan suits demos and frontend development, not production.
 
-### Check the client address (once, after the first deploy)
+### Client address (measured 8 Dec 2026)
 
-Rate limits count requests per client address, using `TRUST_PROXY_HOPS=1` (Render's load balancer is treated as the one proxy). Render does not document exactly what it puts in `X-Forwarded-For`. After the first deploy, sign in 21 times within a minute from one computer with a made-up email (for example `test@example.test`): the 21st attempt should be refused with `429`. If two different people (for example one on mobile data) are refused together after only 20 attempts in total, tell the backend team; the setting then needs changing.
+On Render, `X-Forwarded-For` ends with: the client's address (added by Cloudflare), then the Cloudflare address (added by Render's edge), then a private address (an internal proxy). So `TRUST_PROXY_HOPS=3`, set in `render.yaml`. With it, audit records and rate limits use the real client address, and anything a client writes into `X-Forwarded-For` itself is ignored. Check: 21 sign-ins within a minute from one computer with a made-up email (for example `test@example.test`); the 21st must be refused with `429`, even when each request sends a different fake `X-Forwarded-For`.
 
 ## What the API needs
 
@@ -41,9 +41,9 @@ Rate limits count requests per client address, using `TRUST_PROXY_HOPS=1` (Rende
 
 | Host | Notes |
 |---|---|
-| **Render** (Web Service) | Build and start commands as above; health check `/api/v1/health`. The free tier sleeps when idle (the first request after a pause is slow). One proxy: `TRUST_PROXY_HOPS=1`. |
-| **Railway** | Detects Node and pnpm. Set the start command to `pnpm start`. One proxy: `TRUST_PROXY_HOPS=1`. |
-| **Fly.io** | Needs a small Dockerfile (Node 22, `pnpm install --frozen-lockfile`, `pnpm build`, `CMD ["node", "dist/main.js"]`) and `fly.toml` with `internal_port` = `PORT`. One proxy: `TRUST_PROXY_HOPS=1`. |
+| **Render** (Web Service) | Build and start commands as above; health check `/api/v1/health`. The free tier sleeps when idle (the first request after a pause is slow). `TRUST_PROXY_HOPS=3` (measured). |
+| **Railway** | Detects Node and pnpm. Set the start command to `pnpm start`. Measure `TRUST_PROXY_HOPS` the same way as on Render. |
+| **Fly.io** | Needs a small Dockerfile (Node 22, `pnpm install --frozen-lockfile`, `pnpm build`, `CMD ["node", "dist/main.js"]`) and `fly.toml` with `internal_port` = `PORT`. Measure `TRUST_PROXY_HOPS` the same way as on Render. |
 | **Own server** (Cloudflare → Apache2 → Node, per the SRS) | Run with a process manager (systemd or pm2). Two proxies: `TRUST_PROXY_HOPS=2`. |
 
 The rate limiter keeps its counts in memory, so run **one instance** (or add a shared store before scaling out).
