@@ -8,7 +8,6 @@ import { Caller, Client, clientIp } from '../../common/http/caller';
 import { RateLimit } from '../../common/http/rate-limit';
 import type { UserCaller } from '../../common/use-case/caller';
 import { MAX_EMAIL_LENGTH, MAX_PASSWORD_LENGTH } from './authentication.policy';
-import { AuditService } from '../../common/audit/audit.service';
 import { AuthenticationService } from './authentication.service';
 import { changeSchema, CredentialService } from './credential.service';
 import { OwnSessionService } from './own-session.service';
@@ -39,7 +38,6 @@ export class AuthenticationController {
     private readonly ownSession: OwnSessionService,
     private readonly credentials: CredentialService,
     private readonly recovery: RecoveryService,
-    private readonly audit: AuditService,
   ) {}
 
   @Post('sessions')
@@ -62,20 +60,6 @@ export class AuthenticationController {
     });
 
     res.setHeader('Cache-Control', 'no-store');
-    // TEMPORARY (8 Dec 2026, to be removed once the rate-limit client address is chosen): for a
-    // reserved test domain only, record how the hosting proxy presents the client address. Written
-    // to the audit store only; nothing is returned to the caller.
-    if (parsed.data.email.endsWith('@netdiag.example.test')) {
-      const h = (k: string) => (typeof req.headers[k] === 'string' ? (req.headers[k] as string) : null);
-      const xff = (h('x-forwarded-for') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
-      await this.audit.recordDirect({
-        occurred_at: new Date(), use_case_code: 'UC-ASS-03', action: 'NetDiag', outcome: 'Denied', reason: 'NetDiag',
-        actor: { type: 'User', id: null },
-        target: { type: 'net_diag', id: null, xff, req_ip: req.ip ?? null, socket: req.socket?.remoteAddress ?? null,
-          cf_connecting_ip: h('cf-connecting-ip'), true_client_ip: h('true-client-ip'), x_real_ip: h('x-real-ip'), rndr_id: h('rndr-id') ? 'present' : null },
-        facility_id: null, session_id: null, request_id: null, before: null, after: null,
-      });
-    }
     switch (result.outcome) {
       case 'Authenticated':
         return {
