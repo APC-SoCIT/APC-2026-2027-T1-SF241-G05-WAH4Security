@@ -11,7 +11,7 @@ import { parseInput, rawId, runUseCase, uuid } from '../../common/use-case/run-u
 export const availabilityStatus = z.enum(['Enabled', 'Disabled', 'Removed']);
 export type SettableStatus = z.infer<typeof availabilityStatus>;
 
-const configureSchema = z
+export const configureSchema = z
   .object({
     /** One facility, or every facility with `allFacilities: true` (frontend "for all facilities"). */
     facilityId: uuid().optional(),

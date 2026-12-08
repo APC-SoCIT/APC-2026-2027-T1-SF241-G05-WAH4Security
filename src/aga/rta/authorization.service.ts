@@ -19,7 +19,7 @@ export interface ServiceCredentials {
   clientSecret: string;
 }
 
-const contextSchema = z
+export const contextSchema = z
   .object({
     /** The signed-in user's session token, as the participating app received it from UC-ASS-03. */
     sessionToken: z.string().min(16).max(512),

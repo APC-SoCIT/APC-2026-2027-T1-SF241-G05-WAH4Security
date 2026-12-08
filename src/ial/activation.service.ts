@@ -13,9 +13,9 @@ import { ACTIVATION_DELIVERY, type ActivationDelivery, maskEmail } from './activ
 import { createActivationLink, deliverActivationLink } from './person';
 
 const token = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
-const resendSchema = z.object({ userId: uuid() }).strict();
-const openSchema = z.object({ token }).strict();
-const activateSchema = z.object({ token, newPassword: z.string().min(MIN_PASSWORD_LENGTH).max(MAX_PASSWORD_LENGTH) }).strict();
+export const resendSchema = z.object({ userId: uuid() }).strict();
+export const openSchema = z.object({ token }).strict();
+export const activateSchema = z.object({ token, newPassword: z.string().min(MIN_PASSWORD_LENGTH).max(MAX_PASSWORD_LENGTH) }).strict();
 
 type Client = { ip: string | null; userAgent: string | null };
 

@@ -48,7 +48,7 @@ describe('AuthenticationController', () => {
     const headers: Record<string, string> = {};
     const res = { setHeader: (k: string, v: string) => (headers[k] = v) } as unknown as Response;
     const req = { headers: { 'user-agent': 'jest' }, socket: { remoteAddress: '127.0.0.1' } } as unknown as Request;
-    const ctl = new AuthenticationController(service);
+    const ctl = new AuthenticationController(service, {} as never, {} as never, {} as never);
     try {
       return { body: await ctl.signIn(body, req, res), headers, service };
     } catch (e) {

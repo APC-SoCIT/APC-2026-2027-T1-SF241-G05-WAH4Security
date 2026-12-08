@@ -3,14 +3,16 @@ import { sql } from 'kysely';
 import { z } from 'zod';
 import { AuditService } from '../common/audit/audit.service';
 import { findLiveSession } from '../common/auth/live-session';
+import { verifyServiceCredential } from '../common/auth/service-credentials';
+import { hashSessionToken } from '../common/auth/session-token';
 import { DATABASE, type Database } from '../common/database/database';
 import { forbidden, invalid, UseCaseError } from '../common/use-case/errors';
 import { parseInput, runUseCase, uuid } from '../common/use-case/run-use-case';
 
 /**
  * A participating app (WAH4C / WAH4H / WAH4PCE) calling on behalf of its signed-in user.
- * TODO(service-credentials): the API layer must first authenticate the service with its
- * `service_api_credentials` (client id + hashed secret) and pass the resulting `serviceId` here.
+ * `updateOwnProfileViaService` authenticates the service with its `service_api_credentials`
+ * (client id + hashed secret) and the user's session token, then calls `updateOwnProfile`.
  */
 export interface ServiceOnBehalfCaller {
   serviceId: string;
@@ -24,7 +26,7 @@ export interface ServiceOnBehalfCaller {
  */
 const SELF_EDITABLE = ['profession', 'specialty', 'contactNumber'] as const;
 const optionalText = (max: number) => z.string().trim().min(1).max(max).nullable().optional();
-const profileSchema = z
+export const profileSchema = z
   .object({
     profession: optionalText(120),
     specialty: optionalText(120),
@@ -120,5 +122,41 @@ export class ProfileService {
         };
       },
     );
+  }
+
+  /**
+   * UC-IAL-03 over HTTP: the participating app presents its client credentials and its signed-in
+   * user's session token. A bad credential or token is refused with Unauthenticated and audited
+   * Denied (CLAUDE.md section 7); then `updateOwnProfile` re-checks everything in its transaction.
+   */
+  async updateOwnProfileViaService(
+    credentials: { clientId: string; clientSecret: string },
+    sessionToken: string,
+    input: unknown,
+    client?: { ip: string | null; userAgent: string | null },
+  ): Promise<OwnProfile> {
+    const service = await verifyServiceCredential(this.db, credentials.clientId, credentials.clientSecret);
+    const refuse = async (reason: string, actor: { type: 'User' | 'Service'; id: string | null; code?: string | null }) => {
+      await this.audit.recordDirect({
+        occurred_at: new Date(),
+        use_case_code: 'UC-IAL-03',
+        action: 'UpdateOwnProfile',
+        outcome: 'Denied',
+        actor,
+        target: { type: 'user_professional_profile', id: null },
+        facility_id: null,
+        session_id: null,
+        request_id: null,
+        before: null,
+        after: null,
+        reason,
+        client: client ? { ip: client.ip, user_agent: client.userAgent } : undefined,
+      });
+      return new UseCaseError('Unauthenticated', reason);
+    };
+    if (!service) throw await refuse('InvalidServiceCredentials', { type: 'Service', id: null });
+    const live = /^[A-Za-z0-9_-]{43}$/.test(sessionToken) ? await findLiveSession(this.db, { tokenHash: hashSessionToken(sessionToken) }) : null;
+    if (!live) throw await refuse('InvalidOrExpiredSession', { type: 'Service', id: service.serviceId, code: service.serviceCode });
+    return this.updateOwnProfile({ serviceId: service.serviceId, userId: live.principal.userId, sessionId: live.principal.sessionId }, input);
   }
 }

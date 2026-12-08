@@ -12,7 +12,7 @@ const code = z.string().trim().regex(/^[a-z][a-z0-9_.:-]{1,63}$/);
 const name = z.string().trim().min(1).max(200);
 const description = z.string().trim().max(2000).nullable().optional();
 
-const commandSchema = z.discriminatedUnion('type', [
+export const commandSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('CreateRole'), code, name, description }).strict(),
   z
     .object({ type: z.literal('UpdateRole'), roleId: uuid(), name: name.optional(), description, active: z.boolean().optional() })

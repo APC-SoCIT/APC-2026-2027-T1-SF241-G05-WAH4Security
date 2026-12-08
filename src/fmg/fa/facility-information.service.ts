@@ -18,7 +18,7 @@ import {
   profileColumns,
 } from './facility-onboarding.service';
 
-const updateSchema = z
+export const updateSchema = z
   .object({
     facilityId: uuid(),
     name: facilityName.optional(),

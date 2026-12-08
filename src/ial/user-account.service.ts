@@ -12,7 +12,7 @@ const text = (max: number) => z.string().trim().min(1).max(max);
 const phone = z.string().trim().regex(/^\+?[0-9]{7,15}$/);
 const nameOpt = z.string().trim().min(1).max(100).optional();
 
-const createSchema = z
+export const createSchema = z
   .object({
     email: z.string().trim().toLowerCase().max(254).email(),
     /** Optional when first and last name are given (it is then "First Middle Last"). */

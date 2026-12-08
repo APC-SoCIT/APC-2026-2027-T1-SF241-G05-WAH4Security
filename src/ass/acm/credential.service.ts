@@ -10,7 +10,7 @@ import { forbidden, invalid } from '../../common/use-case/errors';
 import { parseInput, runUseCase } from '../../common/use-case/run-use-case';
 import { afterFailedAttempt } from './authentication.policy';
 
-const changeSchema = z
+export const changeSchema = z
   .object({
     currentPassword: z.string().min(1).max(MAX_PASSWORD_LENGTH),
     newPassword: z.string().min(MIN_PASSWORD_LENGTH).max(MAX_PASSWORD_LENGTH),

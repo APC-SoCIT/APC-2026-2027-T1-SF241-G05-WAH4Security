@@ -10,7 +10,7 @@ import { requireActive } from './catalog-checks';
 
 const ids = z.array(uuid()).max(50).default([]);
 
-const submitSchema = z
+export const submitSchema = z
   .object({
     email: z.string().trim().toLowerCase().max(254).email(),
     displayName: z.string().trim().min(1).max(200),
@@ -20,7 +20,7 @@ const submitSchema = z
   })
   .strict();
 
-const cancelSchema = z.object({ requestId: uuid() }).strict();
+export const cancelSchema = z.object({ requestId: uuid() }).strict();
 
 @Injectable()
 export class OnboardingRequestService {

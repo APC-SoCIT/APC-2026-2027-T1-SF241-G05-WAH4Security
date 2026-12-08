@@ -1,3 +1,4 @@
+import { OversightController } from './oversight.controller';
 import { Module } from '@nestjs/common';
 import { DATABASE, type Database } from '../common/database/database';
 import { MongoAuditStore } from '../common/audit/mongo-audit-store';
@@ -13,6 +14,7 @@ import { OversightReviewService } from './oversight-review.service';
  * AUDIT_QUERY reads MongoDB when it is configured; otherwise the interim outbox reader (Success only).
  */
 @Module({
+  controllers: [OversightController],
   providers: [
     {
       provide: AUDIT_QUERY,

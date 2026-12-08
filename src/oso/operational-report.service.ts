@@ -11,7 +11,7 @@ import { type OperationalSnapshot, readOperationalSnapshot } from './operational
 
 const MAX_PERIOD_DAYS = 366;
 
-const reportSchema = z
+export const reportSchema = z
   .object({
     from: z.coerce.date(),
     to: z.coerce.date(),

@@ -9,7 +9,7 @@ import { forbidden } from '../../common/use-case/errors';
 import { parseInput, runUseCase, uuid } from '../../common/use-case/run-use-case';
 
 const KINDS = ['Onboarding', 'AccessChange', 'ModuleChange'] as const;
-const listSchema = z
+export const listSchema = z
   .object({
     kind: z.enum(KINDS).optional(),
     status: z.enum(['Pending', 'Approved', 'ModifiedApproved', 'Rejected', 'Cancelled']).optional(),

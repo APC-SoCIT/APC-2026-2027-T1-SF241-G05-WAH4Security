@@ -8,14 +8,14 @@ import { loadActor, requireActor, type UserCaller } from '../common/use-case/cal
 import { conflict, forbidden, notFound } from '../common/use-case/errors';
 import { parseInput, rawId, runUseCase, uuid } from '../common/use-case/run-use-case';
 
-const terminateSchema = z
+export const terminateSchema = z
   .object({
     sessionId: uuid(),
     reason: z.string().trim().min(1).max(500).optional(),
   })
   .strict();
 
-const listSchema = z.object({ userId: uuid().optional(), limit: z.number().int().min(1).max(500).default(100) }).strict();
+export const listSchema = z.object({ userId: uuid().optional(), limit: z.number().int().min(1).max(500).default(100) }).strict();
 
 export interface ActiveSessionView {
   id: string;

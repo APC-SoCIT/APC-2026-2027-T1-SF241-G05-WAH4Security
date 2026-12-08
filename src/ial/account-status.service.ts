@@ -12,7 +12,7 @@ import { requireAffiliatedAt } from './activation.service';
 /** Decision 10: Active accounts go Inactive after 51 consecutive days without a successful login. */
 export const INACTIVITY_DAYS = 51;
 
-const changeSchema = z
+export const changeSchema = z
   .object({
     userId: uuid(),
     status: z.enum(['Active', 'Inactive', 'Deactivated']),

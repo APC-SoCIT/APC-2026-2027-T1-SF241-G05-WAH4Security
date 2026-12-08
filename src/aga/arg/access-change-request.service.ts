@@ -8,7 +8,7 @@ import { conflict, forbidden, notFound } from '../../common/use-case/errors';
 import { parseInput, rawId, runUseCase, uuid } from '../../common/use-case/run-use-case';
 import { accessChangeItem, checkAccessChangeItems, itemRow } from './access-change-items';
 
-const requestSchema = z
+export const requestSchema = z
   .object({
     userId: uuid(),
     items: z.array(accessChangeItem).min(1).max(50),
@@ -16,7 +16,7 @@ const requestSchema = z
   })
   .strict();
 
-const cancelSchema = z.object({ requestId: uuid() }).strict();
+export const cancelSchema = z.object({ requestId: uuid() }).strict();
 
 @Injectable()
 export class AccessChangeRequestService {

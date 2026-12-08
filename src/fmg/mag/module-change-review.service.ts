@@ -8,7 +8,7 @@ import { conflict, forbidden, invalid, notFound } from '../../common/use-case/er
 import { parseInput, rawId, runUseCase, uuid } from '../../common/use-case/run-use-case';
 import { availabilityStatus } from './module-availability.service';
 
-const reviewSchema = z
+export const reviewSchema = z
   .object({
     requestId: uuid(),
     decision: z.enum(['Approved', 'ModifiedApproved', 'Rejected']),

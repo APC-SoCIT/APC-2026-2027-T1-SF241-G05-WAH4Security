@@ -8,11 +8,11 @@ import { conflict, notFound } from '../../common/use-case/errors';
 import { parseInput, rawId, runUseCase, uuid } from '../../common/use-case/run-use-case';
 import { availabilityStatus } from './module-availability.service';
 
-const requestSchema = z
+export const requestSchema = z
   .object({ moduleId: uuid(), requestedStatus: availabilityStatus, /** Required: frontend "Tell us why". */ reason: z.string().trim().min(1).max(2000) })
   .strict();
 
-const cancelSchema = z.object({ requestId: uuid() }).strict();
+export const cancelSchema = z.object({ requestId: uuid() }).strict();
 
 @Injectable()
 export class ModuleChangeRequestService {

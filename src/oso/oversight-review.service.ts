@@ -12,7 +12,7 @@ import { type OperationalSnapshot, readOperationalSnapshot } from './operational
 const DAY = 24 * 60 * 60 * 1000;
 export const useCaseCode = z.string().regex(/^UC-(IAL|ASS|AGA|FMG|OSO)-\d{2}$/);
 
-const reviewSchema = z
+export const reviewSchema = z
   .object({
     /** Audit-trail search. Defaults to the last 7 days, newest first. */
     audit: z

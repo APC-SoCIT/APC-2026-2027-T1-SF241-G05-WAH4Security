@@ -15,7 +15,7 @@ const reviewerItem = z.discriminatedUnion('action', [
   z.object({ action: z.literal('GrantPermission'), permissionId: uuid() }).strict(),
 ]);
 
-const reviewSchema = z
+export const reviewSchema = z
   .object({
     requestId: uuid(),
     decision: z.enum(['Approved', 'ModifiedApproved', 'Rejected']),

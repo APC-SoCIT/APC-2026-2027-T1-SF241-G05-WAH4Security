@@ -9,7 +9,7 @@ import { loadActor, requireActor, type UserCaller } from '../common/use-case/cal
 import { forbidden } from '../common/use-case/errors';
 import { parseInput, runUseCase, uuid } from '../common/use-case/run-use-case';
 
-const listSchema = z
+export const listSchema = z
   .object({
     status: z.enum(['PendingActivation', 'Active', 'Inactive', 'Deactivated']).optional(),
     facilityId: uuid().optional(),

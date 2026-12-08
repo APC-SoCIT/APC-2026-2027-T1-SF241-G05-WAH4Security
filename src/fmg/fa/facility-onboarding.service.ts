@@ -146,7 +146,7 @@ export const FACILITY_COLUMNS = [
   'nda_on_file',
 ] as const;
 
-const onboardSchema = z
+export const onboardSchema = z
   .object({
     code: facilityCode,
     name: facilityName,

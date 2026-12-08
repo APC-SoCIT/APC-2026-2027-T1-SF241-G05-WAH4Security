@@ -10,7 +10,7 @@ import { accessChangeItem, checkAccessChangeItems, itemKey, itemRow } from './ac
 
 const ids = z.array(uuid()).max(50).default([]);
 
-const reviewSchema = z
+export const reviewSchema = z
   .object({
     requestId: uuid(),
     decision: z.enum(['Approved', 'ModifiedApproved', 'Rejected']),

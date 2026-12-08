@@ -21,7 +21,7 @@ import { checkFacilityAdministratorChanges, refuseAdminRoles } from './access-as
 /** One person, as on the client's user creation form (frontend CreateUserInput). */
 type Person = z.infer<z.ZodObject<typeof personFields>>;
 
-const onboardOneSchema = z
+export const onboardOneSchema = z
   .object({
     ...personFields,
     /** Required for a Super Admin; a Facility Admin's facility always comes from their scope. */
@@ -34,7 +34,7 @@ const onboardOneSchema = z
   .strict();
 
 /** One row of the batch file (one worksheet per role category in the real workbook; parsed by the caller). */
-const batchRowSchema = z
+export const batchRowSchema = z
   .object({
     ...personFields,
     /** The role's code or name, as written in the file (case ignored). */
@@ -42,7 +42,7 @@ const batchRowSchema = z
   })
   .strict();
 
-const batchSchema = z
+export const batchSchema = z
   .object({
     facilityId: uuid().optional(),
     rows: z.array(z.unknown()).min(1).max(500),

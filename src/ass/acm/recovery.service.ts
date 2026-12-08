@@ -19,10 +19,10 @@ export const OTP_TTL_MINUTES = 10;
 export const OTP_MAX_ATTEMPTS = 5;
 export const OTP_MAX_PER_HOUR = 3;
 
-const startSchema = z
+export const startSchema = z
   .object({ email: z.string().trim().max(254).email(), channel: z.enum(['Email', 'Mobile']).default('Email') })
   .strict();
-const completeSchema = z
+export const completeSchema = z
   .object({
     challengeId: uuid(),
     code: z.string().regex(/^[0-9]{6}$/),

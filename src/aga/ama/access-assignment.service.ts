@@ -10,7 +10,7 @@ import { parseInput, rawId, runUseCase, uuid } from '../../common/use-case/run-u
 const future = z.coerce.date().refine((d) => d.getTime() > Date.now(), { message: 'MustBeInFuture' });
 const reason = z.string().trim().min(1).max(1000).optional();
 
-const changeSchema = z.discriminatedUnion('type', [
+export const changeSchema = z.discriminatedUnion('type', [
   z.object({ type: z.literal('AssignToFacility') }).strict(),
   z.object({ type: z.literal('EndFacilityAssignment') }).strict(),
   z.object({ type: z.literal('AddRole'), roleId: uuid(), validUntil: future.optional() }).strict(),
@@ -21,7 +21,7 @@ const changeSchema = z.discriminatedUnion('type', [
 ]);
 export type AccessChange = z.infer<typeof changeSchema>;
 
-const assignSchema = z
+export const assignSchema = z
   .object({
     userId: uuid(),
     /** Required for a Central Administrator. A Facility Administrator's facility always comes from their scope. */
