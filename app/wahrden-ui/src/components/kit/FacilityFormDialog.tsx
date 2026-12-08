@@ -4,12 +4,13 @@ import { FACILITY_FIELDS, useStore } from '../../lib/store';
 import type { Facility, FacilityType, GroupId } from '../../lib/types';
 import { Button } from '../ui/Button';
 import { Dialog } from '../ui/Dialog';
+import { Icon } from '../../lib/icons';
 import { Alert } from '../ui/Feedback';
 import { Checkbox, Select, TextInput } from '../ui/Form';
 import { FactList } from '../ui/Surface';
 
 type Step = 'form' | 'review' | 'done';
-type Errors = Partial<Record<keyof Draft, string>>;
+type Errors = Partial<Record<keyof Draft | 'documents', string>>;
 
 interface Draft {
   name: string; type: FacilityType | ''; group: GroupId | ''; dohCode: string; philhealthAccreditation: string;
@@ -31,7 +32,6 @@ const fromFacility = (f: Facility): Draft => ({
 
 const moduleNames = (type: FacilityType) => TYPE_MODULES[type].map((id) => MODULE_LIST.find((m) => m.id === id)?.name ?? id);
 const norm = (s: string) => s.trim().toLowerCase().replace(/\s+/g, ' ');
-const YAKAP: FacilityType[] = ['Private YAKAP facility', 'OPD Hospital with YAKAP'];
 
 interface Props {
   open: boolean;
@@ -65,17 +65,21 @@ function FacilityForm({ onClose, facility, onSaved }: { onClose: () => void; fac
   const [saved, setSaved] = useState<Facility | null>(null);
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => { setD((p) => ({ ...p, [k]: v })); setErrors((e) => ({ ...e, [k]: undefined })); };
 
+  const setDoc = (k: 'cipherkey' | 'moa' | 'moaAnnexes' | 'nda', v: boolean) => { set(k, v); setErrors((e) => ({ ...e, documents: undefined })); };
+
   const validate = (): Errors => {
     const next: Errors = {};
     const need: [keyof Draft, string][] = [
       ['name', 'Enter the facility name.'], ['type', 'Choose the facility type.'], ['group', 'Choose the system.'], ['dohCode', 'Enter the DOH facility code.'],
       ['street', 'Enter the street.'], ['barangay', 'Enter the barangay.'], ['region', 'Enter the region.'], ['province', 'Enter the province.'],
       ['city', 'Enter the municipality.'], ['postalCode', 'Enter the postal code.'], ['phone', 'Enter a phone number.'], ['email', 'Enter an email address.'],
-      ['contactPerson', 'Enter the contact person.'],
+      ['contactPerson', 'Enter the contact person.'], ['philhealthAccreditation', 'Enter the PhilHealth accreditation.'],
     ];
     for (const [k, msg] of need) if (String(d[k]).trim() === '') next[k] = msg;
     if (!next.email && !/^\S+@\S+\.\S+$/.test(d.email.trim())) next.email = 'Enter a complete email address.';
-    if (d.type !== '' && YAKAP.includes(d.type) && d.philhealthAccreditation.trim() === '') next.philhealthAccreditation = 'A YAKAP facility needs its PhilHealth accreditation.';
+    // Client data fields: DOH code, PhilHealth accreditation, Cipherkey, MOA, MOA annexes and the NDA are all required for every facility.
+    const missing = ([['cipherkey', 'PhilHealth Cipherkey'], ['moa', 'MOA'], ['moaAnnexes', 'MOA annexes'], ['nda', 'NDA']] as const).filter(([k]) => !d[k]).map(([, n]) => n);
+    if (missing.length > 0) next.documents = `All four documents are required. Still missing: ${missing.join(', ')}.`;
     const others = FACILITIES.filter((f) => f.id !== facility?.id && f.id !== 'f-central');
     if (!next.dohCode && others.some((f) => norm(f.dohCode) === norm(d.dohCode))) next.dohCode = 'Another facility already has this DOH code.';
     if (!next.name && !next.city && others.some((f) => norm(f.name) === norm(d.name) && norm(f.city) === norm(d.city))) next.name = 'A facility with this name already exists in this municipality.';
@@ -156,8 +160,8 @@ function FacilityForm({ onClose, facility, onSaved }: { onClose: () => void; fac
           ? <TextInput label="System" value={groupName(d.group as GroupId)} disabled onChange={() => undefined} />
           : <Select label="System" requirement="required" value={d.group} placeholder="Choose a system" options={GROUPS.map((g) => ({ value: g.id, label: `${g.system} (${g.name})` }))} onChange={(v) => set('group', v as GroupId)} />}
         {T('DOH facility code', 'dohCode')}
-        <TextInput label="PhilHealth accreditation" requirement={d.type !== '' && YAKAP.includes(d.type) ? 'required' : 'optional'} value={d.philhealthAccreditation}
-          error={errors.philhealthAccreditation} hint="Needed for YAKAP facilities." onChange={(v) => set('philhealthAccreditation', v)} />
+        <TextInput label="PhilHealth accreditation" requirement="required" value={d.philhealthAccreditation}
+          error={errors.philhealthAccreditation} hint="YAKAP participation depends on PhilHealth's accreditation." onChange={(v) => set('philhealthAccreditation', v)} />
         {T('Street', 'street')}
         {T('Barangay', 'barangay')}
         {T('Region', 'region')}
@@ -169,11 +173,12 @@ function FacilityForm({ onClose, facility, onSaved }: { onClose: () => void; fac
         {T('Contact person', 'contactPerson')}
       </div>
       <fieldset className="wah-choice-group">
-        <legend>Documents received</legend>
-        <Checkbox label="PhilHealth Cipherkey" checked={d.cipherkey} onChange={(v) => set('cipherkey', v)} />
-        <Checkbox label="Memorandum of Agreement (MOA)" checked={d.moa} onChange={(v) => set('moa', v)} />
-        <Checkbox label="MOA annexes" checked={d.moaAnnexes} onChange={(v) => set('moaAnnexes', v)} />
-        <Checkbox label="User non-disclosure agreement (NDA)" checked={d.nda} onChange={(v) => set('nda', v)} />
+        <legend>Documents received (all required)</legend>
+        <Checkbox label="PhilHealth Cipherkey" checked={d.cipherkey} onChange={(v) => setDoc('cipherkey', v)} />
+        <Checkbox label="Memorandum of Agreement (MOA)" checked={d.moa} onChange={(v) => setDoc('moa', v)} />
+        <Checkbox label="MOA annexes" checked={d.moaAnnexes} onChange={(v) => setDoc('moaAnnexes', v)} />
+        <Checkbox label="User non-disclosure agreement (NDA)" checked={d.nda} onChange={(v) => setDoc('nda', v)} />
+        {errors.documents ? <p className="wah-field__error" role="alert"><Icon name="warning" small />{errors.documents}</p> : null}
       </fieldset>
       {!editing && d.type !== '' ? <p className="wah-caption">Modules from the start: {moduleNames(d.type).join(', ')}.</p> : null}
       <div className="wah-dialog__actions">

@@ -101,6 +101,10 @@ export interface UserAccount {
   designation?: string;
   employer?: string;
   phone?: string;
+  suffix?: string;
+  preferredName?: string;
+  employeeId?: string;
+  employmentStatus?: string;
   /** Only for accounts in Pending Activation. */
   activation?: ActivationEmail;
   /** One account can have access at more than one facility (UCDFD v10.7). facilityId and roleIds above are the first facility; these are the others. */
@@ -115,6 +119,12 @@ export interface CreateUserInput {
   lastName: string;
   firstName: string;
   middleName: string;
+  /** Required by the client's data list; "None" when the person has no suffix. */
+  suffix: string;
+  /** Optional. */
+  preferredName: string;
+  employeeId: string;
+  employmentStatus: string;
   sex: string;
   birthday: string;
   email: string;

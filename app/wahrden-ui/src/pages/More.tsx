@@ -51,6 +51,7 @@ export function More() {
 
 export function Sessions() {
   const { scope, sessions, dispatch } = useStore();
+  const can = useCan();
   const toast = useToast();
   const list = inScope(sessions, scope);
   const active = list.filter((s) => s.status === 'active');
@@ -58,7 +59,7 @@ export function Sessions() {
   const devices = new Set(active.map((s) => `${s.device} ${s.browser}`)).size;
   return (
     <>
-      <PageHeader eyebrow={scopeLabel(scope)} title="Session monitoring" description={`${plural(active.length, 'person is', 'people are')} signed in. Ending a session signs that person out right away.`} />
+      <PageHeader eyebrow={scopeLabel(scope)} title="Session monitoring" description={`${plural(active.length, 'person is', 'people are')} signed in.${can.central ? ' Ending a session signs that person out right away.' : ' Only a Super Admin can end a session.'}`} />
       <Subnav label="More" items={MORE_TABS} current="/sessions" />
       <ScopeSwitcher />
       <div className="wah-grid wah-grid--tiles">
@@ -69,7 +70,7 @@ export function Sessions() {
       {list.length === 0 ? <EmptyState title="Nobody is signed in">Sessions will appear here when people sign in.</EmptyState> : (
         <div className="wah-grid wah-grid--cards">
           {[...list].sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt)).map((s) => (
-            <SessionRow key={s.id} session={s} onEnd={(id) => { dispatch({ type: 'endSession', id }); toast.show('success', 'Session ended', `${s.person} was signed out of ${s.device}.`); }} />
+            <SessionRow key={s.id} session={s} onEnd={can.central ? (id) => { dispatch({ type: 'endSession', id }); toast.show('success', 'Session ended', `${s.person} was signed out of ${s.device}.`); } : undefined} />
           ))}
         </div>
       )}

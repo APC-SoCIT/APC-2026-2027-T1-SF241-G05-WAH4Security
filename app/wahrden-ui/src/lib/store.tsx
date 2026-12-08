@@ -97,6 +97,7 @@ function onboardPerson(users: UserAccount[], i: CreateUserInput):
   const user: UserAccount = {
     id: nextId('u'), name, email: i.email.trim(), recoveryEmail: null, roleIds: [i.roleId], facilityId: i.facilityId, group: facility.group,
     status: 'pending', activation, lastActive: new Date().toISOString(), designation: i.designation.trim(), employer: i.employer.trim(), phone: i.phone.trim(),
+    suffix: i.suffix.trim(), preferredName: i.preferredName.trim(), employeeId: i.employeeId.trim(), employmentStatus: i.employmentStatus.trim(),
   };
   return { users: [...users, user], outcome: 'created', name, activation };
 }
@@ -285,6 +286,8 @@ function reducer(state: State, action: Action): State {
       };
     }
     case 'endSession': {
+      // Client answer: only a Super Admin (WAH Management) can end a session; a Facility Admin cannot.
+      if (!state.me.roleIds.includes('supervisory')) return state;
       const session = state.sessions.find((s) => s.id === action.id);
       if (!session) return state;
       return {

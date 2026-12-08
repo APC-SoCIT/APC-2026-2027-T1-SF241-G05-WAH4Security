@@ -109,7 +109,8 @@ export function ChangeRequestCard({ request, now, onDecide, onApply }: ChangeReq
 const APP_NAME = { WAH4C: 'WAHgyu', WAH4H: 'WAHter', WAH4PCE: 'WAH4PCE', WAHrden_Portal: 'WAHrden' } as const;
 
 /** WAH4Security kit. One signed-in session with an End session action; ending asks for confirmation first. */
-export function SessionRow({ session, onEnd }: { session: SessionEntry; onEnd: (id: string) => void }) {
+/** onEnd is left out for people who may not end sessions (the client: only a Super Admin or WAH Management can; a Facility Admin cannot). */
+export function SessionRow({ session, onEnd }: { session: SessionEntry; onEnd?: (id: string) => void }) {
   const [confirm, setConfirm] = useState(false);
   const active = session.status === 'active';
   return (
@@ -121,14 +122,14 @@ export function SessionRow({ session, onEnd }: { session: SessionEntry; onEnd: (
         <p className="wah-caption">Signed in {formatDateTime(session.signedInAt)} · Last active {formatDateTime(session.lastActiveAt)}</p>
       </div>
       <div className="wah-eventrow__chips"><SessionStatusBadge status={session.status} /></div>
-      {active ? (
+      {active && onEnd ? (
         <div className="wah-eventrow__actions">
           <Button variant="danger" block onClick={() => setConfirm(true)}>End session</Button>
         </div>
       ) : null}
       <Dialog
         open={confirm} onClose={() => setConfirm(false)} title="End this session?"
-        actions={<><Button variant="danger" onClick={() => { setConfirm(false); onEnd(session.id); }}>End session</Button><Button onClick={() => setConfirm(false)}>Keep session</Button></>}
+        actions={<><Button variant="danger" onClick={() => { setConfirm(false); onEnd?.(session.id); }}>End session</Button><Button onClick={() => setConfirm(false)}>Keep session</Button></>}
       >
         <p>{session.person} is signed out of {session.device} right away. Unsaved work on that device may be lost. This is kept in the audit log.</p>
       </Dialog>
