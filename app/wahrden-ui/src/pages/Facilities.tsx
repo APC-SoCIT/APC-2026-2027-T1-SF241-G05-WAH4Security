@@ -41,7 +41,8 @@ export function Facilities() {
       && (q === '' || [f.name, f.type, f.city, f.province, f.region, f.dohCode].some((v) => v.toLowerCase().includes(q))));
   }, [query, scope, facilityRev]);
 
-  const registered = FACILITIES.filter((f) => f.id !== 'f-central');
+  // The tiles follow the scope too: a Facility Admin counts only their own system, not all of WAH.
+  const registered = FACILITIES.filter((f) => f.id !== 'f-central' && (scope === 'all' || f.group === scope));
   const peopleAt = (id: string) => users.filter((u) => hasAccessAt(u, id));
   const show = (f: Facility) => { setTab('overview'); setOpen(f); };
   const activity = open ? audit.filter((a) => a.facility === open.name).slice(0, 4) : [];
