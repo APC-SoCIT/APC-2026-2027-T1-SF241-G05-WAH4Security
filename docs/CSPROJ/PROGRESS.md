@@ -2,7 +2,7 @@
 
 **Project:** WAHrden, the Identity, Access and Module Governance platform for the Wireless Access for Health (WAH) ecosystem
 **Scope of this report:** the backend database and business logic (service layer)
-**Status as of:** 8 December 2026, 16:16 PHT
+**Status as of:** 8 December 2026, 19:18 PHT
 **Code location:** `APC-SoCIT/APC-2026-2027-T1-SF241-G05-WAH4Security`, branch `feat/api-v1` (the backend with its HTTP API, built on `feat/frontend-rules`)
 
 All times are Philippine time (PHT, UTC+8).
@@ -24,7 +24,7 @@ All times are Philippine time (PHT, UTC+8).
 | Layer | Technology |
 |---|---|
 | Backend framework | NestJS 11 (Node.js, TypeScript) |
-| Database | PostgreSQL 18 (hosted development database; the production database has not been touched) |
+| Database | PostgreSQL 18 on Neon: a development database (with demo data) and the production database (all 12 migrations since 8 Dec 19:20 PHT, no demo data) |
 | Database structure | 27 tables, created through 12 versioned migrations |
 | Passwords and secrets | Hashed with argon2id. Session tokens and one-time codes are stored only as hashes and never logged. |
 | Audit trail | Every action is recorded in MongoDB Atlas (append-only app user). Successful changes pass through a PostgreSQL outbox first, so none are lost while MongoDB is unreachable. |
@@ -185,6 +185,7 @@ Most recent first.
 
 | Time (PHT) | Completed |
 |---|---|
+| 19:18 | Production database brought up to date (owner's go-ahead): backup branch `backup-pre-m8-2026-12-08` made first, then migrations 8 to 12 applied. Existing rows unchanged (1 administrator, 3 participating services, no facilities). No demo data loaded |
 | 16:16 | Hosting prepared for Render (free plan, Singapore, development database): `render.yaml` and step-by-step instructions; production build checked locally. Confirmed choices: role changes are sent as add/remove changes, the proposed rate limits stay (sign-in 20 per minute, recovery 5 per 5 minutes, activation 10 to 20 per 5 minutes) |
 | 15:41 | MongoDB connected and checked on the development setup: the app user is append-only; a refused sign-in was recorded in MongoDB; 135 waiting records were copied from PostgreSQL |
 | 11:52 | README, deployment note and this report updated; pushed |

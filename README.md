@@ -70,6 +70,8 @@ Then fill in `.env`:
 
 `.env` is git-ignored. Never commit it. Use only the **dev** database, never production.
 
+The production database (Neon branch `production`) has all 12 migrations since 8 Dec 2026, and no demo data. Only the database owner migrates it, after making a Neon backup branch first; never run the dev seeds (`db:seed:dev-*`) there.
+
 ## 4. Run
 
 The dev database already has its tables and seed data, so you can start right away:
