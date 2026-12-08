@@ -2,7 +2,7 @@
 
 **Project:** WAHrden, the Identity, Access and Module Governance platform for the Wireless Access for Health (WAH) ecosystem
 **Scope of this report:** the backend database and business logic (service layer)
-**Status as of:** 8 December 2026, 11:52 PHT
+**Status as of:** 8 December 2026, 15:41 PHT
 **Code location:** `APC-SoCIT/APC-2026-2027-T1-SF241-G05-WAH4Security`, branch `feat/api-v1` (the backend with its HTTP API, built on `feat/frontend-rules`)
 
 All times are Philippine time (PHT, UTC+8).
@@ -16,7 +16,7 @@ All times are Philippine time (PHT, UTC+8).
 - **The backend now follows the portal's rules** (8 December): account activation links, the portal's sign-in lockout, Facility Administrator onboarding (one person or a batch file), removals, request reasons and cancelling, and modules for all facilities (section 3, "Portal rules").
 - **Every use case is tested.** 55 unit tests and 256 integration tests pass against a real PostgreSQL database.
 - **The HTTP API is built** (8 December): 41 routes under `/api/v1` for every portal page and for WAH4C, WAH4H and WAH4PCE, with sign-in, sign-out, "who am I", CORS for the Vercel frontend, rate limits, one error format and an OpenAPI description (`docs/api/openapi.json`). It is not hosted yet (`docs/api/DEPLOYMENT.md`).
-- **MongoDB audit store:** the collection, validator and indexes are set up on Atlas. The backend starts writing to it once the append-only app user is created (section 5).
+- **MongoDB audit store is connected** (8 December): the backend writes every audit record to MongoDB Atlas through an app user that can only add and read records (checked: changes and deletions are refused).
 - A few decisions are still needed from the client and the lead developers (section 6).
 
 ## 2. Technology
@@ -153,7 +153,6 @@ Last full run: 8 December 2026, 11:45 PHT.
 | Item | Notes |
 |---|---|
 | Hosting the API | The API runs locally against the development database. No hosting account has been created; the options and settings are in `docs/api/DEPLOYMENT.md`. |
-| MongoDB audit store | The Atlas collection, validator and indexes are in place (8 Dec). Still needed: an app user with only insert and read rights, set as `MONGO_URL`. Every action is recorded today: successful actions in PostgreSQL, refused or failed attempts in the application log. Once MongoDB is connected, both go there, and the monitoring and reports (UC-OSO-01, UC-OSO-02) will include refused and failed attempts. Until then they show successful actions only, and say so. |
 | Email and SMS sending | One-time codes are generated and checked, but no email or SMS provider is connected yet. |
 
 ## 6. Decisions needed
@@ -186,6 +185,7 @@ Most recent first.
 
 | Time (PHT) | Completed |
 |---|---|
+| 15:41 | MongoDB connected and checked on the development setup: the app user is append-only; a refused sign-in was recorded in MongoDB; 135 waiting records were copied from PostgreSQL |
 | 11:52 | README, deployment note and this report updated; pushed |
 | 11:51 | API smoke test against the development database |
 | 11:45 | Full test run: 55 unit and 256 integration tests passed |
