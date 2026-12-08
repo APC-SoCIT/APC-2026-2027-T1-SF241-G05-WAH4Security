@@ -6,6 +6,8 @@ import { Chip } from '../components/ui/Chip';
 import { Dialog } from '../components/ui/Dialog';
 import { TextInput } from '../components/ui/Form';
 import { isAdminRole, isCentral } from '../lib/access';
+import { ApiError, apiEnabled, describeError, setToken, signIn, whoAmI } from '../lib/api';
+import { loadPortal } from '../lib/apiSession';
 import { USERS, roleNames } from '../lib/data';
 import { navigate } from '../lib/router';
 import { DEFAULT_ME, useStore, type Me } from '../lib/store';
@@ -56,6 +58,7 @@ export function Login() {
   const [ticketText, setTicketText] = useState('');
   const [ticketError, setTicketError] = useState('');
   const [loading, setLoading] = useState<string | null>(null);
+  const [serverError, setServerError] = useState('');
   const [forgotOpen, setForgotOpen] = useState(false);
   const [resetEmail, setResetEmail] = useState('');
   const [resetError, setResetError] = useState('');
@@ -86,7 +89,24 @@ export function Login() {
       } else setFails(count);
     }
     setErrors(next);
+    if (apiEnabled) { if (Object.keys(next).length === 0) void apiSignIn(); return; }
     if (Object.keys(next).length === 0) later('credentials', () => { setFails(0); setRounds(0); finish(accountFor(email)); });
+  };
+
+  /** Real sign-in: the API checks the password and applies the lockout; the portal then reads who this is and what they may see. */
+  const apiSignIn = async () => {
+    setLoading('credentials'); setServerError('');
+    try {
+      await signIn(email, password);
+      const session = await loadPortal(await whoAmI());
+      dispatch({ type: 'signIn', scope: session.scope, me: session.me, users: session.users });
+      navigate(isAdminRole(session.me.roleIds) ? '/' : '/portal');
+    } catch (err) {
+      setToken(null);
+      if (err instanceof ApiError && err.code === 'AccountLocked') setLockLeft(err.retryAfterSeconds ?? 60);
+      else if (err instanceof ApiError && err.code === 'InvalidCredentials') setErrors({ form: true });
+      else setServerError(describeError(err));
+    } finally { setLoading(null); }
   };
 
   const finish = (user: UserAccount | null) => {
@@ -104,6 +124,7 @@ export function Login() {
   const sendReset = () => {
     if (resetEmail.trim() === '') { setResetError('Enter the email you use to sign in.'); return; }
     setForgotOpen(false);
+    if (apiEnabled) { toast.show('danger', 'Not connected yet', 'Changing a password from here is not connected to the server yet. Send a support ticket instead.'); return; }
     toast.show('success', 'Check your email', 'If that email has an account, we sent a link to change your password.');
   };
 
@@ -127,7 +148,7 @@ export function Login() {
             </li>
           ))}
         </ul>
-        <div><Chip tone="info" icon="info">Prototype · no real sign-in happens here</Chip></div>
+        <div>{apiEnabled ? <Chip tone="info" icon="info">Connected to the WAHrden server</Chip> : <Chip tone="info" icon="info">Prototype · no real sign-in happens here</Chip>}</div>
       </section>
 
       <main className="wah-login__main" id="main">
@@ -140,6 +161,8 @@ export function Login() {
                 <Alert tone="danger" title="Sign-in is paused">
                   Too many wrong passwords. Try again in <strong>{clock}</strong>. Each further failed attempt pauses sign-in for longer. If you forgot your password, use Change Password.
                 </Alert>
+              ) : serverError ? (
+                <Alert tone="danger" title="We could not sign you in">{serverError}</Alert>
               ) : errors.form ? (
                 <Alert tone="danger" title="That email or password is not right">
                   {FAILS_BEFORE_LOCK - fails === 1 ? 'One more wrong password pauses sign-in for a while. ' : ''}Check them and try again, or use Change Password.
@@ -157,14 +180,14 @@ export function Login() {
             </form>
 
 
-          <section aria-labelledby="demo-title" className="wah-stack wah-stack--tight">
+          {!apiEnabled && <section aria-labelledby="demo-title" className="wah-stack wah-stack--tight">
             <h2 id="demo-title" className="wah-caption">Prototype demo access (remove before handover)</h2>
             <div className="wah-pills">
               <Button size="compact" disabled={loading !== null} onClick={() => demo('u9')}>Super Admin</Button>
               <Button size="compact" disabled={loading !== null} onClick={() => demo('u4')}>Facility Admin</Button>
               <Button size="compact" disabled={loading !== null} onClick={() => demo('u1')}>Personnel</Button>
             </div>
-          </section>
+          </section>}
         </div>
       </main>
 

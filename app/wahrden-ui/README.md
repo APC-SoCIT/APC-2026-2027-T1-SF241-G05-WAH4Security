@@ -20,6 +20,25 @@ npm run typecheck  # tsc --noEmit (strict, no unused code)
 Stack: React 19, TypeScript (strict), esbuild, plain CSS driven by design tokens. No router or UI library: a small hash
 router (`src/lib/router.tsx`) keeps it deployable on any static host.
 
+## Connecting to the WAHrden API
+
+The portal runs on built-in prototype data by default. To use the real backend, set `WAHRDEN_API_URL` when building, for example
+`https://wahrden-api.onrender.com/api/v1` (on Vercel: Project, Settings, Environment Variables, then redeploy). Nothing else changes.
+
+```bash
+WAHRDEN_API_URL=http://localhost:3000/api/v1 npm run dev
+```
+
+With the URL set:
+
+- Sign-in goes to `POST /auth/sessions`. The token is kept in `sessionStorage` and sent as `Authorization: Bearer <token>`. A page reload keeps the person signed in while the server still accepts the token. Sign-out calls `DELETE /auth/sessions/current`. A `401` sends the person to the sign-in page.
+- The lockout comes from the server (`AccountLocked` with `retryAfterSeconds`), not from the browser.
+- `GET /auth/me` decides the role and scope. Administrators then load facilities, roles and people (`/facilities`, `/roles`, `/users`).
+- Not connected yet, so these screens are empty in API mode: modules, requests (approvals), sessions, audit log, reports. The create, edit and approve actions still change only the browser's copy. Change Password and the demo sign-in buttons are off.
+- The backend must allow this site's address in its `CORS_ORIGINS` (add `http://localhost:5173` for local work).
+
+The client is `src/lib/api.ts`, the shape mapping is in `src/lib/apiMap.ts`, and `src/lib/apiSession.ts` loads everything after sign-in.
+
 ## Screens
 
 | Route | View |

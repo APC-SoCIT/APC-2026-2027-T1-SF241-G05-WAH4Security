@@ -16,7 +16,11 @@ const options = {
   sourcemap: true,
   minify: !serve,
   logLevel: 'info',
-  define: { 'process.env.NODE_ENV': serve ? '"development"' : '"production"' },
+  // WAHRDEN_API_URL turns on the real API (for example https://wahrden-api.onrender.com/api/v1). Without it the portal runs on prototype data.
+  define: {
+    'process.env.NODE_ENV': serve ? '"development"' : '"production"',
+    __API_URL__: JSON.stringify(process.env.WAHRDEN_API_URL ?? ''),
+  },
 };
 
 async function copyStatic() {

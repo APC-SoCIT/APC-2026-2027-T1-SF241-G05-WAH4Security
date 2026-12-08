@@ -1,4 +1,5 @@
 import { createContext, useContext, useMemo, useReducer, type ReactNode } from 'react';
+import { apiEnabled } from './api';
 import { AUDIT, FACILITIES, MODULES, TYPE_MODULES, upsertFacility, REQUESTS, SESSIONS, USERS, ago, facilityName, roleNames } from './data';
 import { activationResult, hasAccessAt } from './onboarding';
 import type {
@@ -24,7 +25,8 @@ interface State {
 }
 
 type Action =
-  | { type: 'signIn'; scope: Scope; me: Me }
+  | { type: 'signIn'; scope: Scope; me: Me; users?: UserAccount[] }
+  | { type: 'loadUsers'; users: UserAccount[] }
   | { type: 'signOut' }
   | { type: 'setScope'; scope: Scope }
   | { type: 'refresh' }
@@ -47,11 +49,13 @@ const initial: State = {
   signedIn: false,
   me: DEFAULT_ME,
   scope: 'all',
-  users: USERS,
-  modules: MODULES,
-  requests: REQUESTS,
-  sessions: SESSIONS,
-  audit: AUDIT,
+  // With the API connected, the lists start empty and are filled from the server after sign-in. Modules, requests, sessions and
+  // the audit log are not connected yet, so they stay empty rather than show prototype records beside real people.
+  users: apiEnabled ? [] : USERS,
+  modules: apiEnabled ? [] : MODULES,
+  requests: apiEnabled ? [] : REQUESTS,
+  sessions: apiEnabled ? [] : SESSIONS,
+  audit: apiEnabled ? [] : AUDIT,
   lastUpdated: ago(0),
   facilityRev: 0,
 };
@@ -107,9 +111,11 @@ export const FACILITY_FIELDS: [keyof Facility, string][] = [
 function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'signIn':
-      return { ...state, signedIn: true, me: action.me, scope: action.scope, lastUpdated: new Date().toISOString() };
+      return { ...state, signedIn: true, me: action.me, scope: action.scope, users: action.users ?? state.users, facilityRev: state.facilityRev + 1, lastUpdated: new Date().toISOString() };
+    case 'loadUsers':
+      return { ...state, users: action.users, facilityRev: state.facilityRev + 1, lastUpdated: new Date().toISOString() };
     case 'signOut':
-      return { ...state, signedIn: false };
+      return apiEnabled ? { ...initial, facilityRev: state.facilityRev + 1 } : { ...state, signedIn: false };
     case 'setScope':
       return { ...state, scope: action.scope };
     case 'refresh':

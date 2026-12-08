@@ -6,6 +6,7 @@ import { useStore } from '../../lib/store';
 import { Chip } from '../ui/Chip';
 import { DropdownMenu } from '../ui/Menu';
 import { Avatar } from '../ui/Surface';
+import { endPortalSession } from '../../lib/apiSession';
 import { ComfortPanel } from '../kit/ComfortPanel';
 import { scopeLabel } from '../kit/ScopeSwitcher';
 import { BrandMark } from './BrandMark';
@@ -34,7 +35,7 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
   const waiting = requests.filter((r) => r.status === 'pending').length;
   const items = NAV.filter((i) => (i.personnelOnly ? !isAdminRole(me.roleIds) : canOpen(i.href, me.roleIds)));
 
-  const signOut = () => { dispatch({ type: 'signOut' }); navigate('/login'); };
+  const signOut = () => { void endPortalSession(); dispatch({ type: 'signOut' }); navigate('/login'); };
   const accountItems = [
     { label: 'Display and comfort', icon: 'textSize' as const, onSelect: () => setComfortOpen(true) },
     { label: 'Sign out', icon: 'signOut' as const, onSelect: signOut, danger: true },
