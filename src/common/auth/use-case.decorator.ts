@@ -4,14 +4,16 @@ import { applyDecorators, SetMetadata } from '@nestjs/common';
  * Who may call an endpoint: the actor column of CLAUDE.md section 5.
  *  - CentralAdministrator / FacilityAdministrator: a portal session whose user holds that live
  *    administrative scope (decision 7).
- *  - ServiceUser: any signed-in user (for example UC-ASS-01 change password).
+ *  - PortalUser: any administrator (Central or Facility scope) with a portal session. The portal
+ *    is for administrators only (owner, 9 Dec 2026); other users sign in only through a WAH app.
+ *  - ServiceUser: any live session, portal or app (sign-out only).
  *  - ParticipatingService: WAH4C / WAH4H / WAH4PCE calling with service credentials (HTTP Basic
  *    client id and secret). Only UC-AGA-07 and UC-IAL-03 accept them (CLAUDE.md section 7); a
  *    user session is refused there, and service credentials are refused everywhere else. The
  *    guard only reads the credentials; the handler verifies them (and audits a refusal).
  *    Never combine it with the user actors.
  */
-export type Actor = 'CentralAdministrator' | 'FacilityAdministrator' | 'ServiceUser' | 'ParticipatingService';
+export type Actor = 'CentralAdministrator' | 'FacilityAdministrator' | 'PortalUser' | 'ServiceUser' | 'ParticipatingService';
 
 export const USE_CASE_KEY = 'wahrden:use-case';
 export const PUBLIC_KEY = 'wahrden:public';

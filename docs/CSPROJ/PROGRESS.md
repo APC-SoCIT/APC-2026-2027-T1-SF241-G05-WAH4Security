@@ -185,6 +185,7 @@ Most recent first.
 
 | Time (PHT) | Completed |
 |---|---|
+| 00:55 | Owner's decision: the WAHrden portal is for administrators only. Regular staff are refused at portal sign-in (403 NoPortalAccess, only after a correct password, audited, not counted toward lockout), and any portal session of someone who is not, or is no longer, an administrator stops working at once. Staff still sign in through their WAH app, which must present its own service credentials, so `POST /authorize` keeps working for them. Activation and account recovery stay open to everyone. Tests: 262 integration and 58 unit tests pass |
 | 00:47 | Owner's correction: the 17 sample employees now use `@wah.com` (same accounts, passwords and access); only the Super Admin and Facility Admins keep `@wah.admin.com`. Re-running the seed keeps it that way |
 | 00:36 | Sample data for the client presentation, development database only (`pnpm db:seed:presentation`): roles from the client's list (Super Admin, Facility Admin, Physician, Nurse, Dentist, Medical Technologist, Pharmacy, Encoder, Medical Health Officer), 23 permissions over the 15 WAH4C modules, module states and grantable lists at 4 sample facilities, and 17 sample employees (`@wah.admin.com`, fictional) in every account status. The Super Admin, the Facility Admins, the shared demo password and the sample requests come from a separate command the owner runs (`pnpm db:seed:presentation-admins`, password from `PRESENTATION_PASSWORD`). Both steps tested, including an employee signing in and seeing their role and permissions |
 

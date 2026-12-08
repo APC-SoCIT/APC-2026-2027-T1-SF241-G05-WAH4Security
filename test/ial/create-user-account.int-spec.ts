@@ -95,7 +95,8 @@ describe('UC-IAL-01 Create User Account (integration)', () => {
     await expectUseCaseError(activation.activateAccount({ token, newPassword: 'short' }), 'Invalid', 'InvalidInput');
     await activation.activateAccount({ token, newPassword: 'my own first passphrase' });
     expect((await h.pg.query(`SELECT status FROM users WHERE email = $1`, [e])).rows[0].status).toBe('Active');
-    expect((await auth.authenticateUser({ email: e, password: 'my own first passphrase', client })).outcome).toBe('Authenticated');
+    // The password is set: NoPortalAccess is only answered after a correct password (not an administrator).
+    expect((await auth.authenticateUser({ email: e, password: 'my own first passphrase', client })).outcome).toBe('NoPortalAccess');
     // Single use.
     await expectUseCaseError(activation.activateAccount({ token, newPassword: 'another passphrase!' }), 'Forbidden', 'InvalidOrExpiredLink');
     await expectUseCaseError(activation.openActivationLink({ token }), 'Forbidden', 'InvalidOrExpiredLink');

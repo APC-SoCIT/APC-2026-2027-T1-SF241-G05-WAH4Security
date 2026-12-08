@@ -10,6 +10,8 @@ import { AppModule } from '../../src/app.module';
 import type { AuditRecord } from '../../src/common/audit/audit-record';
 import { AUDIT_SINK, AuditService } from '../../src/common/audit/audit.service';
 import { hashSessionToken } from '../../src/common/auth/session-token';
+import { issueServiceCredential } from '../../src/common/auth/service-credentials';
+import { DATABASE } from '../../src/common/database/database';
 import { createTestDatabase } from '../support/databases';
 import { migrate } from '../support/migrations';
 
@@ -30,7 +32,8 @@ describe('UC-ASS-03 Authenticate User (integration)', () => {
       headers: { 'content-type': 'application/json', ...headers },
       body: JSON.stringify(body),
     });
-  const newUser = async (status: 'Active' | 'Inactive' | 'Deactivated' = 'Active') => {
+  /** Portal sign-in is for administrators only (owner, 9 Dec 2026), so test users are Central admins unless `admin` is false. */
+  const newUser = async (status: 'Active' | 'Inactive' | 'Deactivated' = 'Active', admin = true) => {
     const email = `user${++n}@example.org`;
     const r = await pg.query<{ id: string }>(
       `INSERT INTO users (email, display_name, status, deactivated_at)
@@ -38,6 +41,7 @@ describe('UC-ASS-03 Authenticate User (integration)', () => {
       [email, status],
     );
     await pg.query(`INSERT INTO user_credentials (user_id, password_hash) VALUES ($1, $2)`, [r.rows[0]!.id, await hash(PASSWORD, { type: 2 })]);
+    if (admin) await pg.query(`INSERT INTO administrative_assignments (user_id, scope) VALUES ($1, 'Central')`, [r.rows[0]!.id]);
     return { id: r.rows[0]!.id, email };
   };
   const creds = async (userId: string) =>
@@ -50,6 +54,8 @@ describe('UC-ASS-03 Authenticate User (integration)', () => {
   const outbox = async (userId: string) =>
     (await pg.query<{ payload: AuditRecord }>(`SELECT payload FROM outbox_events WHERE aggregate_id = $1 ORDER BY id`, [userId])).rows.map((r) => r.payload);
   const auditsFor = (email: string) => audits.filter((a) => a.target?.email === email);
+  /** HTTP Basic credentials of the WAH4C app, which an app sign-in needs. */
+  let clinic: Record<string, string>;
 
   beforeAll(async () => {
     tdb = await createTestDatabase();
@@ -64,6 +70,8 @@ describe('UC-ASS-03 Authenticate User (integration)', () => {
       .overrideProvider(AUDIT_SINK)
       .useValue({ write: async (r: AuditRecord) => void audits.push(JSON.parse(JSON.stringify(r))) })
       .compile();
+    const cred = await issueServiceCredential(moduleRef.get(DATABASE), 'WAH4C');
+    clinic = { authorization: `Basic ${Buffer.from(`${cred.clientId}:${cred.secret}`).toString('base64')}` };
     const audit = moduleRef.get(AuditService);
     const original = audit.recordInTransaction.bind(audit);
     jest.spyOn(audit, 'recordInTransaction').mockImplementation(async (tx, rec) => {
@@ -205,8 +213,8 @@ describe('UC-ASS-03 Authenticate User (integration)', () => {
     const u = await newUser();
     const first = (await (await signIn({ email: u.email, password: PASSWORD })).json()) as { sessionId: string };
     const second = (await (await signIn({ email: u.email, password: PASSWORD })).json()) as { sessionId: string };
-    const clinic = await signIn({ email: u.email, password: PASSWORD, service: 'WAH4C' });
-    expect(clinic.status).toBe(201);
+    const app = await signIn({ email: u.email, password: PASSWORD, service: 'WAH4C' }, clinic);
+    expect(app.status).toBe(201);
 
     const rows = await sessions(u.id);
     expect(rows.map((r) => [r.id === first.sessionId ? 'first' : r.id === second.sessionId ? 'second' : 'clinic', r.revoke_reason])).toEqual([
@@ -220,13 +228,34 @@ describe('UC-ASS-03 Authenticate User (integration)', () => {
     expect(rec2!.after).toMatchObject({ superseded_session_ids: [first.sessionId] });
   });
 
-  it('rejects an unknown or inactive app with 400 and audits it', async () => {
-    const u = await newUser();
-    const res = await signIn({ email: u.email, password: PASSWORD, service: 'WAH9X' });
-    expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: 'UnknownService' });
+  it('refuses the portal to a user with no administrative scope after the password check: 403, no session, counters untouched, audited', async () => {
+    const u = await newUser('Active', false);
+    await pg.query(`UPDATE user_credentials SET failed_attempts = 1 WHERE user_id = $1`, [u.id]);
+    const res = await signIn({ email: u.email, password: PASSWORD });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: 'NoPortalAccess' });
     expect(await sessions(u.id)).toEqual([]);
-    expect(auditsFor(u.email)).toEqual([expect.objectContaining({ outcome: 'Denied', reason: 'UnknownService' })]);
+    expect((await creds(u.id)).failed_attempts).toBe(1);
+    expect(auditsFor(u.email)).toEqual([expect.objectContaining({ outcome: 'Denied', reason: 'NoPortalAccess', actor: { type: 'User', id: u.id } })]);
+    // A wrong password still gets the generic 401, so the 403 tells nothing to someone without the password.
+    expect((await signIn({ email: u.email, password: 'wrong password' })).status).toBe(401);
+    // The same user signs in through a WAH app (the app presents its own credentials).
+    expect((await signIn({ email: u.email, password: PASSWORD }, clinic)).status).toBe(201);
+    expect((await sessions(u.id))[0]!.service_id).not.toBeNull();
+  });
+
+  it('an app sign-in needs that app\'s own credentials: naming an app is not enough; audited', async () => {
+    const u = await newUser('Active', false);
+    const none = await signIn({ email: u.email, password: PASSWORD, service: 'WAH4C' });
+    expect(none.status).toBe(401);
+    expect(await none.json()).toEqual({ error: 'Unauthenticated', reason: 'MissingServiceCredentials' });
+    const other = await signIn({ email: u.email, password: PASSWORD, service: 'WAH4H' }, clinic);
+    expect(await other.json()).toEqual({ error: 'Unauthenticated', reason: 'InvalidServiceCredentials' });
+    const bad = await signIn({ email: u.email, password: PASSWORD }, { authorization: `Basic ${Buffer.from('wah4c-x:wrong').toString('base64')}` });
+    expect(bad.status).toBe(401);
+    expect(await sessions(u.id)).toEqual([]);
+    expect((await creds(u.id)).failed_attempts).toBe(0); // the app's refusal never touches the user's counters
+    expect(auditsFor(u.email).map((a) => a.reason)).toEqual(['MissingServiceCredentials', 'InvalidServiceCredentials', 'InvalidServiceCredentials']);
   });
 
   it('rejects malformed input with 400 and never echoes the password', async () => {

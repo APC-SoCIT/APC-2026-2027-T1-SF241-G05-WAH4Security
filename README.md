@@ -204,6 +204,10 @@ pnpm api:openapi
 
 **Signing in.** `POST /api/v1/auth/sessions` with `{ "email", "password" }` returns `{ token, sessionId, idleExpiresAt, absoluteExpiresAt }`. Send the token on every other call as `Authorization: Bearer <token>`. There are no cookies. When the session has expired or was ended, the API answers `401 { "error": "Unauthenticated", "reason": "InvalidOrExpiredSession" }`; send the user back to sign-in.
 
+**The portal is for administrators only** (owner's decision, 9 Dec 2026). Only a Super Admin (Central scope) or a Facility Admin (at an active facility) gets a portal session. Anyone else who gives the right password gets `403 { "error": "NoPortalAccess" }` and no session; a wrong password is still the generic `401 InvalidCredentials`. Admin status is checked on every request, so a session of someone who is no longer an administrator answers `403 { "error": "Forbidden", "reason": "NoPortalAccess" }`. Regular staff stay in the database and sign in only through their WAH app (below). They set their first password with the activation link and reset it with account recovery, which create no session.
+
+**App sign-in.** A WAH app (WAH4C, WAH4H, WAH4PCE) signs its user in with the same `POST /auth/sessions`, sending its own client credentials as HTTP Basic (`service` in the body is optional and must be that app). Naming an app without its credentials is `401 { "error": "Unauthenticated", "reason": "MissingServiceCredentials" }`. The app session works only for `POST /authorize`, `PATCH /profile` (in `X-User-Session`) and sign-out; every portal route refuses it.
+
 **Errors** always look like `{ "error": "<Code>" }`, sometimes with `fields` (names only, never values), `reason` or `retryAfterSeconds`. No stack traces or database messages are returned.
 
 **Who may call what** is checked on every route (CLAUDE.md section 5). A route with no declaration is refused. Each refusal is audited.
@@ -221,7 +225,7 @@ pnpm api:openapi
 | Participating services | `GET /services` (Super Admin), `POST /authorize` (UC-AGA-07), `PATCH /profile` (UC-IAL-03) |
 | Health | `GET /health` |
 
-**Participating services** (WAH4C, WAH4H, WAH4PCE) call `POST /authorize` and `PATCH /profile` with their client credentials as HTTP Basic (`Authorization: Basic base64(clientId:secret)`); a user session is refused there, and service credentials are refused everywhere else. `PATCH /profile` also takes the user's session token in `X-User-Session`. Issue credentials with `pnpm ops:issue-service-credential` (the secret is shown once).
+**Participating services** (WAH4C, WAH4H, WAH4PCE) call `POST /authorize` and `PATCH /profile` with their client credentials as HTTP Basic (`Authorization: Basic base64(clientId:secret)`); a user session is refused there, and service credentials are refused everywhere else except app sign-in (`POST /auth/sessions`). `PATCH /profile` also takes the user's session token in `X-User-Session`. Issue credentials with `pnpm ops:issue-service-credential` (the secret is shown once).
 
 **CORS** allows only the origins in `CORS_ORIGINS` (never `*`). **Rate limits** apply per client address: sign-in 20 per minute, recovery 5 per 5 minutes (completing it 10), activation 10 to 20 per 5 minutes. They are kept in memory, so with several server instances each counts separately.
 

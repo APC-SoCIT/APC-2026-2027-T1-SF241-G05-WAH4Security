@@ -18,7 +18,7 @@ export interface UserCaller {
 export const SYSTEM = { system: true } as const;
 export type SystemCaller = typeof SYSTEM;
 
-export type ActorKind = 'CentralAdministrator' | 'FacilityAdministrator' | 'ServiceUser';
+export type ActorKind = 'CentralAdministrator' | 'FacilityAdministrator' | 'PortalUser' | 'ServiceUser';
 
 /** Loads the caller's live session and scope; throws Unauthenticated when there is none. */
 export async function loadActor(tx: Tx, caller: UserCaller): Promise<Principal> {
@@ -35,8 +35,9 @@ export function requireActor(p: Principal, ...allowed: ActorKind[]): ActorKind {
   for (const a of allowed) {
     if (a === 'ServiceUser') return a;
     if (p.serviceId !== null) continue;
+    if (a === 'PortalUser' && (p.adminScope === 'Central' || (p.adminScope === 'Facility' && p.adminFacilityId))) return a;
     if (a === 'CentralAdministrator' && p.adminScope === 'Central') return a;
     if (a === 'FacilityAdministrator' && p.adminScope === 'Facility' && p.adminFacilityId) return a;
   }
-  throw forbidden(p.serviceId !== null ? 'AppSessionNotAllowed' : 'WrongActor');
+  throw forbidden(p.serviceId !== null ? 'AppSessionNotAllowed' : p.adminScope === null && allowed.includes('PortalUser') ? 'NoPortalAccess' : 'WrongActor');
 }

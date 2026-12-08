@@ -1,7 +1,7 @@
 /**
  * The presentation seed (scripts/db/seed-presentation.ts) on a throwaway database: step 1 creates
  * no administrator and no password; step 2 (the owner's command) does, and an employee can then
- * sign in and see their role and permissions. Both steps are idempotent.
+ * . Both steps are idempotent.
  */
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -9,6 +9,8 @@ import { parseCatalog, seedCatalog } from '../../scripts/db/seed-catalog';
 import { seedPresentation, seedPresentationAdmins } from '../../scripts/db/seed-presentation';
 import { AuthenticationService } from '../../src/ass/acm/authentication.service';
 import { OwnSessionService } from '../../src/ass/acm/own-session.service';
+import { issueServiceCredential } from '../../src/common/auth/service-credentials';
+import { DATABASE } from '../../src/common/database/database';
 import { type Harness, startHarness } from '../support/use-case-harness';
 
 const FACILITIES = ['DEMO-MNL-01', 'DEMO-QZN-01', 'DEMO-MKT-01', 'DEMO-PRQ-01'];
@@ -46,7 +48,7 @@ describe('seed-presentation (integration)', () => {
     expect(await count(`SELECT count(*)::int AS n FROM roles WHERE code IN ('DENTIST','MEDTECH','PHARMACIST','MHO','NURSE','ENCODER')`)).toBe(6);
   });
 
-  it('step 2: Super Admin, one Facility Admin per facility, the shared password and sample requests; an employee signs in', async () => {
+  it('step 2: Super Admin, one Facility Admin per facility, the shared password and sample requests; an employee signs in through an app only', async () => {
     await expect(seedPresentationAdmins(h.pg, 'short', () => undefined)).rejects.toThrow(/at least/);
     const lines: string[] = [];
     await seedPresentationAdmins(h.pg, PASSWORD, (l) => lines.push(l));
@@ -59,14 +61,20 @@ describe('seed-presentation (integration)', () => {
     expect(states).toEqual(['Approved', 'Pending', 'Rejected']);
     expect(await count(`SELECT count(*)::int AS n FROM access_requests WHERE status = 'Pending'`)).toBe(2);
 
-    const signIn = (email: string) => h.get(AuthenticationService).authenticateUser({ email, password: PASSWORD, client: { ip: null, userAgent: null } });
-    const nurse = await signIn('ana.mae.bautista@wah.com');
-    if (nurse.outcome !== 'Authenticated') throw new Error(nurse.outcome);
-    const userId = (await h.pg.query(`SELECT id FROM users WHERE email = 'ana.mae.bautista@wah.com'`)).rows[0].id;
-    const me = await h.get(OwnSessionService).whoAmI({ userId, sessionId: nurse.sessionId });
-    expect(me.facilities).toHaveLength(1);
-    expect(me.facilities[0]!.roles.map((r) => r.code)).toEqual(['NURSE']);
-    expect(me.facilities[0]!.permissions).toEqual(expect.arrayContaining(['patient:create', 'philhealth:submit', 'general-consultation:view']));
+    const signIn = (email: string, app?: { clientId: string; clientSecret: string }) =>
+      h.get(AuthenticationService).authenticateUser({ email, password: PASSWORD, serviceCredentials: app ?? null, client: { ip: null, userAgent: null } });
+    // The portal is for administrators only; the nurse signs in through her WAH app.
+    expect((await signIn('ana.mae.bautista@wah.com')).outcome).toBe('NoPortalAccess');
+    const cred = await issueServiceCredential(h.get(DATABASE), 'WAH4C');
+    expect((await signIn('ana.mae.bautista@wah.com', { clientId: cred.clientId, clientSecret: cred.secret })).outcome).toBe('Authenticated');
+
+    const fa = await signIn('admin.manila@wah.admin.com');
+    if (fa.outcome !== 'Authenticated') throw new Error(fa.outcome);
+    const userId = (await h.pg.query(`SELECT id FROM users WHERE email = 'admin.manila@wah.admin.com'`)).rows[0].id;
+    const me = await h.get(OwnSessionService).whoAmI({ userId, sessionId: fa.sessionId });
+    expect(me).toMatchObject({ role: 'Facility Admin' });
+    expect(me.facilities[0]!.roles.map((r) => r.code)).toEqual(['ADMINISTRATOR']);
+    expect(me.facilities[0]!.permissions).toEqual(expect.arrayContaining(['facility-settings:manage']));
     expect((await signIn('superadmin@wah.admin.com')).outcome).toBe('Authenticated');
     expect((await signIn('mark.gonzales@wah.com')).outcome).toBe('InvalidCredentials'); // Deactivated
   });

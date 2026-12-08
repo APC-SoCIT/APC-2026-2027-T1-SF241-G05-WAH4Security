@@ -50,7 +50,7 @@ export class CredentialService {
       },
       async (tx) => {
         const actor = await loadActor(tx, caller);
-        requireActor(actor, 'ServiceUser');
+        requireActor(actor, 'PortalUser');
         const cmd = parseInput(changeSchema, input);
 
         const cred = await tx

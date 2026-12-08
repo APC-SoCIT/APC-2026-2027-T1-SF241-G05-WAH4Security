@@ -52,7 +52,7 @@ export class OwnSessionService {
       { useCase: 'UC-ASS-03', action: 'WhoAmI', actor: { type: 'User', id: caller.userId }, client: caller.client, target: { type: 'user', id: caller.userId } },
       async (tx) => {
         const actor = await loadActor(tx, caller);
-        requireActor(actor, 'ServiceUser');
+        requireActor(actor, 'PortalUser');
         const u = await tx
           .selectFrom('users')
           .select(['id', 'email', 'display_name', 'last_name', 'first_name', 'middle_name', 'status'])

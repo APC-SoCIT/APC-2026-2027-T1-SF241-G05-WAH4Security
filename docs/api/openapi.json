@@ -881,7 +881,7 @@
     },
     "/api/v1/auth/sessions/current": {
       "delete": {
-        "description": "UC-ASS-03. Allowed: any signed-in user.",
+        "description": "UC-ASS-03. Allowed: any session, portal or app.",
         "operationId": "AuthenticationController_signOut",
         "parameters": [],
         "responses": {
@@ -902,7 +902,7 @@
     },
     "/api/v1/auth/me": {
       "get": {
-        "description": "UC-ASS-03. Allowed: any signed-in user.",
+        "description": "UC-ASS-03. Allowed: any administrator (portal session).",
         "operationId": "AuthenticationController_whoAmI",
         "parameters": [],
         "responses": {
@@ -923,7 +923,7 @@
     },
     "/api/v1/auth/password": {
       "put": {
-        "description": "UC-ASS-01. Allowed: any signed-in user.",
+        "description": "UC-ASS-01. Allowed: any administrator (portal session).",
         "operationId": "AuthenticationController_changePassword",
         "parameters": [],
         "requestBody": {

@@ -45,6 +45,15 @@ describe('HTTP API v1 (e2e)', () => {
     expect(res.status).toBe(201);
     return (await json(res)).token as string;
   };
+  /** A portal session made directly, as one issued before the portal became administrators-only. */
+  const oldPortalSession = async (userId: string) => {
+    const { token, tokenHash } = newSessionToken();
+    await h.pg.query(
+      `INSERT INTO user_sessions (user_id, token_hash, idle_expires_at, absolute_expires_at) VALUES ($1, $2, now() + interval '30 minutes', now() + interval '8 hours')`,
+      [userId, tokenHash],
+    );
+    return token;
+  };
   let central: string;
   let facilityAdmin: string;
   let plain: string;
@@ -73,7 +82,7 @@ describe('HTTP API v1 (e2e)', () => {
     await h.fx.scope(fa, 'Facility', facilityId);
     facilityAdmin = await signIn(fa);
     plainUserId = await h.fx.user();
-    plain = await signIn(plainUserId);
+    plain = await oldPortalSession(plainUserId);
   });
   afterAll(async () => {
     await app?.close();
@@ -83,6 +92,7 @@ describe('HTTP API v1 (e2e)', () => {
   describe('sign-in, who-am-I, sign-out', () => {
     it('who-am-I answers for a live token; sign-out ends it; the next call is a clear 401', async () => {
       const u = await h.fx.user();
+      await h.fx.scope(u, 'Central');
       const token = await signIn(u);
       const me = await call('/auth/me', { token });
       expect(me.status).toBe(200);
@@ -101,8 +111,9 @@ describe('HTTP API v1 (e2e)', () => {
       expect(text).toBe('{"error":"InvalidCredentials"}');
     });
 
-    it('password change runs for any signed-in user and validates its input', async () => {
-      const res = await call('/auth/password', { method: 'PUT', token: plain, body: { nope: 1 } });
+    it('password change runs for administrators and validates its input; others are 403 NoPortalAccess', async () => {
+      expect(await json(await call('/auth/password', { method: 'PUT', token: plain, body: { nope: 1 } }))).toEqual({ error: 'Forbidden', reason: 'NoPortalAccess' });
+      const res = await call('/auth/password', { method: 'PUT', token: central, body: { nope: 1 } });
       expect(res.status).toBe(400);
       expect(await json(res)).toMatchObject({ error: expect.any(String) });
     });
@@ -244,6 +255,46 @@ describe('HTTP API v1 (e2e)', () => {
       const decision = await json(ok);
       expect(Object.keys(decision).sort()).toEqual(['decision', 'decisionId']);
       expect(decision.decision).toBe('Denied');
+    });
+
+    it('the portal is for administrators only; a WAH app signs its users in with its own credentials (owner, 9 Dec 2026)', async () => {
+      const u = await h.fx.user();
+      const email = `staff${++n}@example.org`;
+      await h.pg.query(`UPDATE users SET email = $2 WHERE id = $1`, [u, email]);
+      const sessionsOf = async () => (await h.pg.query(`SELECT count(*)::int AS n FROM user_sessions WHERE user_id = $1`, [u])).rows[0].n;
+
+      // Portal: right password, not an administrator -> 403, no session; a wrong password stays the generic 401.
+      const portal = await call('/auth/sessions', { body: { email, password: PASSWORD } });
+      expect(portal.status).toBe(403);
+      expect(await json(portal)).toEqual({ error: 'NoPortalAccess' });
+      expect((await call('/auth/sessions', { body: { email, password: 'not the password' } })).status).toBe(401);
+      expect(await sessionsOf()).toBe(0);
+      expect(audits.find((a) => a.target?.email === email && a.reason === 'NoPortalAccess')).toMatchObject({ use_case_code: 'UC-ASS-03', outcome: 'Denied' });
+      expect((await h.pg.query(`SELECT failed_attempts FROM user_credentials WHERE user_id = $1`, [u])).rows[0].failed_attempts).toBe(1); // only the wrong password counted
+
+      // App: naming an app is not enough; the app's own credentials are required, and must be that app's.
+      expect(await json(await call('/auth/sessions', { body: { email, password: PASSWORD, service: 'WAH4H' } }))).toEqual({ error: 'Unauthenticated', reason: 'MissingServiceCredentials' });
+      expect((await call('/auth/sessions', { body: { email, password: PASSWORD, service: 'WAH4C' }, headers: { authorization: basic } })).status).toBe(401);
+      const app = await call('/auth/sessions', { body: { email, password: PASSWORD }, headers: { authorization: basic } });
+      expect(app.status).toBe(201);
+      const appToken = (await json(app)).token as string;
+      expect((await h.pg.query(`SELECT service_id FROM user_sessions WHERE user_id = $1`, [u])).rows[0].service_id).toBe(serviceId);
+      // The app session works for UC-AGA-07 (a decision comes back) and nowhere in the portal; it can sign out.
+      const decision = await call('/authorize', { body: { sessionToken: appToken, facilityId, permission: 'wah4h.chart.read' }, headers: { authorization: basic } });
+      expect(decision.status).toBe(200);
+      expect((await call('/auth/me', { token: appToken })).status).toBe(403);
+      expect((await call('/users', { token: appToken })).status).toBe(403);
+      expect((await call('/auth/sessions/current', { method: 'DELETE', token: appToken })).status).toBe(200);
+
+      // A session from before the rule stops working; an administrator who loses the scope is cut off at once.
+      expect(await json(await call('/auth/me', { token: plain }))).toEqual({ error: 'Forbidden', reason: 'NoPortalAccess' });
+      const admin = await h.fx.user();
+      const scope = await h.fx.scope(admin, 'Central');
+      const token = await signIn(admin);
+      expect((await call('/auth/me', { token })).status).toBe(200);
+      await h.pg.query(`UPDATE administrative_assignments SET revoked_at = now() WHERE id = $1`, [scope]);
+      expect(await json(await call('/auth/me', { token }))).toEqual({ error: 'Forbidden', reason: 'NoPortalAccess' });
+      expect((await call('/users', { token })).status).toBe(403);
     });
 
     it('service credentials are refused on portal endpoints', async () => {

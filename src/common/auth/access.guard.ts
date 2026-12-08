@@ -44,7 +44,9 @@ export function actorAllowed(p: Principal, actors: readonly Actor[]): boolean {
       ? true
       : a === 'ParticipatingService'
         ? false
-        : a === 'CentralAdministrator'
+        : a === 'PortalUser'
+          ? p.serviceId === null && (p.adminScope === 'Central' || (p.adminScope === 'Facility' && p.adminFacilityId !== null))
+          : a === 'CentralAdministrator'
         ? p.serviceId === null && p.adminScope === 'Central'
         : p.serviceId === null && p.adminScope === 'Facility' && p.adminFacilityId !== null,
   );
@@ -105,7 +107,13 @@ export class AccessGuard implements CanActivate {
     const { principal } = live;
 
     if (!actorAllowed(principal, meta.actors)) {
-      const reason = principal.serviceId !== null && meta.actors.some((a) => a !== 'ServiceUser') ? 'AppSessionOnPortalEndpoint' : 'WrongActor';
+      // Admin status is read from the database on every request, so losing it ends portal access at once.
+      const reason =
+        principal.serviceId !== null && meta.actors.some((a) => a !== 'ServiceUser')
+          ? 'AppSessionOnPortalEndpoint'
+          : principal.adminScope === null && meta.actors.includes('PortalUser')
+            ? 'NoPortalAccess'
+            : 'WrongActor';
       return this.deny(req, meta, principal, reason, 'forbidden');
     }
 
@@ -153,6 +161,9 @@ export class AccessGuard implements CanActivate {
     // The reason is a fixed code about the caller's own request (for example an expired session, so
     // the portal can send the user back to sign-in); it reveals nothing about anyone's access.
     if (kind === 'unauthenticated') throw new UnauthorizedException({ error: 'Unauthenticated', reason });
+    // NoPortalAccess is about the caller's own account (not an administrator), so the portal can
+    // tell them to use their WAH app; other refusals stay a bare Forbidden.
+    if (reason === 'NoPortalAccess') throw new ForbiddenException({ error: 'Forbidden', reason });
     throw new ForbiddenException({ error: 'Forbidden' });
   }
 }

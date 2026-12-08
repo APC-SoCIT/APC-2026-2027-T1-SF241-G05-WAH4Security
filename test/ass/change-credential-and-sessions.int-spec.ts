@@ -20,8 +20,19 @@ describe('UC-ASS-01 Change Authentication Credential (integration)', () => {
   const sessions = async (id: string) =>
     (await h.pg.query(`SELECT id, revoke_reason FROM user_sessions WHERE user_id = $1 ORDER BY created_at, id`, [id])).rows;
 
+  /** UC-ASS-01 is a portal function, and the portal is for administrators only (owner, 9 Dec 2026). */
+  const admin = async (opts: Parameters<Harness['fx']['user']>[0] = {}) => {
+    const u = await h.fx.user(opts);
+    await h.fx.scope(u, 'Central');
+    return u;
+  };
+
+  it('refuses a user with no administrative scope (they change it through recovery instead)', async () => {
+    await expectUseCaseError(svc.changeAuthenticationCredential(await h.fx.plainUser(), { currentPassword: PASSWORD, newPassword: NEW }), 'Forbidden', 'NoPortalAccess');
+  });
+
   it('changes the password, keeps the current session, ends the others, resets counters, audits without secrets', async () => {
-    const u = await h.fx.user();
+    const u = await admin();
     const other = await h.fx.session(u, { serviceId: await h.fx.service() }); // e.g. a WAH4C session
     const me = await h.fx.session(u);
     await h.pg.query(`UPDATE user_credentials SET failed_attempts = 2 WHERE user_id = $1`, [u]);
@@ -42,7 +53,7 @@ describe('UC-ASS-01 Change Authentication Credential (integration)', () => {
   });
 
   it('counts a wrong current password toward the lockout (committed), and refuses while locked', async () => {
-    const u = await h.fx.user();
+    const u = await admin();
     const me = await h.fx.session(u);
     for (let i = 1; i <= 2; i++) {
       await expectUseCaseError(svc.changeAuthenticationCredential(me, { currentPassword: 'nope', newPassword: NEW }), 'Forbidden', 'WrongCurrentPassword');
@@ -55,23 +66,23 @@ describe('UC-ASS-01 Change Authentication Credential (integration)', () => {
   });
 
   it('enforces the interim policy: at least 12 characters, and different from the current password', async () => {
-    const me = await h.fx.plainUser();
+    const me = await h.fx.session(await admin());
     await expectUseCaseError(svc.changeAuthenticationCredential(me, { currentPassword: PASSWORD, newPassword: 'short' }), 'Invalid', 'InvalidInput');
     await expectUseCaseError(svc.changeAuthenticationCredential(me, { currentPassword: PASSWORD, newPassword: PASSWORD }), 'Invalid', 'NewPasswordSameAsCurrent');
     expect(JSON.stringify(h.direct)).not.toContain('short');
   });
 
   it('rejects an ended session (Unauthenticated) and a user with no password credential', async () => {
-    const u = await h.fx.user();
+    const u = await admin();
     const me = await h.fx.session(u);
     await h.pg.query(`UPDATE user_sessions SET revoked_at = now(), revoke_reason = 'x' WHERE id = $1`, [me.sessionId]);
     await expectUseCaseError(svc.changeAuthenticationCredential(me, { currentPassword: PASSWORD, newPassword: NEW }), 'Unauthenticated');
-    const noCred = await h.fx.session(await h.fx.user({ password: false }));
+    const noCred = await h.fx.session(await admin({ password: false }));
     await expectUseCaseError(svc.changeAuthenticationCredential(noCred, { currentPassword: PASSWORD, newPassword: NEW }), 'Forbidden', 'NoPasswordCredential');
   });
 
   it('rolls back and audits Failure when persistence fails', async () => {
-    const u = await h.fx.user();
+    const u = await admin();
     await h.fx.session(u, { serviceId: await h.fx.service() });
     const me = await h.fx.session(u);
     await h.pg.query(`ALTER TABLE user_sessions ADD CONSTRAINT tmp_block CHECK (revoke_reason IS DISTINCT FROM 'PasswordChanged') NOT VALID`);

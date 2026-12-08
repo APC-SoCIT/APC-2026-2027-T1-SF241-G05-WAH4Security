@@ -7,6 +7,7 @@ import { AuditService } from '../../common/audit/audit.service';
 import { DATABASE, type Database, withTransaction } from '../../common/database/database';
 import { afterFailedAttempt, SESSION_ABSOLUTE_HOURS, SESSION_IDLE_MINUTES } from './authentication.policy';
 import { newSessionToken } from '../../common/auth/session-token';
+import { verifyServiceCredential } from '../../common/auth/service-credentials';
 import { isIP } from 'node:net';
 
 /** Only a well-formed IPv4/IPv6 address is stored (the column is inet). */
@@ -17,8 +18,14 @@ const UC = 'UC-ASS-03';
 export interface AuthenticateUserCommand {
   email: string;
   password: string;
-  /** Participating app the session is for (WAH4C, WAH4H, WAH4PCE); null/absent = the portal. */
+  /**
+   * Participating app the session is for (WAH4C, WAH4H, WAH4PCE); null/absent = the portal. An app
+   * session must be requested by the app itself with its service credentials (owner, 9 Dec 2026),
+   * so a browser cannot claim to be an app; when both are given they must name the same service.
+   */
   serviceCode?: string | null;
+  /** HTTP Basic client credentials of the participating app (app sign-in only). */
+  serviceCredentials?: { clientId: string; clientSecret: string } | 'malformed' | null;
   client: { ip: string | null; userAgent: string | null };
 }
 
@@ -35,7 +42,14 @@ export type AuthenticateUserResult =
   | { outcome: 'InvalidCredentials' }
   /** SRS 2.x login screen: "indicates remaining lockout duration". */
   | { outcome: 'Locked'; retryAfterSeconds: number }
-  | { outcome: 'UnknownService' };
+  /**
+   * Correct password, but the portal is for administrators only (owner, 9 Dec 2026): a user with no
+   * live administrative scope signs in only through a WAH app. Given only after the password is
+   * verified, so it tells nothing to someone who does not already know the password.
+   */
+  | { outcome: 'NoPortalAccess' }
+  /** App sign-in without valid service credentials for that app. */
+  | { outcome: 'ServiceUnauthenticated'; reason: 'MissingServiceCredentials' | 'InvalidServiceCredentials' };
 
 /** Denials are decided inside the transaction and audited after it ends. */
 type Denial = { result: AuthenticateUserResult; reason: string; userId: string | null };
@@ -58,6 +72,10 @@ export class AuthenticationService {
    * session for the requested app, superseding the user's previous live session for that app
    * (one live session per user per app). Authentication grants no access to any service
    * function (rule 7): only UC-AGA-07 decides that.
+   *
+   * Two audiences (owner, 9 Dec 2026): the administrative portal, only for users with a live
+   * administrative scope (anyone else gets NoPortalAccess, after the password check), and the WAH
+   * apps, requested by the app itself with its service credentials, open to every account.
    *
    * `Inactive` accounts may sign in (client answer, 7 Dec 2026) and stay Inactive.
    * A `PendingActivation` account has no password yet, so it gets the same InvalidCredentials
@@ -85,15 +103,16 @@ export class AuthenticationService {
     try {
       const out = await withTransaction(this.db, async (tx) => {
         let serviceId: string | null = null;
-        if (cmd.serviceCode) {
-          const svc = await tx
-            .selectFrom('participating_services')
-            .select('id')
-            .where('code', '=', cmd.serviceCode)
-            .where('active', '=', true)
-            .executeTakeFirst();
-          if (!svc) return { denied: { result: { outcome: 'UnknownService' }, reason: 'UnknownService', userId: null } as Denial };
-          serviceId = svc.id;
+        let serviceCode: string | null = null;
+        if (cmd.serviceCode || cmd.serviceCredentials) {
+          const deny = (reason: 'MissingServiceCredentials' | 'InvalidServiceCredentials') =>
+            ({ denied: { result: { outcome: 'ServiceUnauthenticated', reason }, reason, userId: null } as Denial });
+          if (!cmd.serviceCredentials) return deny('MissingServiceCredentials');
+          if (cmd.serviceCredentials === 'malformed') return deny('InvalidServiceCredentials');
+          const svc = await verifyServiceCredential(tx, cmd.serviceCredentials.clientId, cmd.serviceCredentials.clientSecret);
+          if (!svc || (cmd.serviceCode && cmd.serviceCode !== svc.serviceCode)) return deny('InvalidServiceCredentials');
+          serviceId = svc.serviceId;
+          serviceCode = svc.serviceCode;
         }
 
         // Lock the credential row so concurrent attempts count failures exactly.
@@ -146,6 +165,20 @@ export class AuthenticationService {
           return { denied: { result: { outcome: 'InvalidCredentials' }, reason: 'AccountDeactivated', userId: row.id } as Denial };
         }
 
+        // The portal is for administrators only: a live Central scope, or a Facility scope at an
+        // active facility. Counters are left as they are (the password was right, but no session).
+        if (serviceId === null) {
+          const scope = await tx
+            .selectFrom('administrative_assignments as a')
+            .leftJoin('facilities as f', 'f.id', 'a.facility_id')
+            .select('a.id')
+            .where('a.user_id', '=', row.id)
+            .where('a.revoked_at', 'is', null)
+            .where((eb) => eb.or([eb('a.scope', '=', 'Central'), eb('f.status', '=', 'Active')]))
+            .executeTakeFirst();
+          if (!scope) return { denied: { result: { outcome: 'NoPortalAccess' }, reason: 'NoPortalAccess', userId: row.id } as Denial };
+        }
+
         // Success.
         await tx.updateTable('user_credentials').set({ failed_attempts: 0, lockout_count: 0, locked_until: null }).where('user_id', '=', row.id).execute();
         await tx.updateTable('users').set({ last_login_at: sql`now()` }).where('id', '=', row.id).execute();
@@ -178,7 +211,7 @@ export class AuthenticationService {
           ...base('Success', row.id),
           session_id: session.id,
           after: {
-            session: { id: session.id, service_code: cmd.serviceCode ?? null, created_at: session.created_at, absolute_expires_at: session.absolute_expires_at },
+            session: { id: session.id, service_code: serviceCode, created_at: session.created_at, absolute_expires_at: session.absolute_expires_at },
             superseded_session_ids: superseded.map((s) => s.id),
             account_status: row.status,
           },
