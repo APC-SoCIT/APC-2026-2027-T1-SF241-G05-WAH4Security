@@ -17,12 +17,14 @@ export function activationResult(email: string): 'sent' | 'failed' {
   return e.endsWith('.invalid') || e.includes('bounce') ? 'failed' : 'sent';
 }
 
-export const TEMPLATE_HEADERS = ['Last name', 'First name', 'Middle name', 'Sex', 'Birthday', 'Personal email', 'Number', 'Designation', 'Employer', 'Role'];
+/** Suffix is required (write None when there is none). Employee ID, Preferred name and Employment status are optional (the client has not given the employment status values). */
+export const TEMPLATE_HEADERS = ['Last name', 'First name', 'Middle name', 'Suffix', 'Sex', 'Birthday', 'Personal email', 'Number', 'Designation', 'Employer', 'Employee ID', 'Preferred name', 'Employment status', 'Role'];
+export const SUFFIXES = ['None', 'Jr.', 'Sr.', 'II', 'III', 'IV', 'V'];
 
 /** Roles a Facility Admin can give when onboarding ordinary facility users. */
 export const batchRoles = (group: string) => ROLES.filter((r) => r.id !== 'supervisory' && r.id !== 'administrator' && r.groups.includes(group as 'wah4c'));
 
-export const templateCsv = (): string => `${TEMPLATE_HEADERS.join(',')}\nDela Cruz,Juan,Santos,Male,1990-01-31,juan.delacruz@personal.example,09171234567,Nurse II,Example Employer,Nurse\n`;
+export const templateCsv = (): string => `${TEMPLATE_HEADERS.join(',')}\nDela Cruz,Juan,Santos,None,Male,1990-01-31,juan.delacruz@personal.example,09171234567,Nurse II,Example Employer,,Johnny,,Nurse\n`;
 
 const SAMPLE_VALID = [
   ['Lim', 'Ana', 'Cruz', 'Female', '1990-02-03', 'ana.lim@personal.example', '09171112222', 'Nurse II', 'Example Employer', 'Nurse'],
@@ -35,7 +37,9 @@ const SAMPLE_ERRORS = [
   ['Ong', 'Dina', 'Chua', 'Female', '1993-12-12', 'dina.ong@personal', '09170003333', 'Nurse', 'Example Employer', 'Nurse'],
   ['Ong', 'Dina', 'Chua', 'Female', '1993-12-12', 'beth.torres@personal.example', '09170003333', 'Nurse', 'Example Employer', 'Wizard'],
 ];
-const toCsv = (rows: string[][]) => [TEMPLATE_HEADERS, ...rows].map((r) => r.join(',')).join('\n') + '\n';
+/** The sample rows above hold the original ten columns; this adds Suffix and the three optional columns. */
+const widen = (r: string[]): string[] => [...r.slice(0, 3), 'None', ...r.slice(3, 9), '', '', '', r[9] ?? ''];
+const toCsv = (rows: string[][]) => [TEMPLATE_HEADERS, ...rows.map(widen)].map((r) => r.join(',')).join('\n') + '\n';
 export const SAMPLE_VALID_CSV = toCsv(SAMPLE_VALID);
 export const SAMPLE_ERROR_CSV = toCsv(SAMPLE_ERRORS);
 
@@ -97,7 +101,7 @@ export function validateBatch(csv: string, facilityId: string, users: UserAccoun
   const rows: BatchRowResult[] = table.slice(1).map((cells, i) => {
     const issues: string[] = [];
     const get = (n: string) => col(cells, n);
-    const required = ['Last name', 'First name', 'Middle name', 'Sex', 'Birthday', 'Personal email', 'Number', 'Designation', 'Employer', 'Role'];
+    const required = ['Last name', 'First name', 'Middle name', 'Suffix', 'Sex', 'Birthday', 'Personal email', 'Number', 'Designation', 'Employer', 'Role'];
     for (const r of required) if (get(r) === '') issues.push(`${r} is missing.`);
     const email = get('Personal email');
     if (email !== '' && !/^\S+@\S+\.\S+$/.test(email)) issues.push('The personal email is not a complete address.');
@@ -114,7 +118,7 @@ export function validateBatch(csv: string, facilityId: string, users: UserAccoun
       else match = existing ? 'reuse' : 'new';
     }
     const input: CreateUserInput | null = issues.length > 0 || !role ? null : {
-      lastName: get('Last name'), firstName: get('First name'), middleName: get('Middle name'), sex: get('Sex')[0].toUpperCase() + get('Sex').slice(1).toLowerCase(),
+      lastName: get('Last name'), firstName: get('First name'), middleName: get('Middle name'), suffix: get('Suffix'), preferredName: get('Preferred name'), employeeId: get('Employee ID'), employmentStatus: get('Employment status'), sex: get('Sex')[0].toUpperCase() + get('Sex').slice(1).toLowerCase(),
       birthday: get('Birthday'), email, phone: get('Number'), designation: get('Designation'), employer: get('Employer'),
       region: facility.region, province: facility.province, municipality: facility.city, facilityId, roleId: role.id, dps: true, tac: true,
     };
