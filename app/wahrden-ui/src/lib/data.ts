@@ -153,6 +153,7 @@ export const USERS: UserAccount[] = [
   { id: 'u8', name: 'Dr. Ramon Garcia', email: 'r.garcia@taguig.doh.ph', recoveryEmail: 'ramon.garcia@personal.example', roleIds: ['physician'], facilityId: 'f-taguig', group: 'wah4c', status: 'active', lastActive: ago(3 * HOUR) },
   { id: 'u11', name: 'Nurse Lea Mercado', email: 'lea.mercado@personal.example', recoveryEmail: null, roleIds: ['nurse'], facilityId: 'f-taguig', group: 'wah4c', status: 'pending', activation: 'sent', lastActive: ago(2 * HOUR) },
   { id: 'u12', name: 'Mark Dizon', email: 'mark.dizon@personal.invalid', recoveryEmail: null, roleIds: ['encoder'], facilityId: 'f-marikina', group: 'wah4c', status: 'pending', activation: 'failed', lastActive: ago(1 * DAY) },
+  { id: 'u13', name: 'Admin Elena Ramos', email: 'e.ramos@mmc.gov.ph', recoveryEmail: 'elena.ramos@personal.example', roleIds: ['administrator'], facilityId: 'f-marikina', group: 'wah4c', status: 'active', lastActive: ago(1 * HOUR) },
   { id: 'u9', name: 'Super Administrator', email: 'admin@wah.gov.ph', recoveryEmail: 'admin.recovery@wah.gov.ph', roleIds: ['supervisory'], facilityId: 'f-central', group: 'wah4c', status: 'active', lastActive: ago(1 * MIN) },
   { id: 'u10', name: 'Rafael Mendoza', email: 'r.mendoza@wah.gov.ph', recoveryEmail: 'rafael.m@personal.example', roleIds: ['supervisory'], facilityId: 'f-central', group: 'wah4c', status: 'active', lastActive: ago(3 * HOUR) },
 ];
@@ -229,6 +230,10 @@ export function roleNames(ids: string[]): string {
 export function replaceFacilities(list: Facility[]): void {
   FACILITIES.splice(0, FACILITIES.length, ...list);
 }
+
+/** A fresh copy of the made-up facilities, taken before any real ones replace them. Used by the sample data accounts. */
+const SAMPLE_FACILITIES: Facility[] = structuredClone(FACILITIES);
+export function sampleFacilities(): Facility[] { return structuredClone(SAMPLE_FACILITIES); }
 
 export function upsertFacility(f: Facility): void {
   const i = FACILITIES.findIndex((x) => x.id === f.id);

@@ -3,6 +3,7 @@ import { canOpen, isAdminRole } from '../../lib/access';
 import { Icon, type IconName } from '../../lib/icons';
 import { navigate } from '../../lib/router';
 import { useStore } from '../../lib/store';
+import { Alert } from '../ui/Feedback';
 import { Chip } from '../ui/Chip';
 import { DropdownMenu } from '../ui/Menu';
 import { Avatar } from '../ui/Surface';
@@ -30,7 +31,7 @@ function isActive(path: string, item: NavDef): boolean {
 }
 
 export function AppShell({ path, children }: { path: string; children: ReactNode }) {
-  const { scope, requests, dispatch, me } = useStore();
+  const { scope, requests, dispatch, me, sample } = useStore();
   const [comfortOpen, setComfortOpen] = useState(false);
   const waiting = requests.filter((r) => r.status === 'pending').length;
   const items = NAV.filter((i) => (i.personnelOnly ? !isAdminRole(me.roleIds) : canOpen(i.href, me.roleIds)));
@@ -84,7 +85,10 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
       </aside>
 
       <main id="main" className="wah-shell__main" tabIndex={-1}>
-        <div className="wah-page">{children}</div>
+        <div className="wah-page">
+          {sample && <Alert tone="warning" title="Sample data">Everything here is made up. Nothing is read from or saved to the server. Sign out to return to the real sign-in.</Alert>}
+          {children}
+        </div>
       </main>
 
       <nav className="wah-bottomnav" aria-label="Main">

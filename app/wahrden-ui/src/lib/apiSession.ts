@@ -1,4 +1,4 @@
-import { apiEnabled, listFacilities, listRoles, listUsers, signOut as apiSignOut, type WhoAmI } from './api';
+import { apiEnabled, isSampleMode, listFacilities, listRoles, listUsers, setSampleMode, signOut as apiSignOut, type WhoAmI } from './api';
 import { facilityFromApi, meFromApi, roleIdMap, userFromApi } from './apiMap';
 import { replaceFacilities } from './data';
 import type { Me } from './store';
@@ -24,6 +24,8 @@ export async function loadPortal(who: WhoAmI): Promise<PortalSession> {
 
 /** Ends the session on the server and clears the facility list. */
 export async function endPortalSession(): Promise<void> {
+  // Sample data mode never signed in to the server, so leaving it only switches the portal back to the real sign-in.
+  if (isSampleMode()) { setSampleMode(false); replaceFacilities([]); return; }
   if (!apiEnabled) return;
   await apiSignOut();
   replaceFacilities([]);

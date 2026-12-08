@@ -12,7 +12,17 @@
 declare const __API_URL__: string;
 
 export const API_URL: string = (typeof __API_URL__ === 'string' ? __API_URL__ : '').trim().replace(/\/+$/, '');
-export const apiEnabled: boolean = API_URL !== '';
+/** True when the site was built with an API address. */
+export const apiConfigured: boolean = API_URL !== '';
+/**
+ * True while the portal should talk to the server. It is the same as apiConfigured, except during "sample data" mode: a visitor who picks a
+ * sample account on the sign-in page browses made-up people with no server calls at all. Leaving sample mode (sign out) turns it back on.
+ * It is a live binding, so every screen that reads it sees the change.
+ */
+export let apiEnabled: boolean = apiConfigured;
+let sampleMode = false;
+export function setSampleMode(on: boolean): void { sampleMode = on && apiConfigured; apiEnabled = apiConfigured && !sampleMode; }
+export function isSampleMode(): boolean { return sampleMode; }
 
 const TOKEN_KEY = 'wahrden.session';
 let memoryToken: string | null = null;
