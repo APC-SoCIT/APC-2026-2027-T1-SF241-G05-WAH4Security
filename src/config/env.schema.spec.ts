@@ -39,6 +39,18 @@ describe('loadEnv', () => {
     expect(loadEnv({ ...valid, NODE_ENV: 'test', WAHRDEN_AUTH_STUB: '1' }).WAHRDEN_AUTH_STUB).toBe('1');
   });
 
+  it('defaults CORS to the deployed frontend and accepts https or localhost origins only', () => {
+    expect(loadEnv(valid).CORS_ORIGINS).toEqual(['https://apc-2026-2027-t1-sf241-g05-wah4secu.vercel.app']);
+    expect(loadEnv({ ...valid, CORS_ORIGINS: 'https://a.example/, http://localhost:5173' }).CORS_ORIGINS).toEqual(['https://a.example', 'http://localhost:5173']);
+    expect(() => loadEnv({ ...valid, CORS_ORIGINS: '*' })).toThrow(/CORS_ORIGINS/);
+    expect(() => loadEnv({ ...valid, CORS_ORIGINS: 'http://evil.example' })).toThrow(/CORS_ORIGINS/);
+  });
+
+  it('refuses to turn rate limits off in production', () => {
+    expect(() => loadEnv({ ...valid, NODE_ENV: 'production', RATE_LIMIT_ENABLED: '0' })).toThrow(/RATE_LIMIT_ENABLED/);
+    expect(loadEnv({ ...valid, NODE_ENV: 'test', RATE_LIMIT_ENABLED: '0' }).RATE_LIMIT_ENABLED).toBe('0');
+  });
+
   it('never echoes secret values in the error message', () => {
     const secretUrl = 'not-a-url-but-contains-s3cr3t';
     try {

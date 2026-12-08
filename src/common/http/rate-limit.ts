@@ -1,7 +1,8 @@
-import { CanActivate, ExecutionContext, HttpException, HttpStatus, Injectable, SetMetadata } from '@nestjs/common';
+import { CanActivate, ExecutionContext, HttpException, HttpStatus, Inject, Injectable, SetMetadata } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import type { Request, Response } from 'express';
-import { clientIp } from './caller';
+import { ENV } from '../../config/config.module';
+import type { Env } from '../../config/env.schema';
 
 export const RATE_LIMIT_KEY = 'wahrden:rate-limit';
 export interface RateLimitMeta {
@@ -22,14 +23,19 @@ export const RateLimit = (limit: number, windowSeconds: number) => SetMetadata(R
 export class RateLimitGuard implements CanActivate {
   private readonly hits = new Map<string, { count: number; resetAt: number }>();
 
-  constructor(private readonly reflector: Reflector) {}
+  constructor(
+    private readonly reflector: Reflector,
+    @Inject(ENV) private readonly env: Env,
+  ) {}
 
   canActivate(ctx: ExecutionContext): boolean {
-    if (ctx.getType() !== 'http') return true;
+    if (ctx.getType() !== 'http' || this.env.RATE_LIMIT_ENABLED === '0') return true;
     const meta = this.reflector.getAllAndOverride<RateLimitMeta | undefined>(RATE_LIMIT_KEY, [ctx.getHandler(), ctx.getClass()]);
     if (!meta) return true;
     const req = ctx.switchToHttp().getRequest<Request>();
-    const key = `${req.method} ${req.route?.path ?? req.path} ${clientIp(req) ?? 'unknown'}`;
+    // req.ip honours TRUST_PROXY_HOPS (set in configureApp): the address the last trusted proxy saw,
+    // not a client-supplied X-Forwarded-For entry.
+    const key = `${req.method} ${req.route?.path ?? req.path} ${req.ip ?? 'unknown'}`;
     const now = Date.now();
     if (this.hits.size > 50_000) this.sweep(now);
     const entry = this.hits.get(key);

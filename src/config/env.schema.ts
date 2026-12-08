@@ -30,11 +30,21 @@ export const envSchema = z
         .max(20)
         .default(['https://apc-2026-2027-t1-sf241-g05-wah4secu.vercel.app']),
     ),
+    /**
+     * Reverse proxies in front of the API (Cloudflare, Apache2, or the host's load balancer), so the
+     * rate limiter sees the real client address and not a spoofable X-Forwarded-For entry.
+     */
+    TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(1),
+    /** Per-IP rate limits on sign-in, recovery and activation. Only tests turn them off; never in production. */
+    RATE_LIMIT_ENABLED: z.enum(['0', '1']).default('1'),
     /** Serve the OpenAPI docs at /api/docs. Default: on outside production. */
     API_DOCS: z.enum(['0', '1']).optional(),
   })
   .superRefine((env, ctx) => {
     // CLAUDE.md phases 0-2: the auth stub must never be enabled in production.
+    if (env.NODE_ENV === 'production' && env.RATE_LIMIT_ENABLED === '0') {
+      ctx.addIssue({ code: 'custom', path: ['RATE_LIMIT_ENABLED'], message: 'Rate limits cannot be turned off in production' });
+    }
     if (env.NODE_ENV === 'production' && env.WAHRDEN_AUTH_STUB === '1') {
       ctx.addIssue({
         code: 'custom',

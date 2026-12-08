@@ -37,6 +37,7 @@ export function configureApp(app: INestApplication, env: Env): void {
   (app as NestExpressApplication).useBodyParser('json', { limit: '1mb' });
   // Behind Cloudflare and Apache2: never advertise the framework.
   (app as NestExpressApplication).disable('x-powered-by');
+  (app as NestExpressApplication).set('trust proxy', env.TRUST_PROXY_HOPS);
   app.enableCors({
     origin: env.CORS_ORIGINS,
     credentials: false,
