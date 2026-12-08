@@ -18,6 +18,8 @@ export const PASSWORD = 'correct horse battery staple';
 
 export interface Harness {
   pg: Client;
+  /** The test database's connection URL (for a second app over the same database). */
+  url: string;
   app: INestApplicationContext;
   get<T>(t: Type<T>): T;
   /** Denied/Failure records written straight to the sink. */
@@ -52,6 +54,7 @@ export async function startHarness(extraProviders: { provide: unknown; useValue:
   const app = await moduleRef.init();
   return {
     pg,
+    url: tdb.url,
     app,
     get: (t) => app.get(t),
     direct,

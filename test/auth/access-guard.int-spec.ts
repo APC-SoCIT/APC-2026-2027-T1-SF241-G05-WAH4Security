@@ -124,7 +124,7 @@ describe('AccessGuard (integration)', () => {
     ])('refuses a %s token with 401 and audits it', async (_label, token, raw, reason) => {
       const res = await get('anyone', token, raw);
       expect(res.status).toBe(401);
-      expect(await res.json()).toEqual({ error: 'Unauthenticated' });
+      expect(await res.json()).toEqual({ error: 'Unauthenticated', reason });
       expect(lastAudit()).toMatchObject({ use_case_code: 'UC-ASS-01', outcome: 'Denied', reason, target: { type: 'endpoint', path: '/probe/anyone' } });
     });
 
