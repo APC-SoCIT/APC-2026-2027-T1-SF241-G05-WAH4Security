@@ -27,7 +27,7 @@ All times are Philippine time (PHT, UTC+8).
 | Database | PostgreSQL 18 (hosted development database; the production database has not been touched) |
 | Database structure | 27 tables, created through 12 versioned migrations |
 | Passwords and secrets | Hashed with argon2id. Session tokens and one-time codes are stored only as hashes and never logged. |
-| Audit trail | Every action is recorded. MongoDB, the planned long-term audit store, is not connected yet (section 5). |
+| Audit trail | Every action is recorded in MongoDB Atlas (append-only app user). Successful changes pass through a PostgreSQL outbox first, so none are lost while MongoDB is unreachable. |
 
 ## 3. What has been built
 
