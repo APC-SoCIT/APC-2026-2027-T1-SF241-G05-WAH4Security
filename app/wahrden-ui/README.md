@@ -34,7 +34,8 @@ With the URL set:
 - Sign-in goes to `POST /auth/sessions`. The token is kept in `sessionStorage` and sent as `Authorization: Bearer <token>`. A page reload keeps the person signed in while the server still accepts the token. Sign-out calls `DELETE /auth/sessions/current`. A `401` sends the person to the sign-in page.
 - The lockout comes from the server (`AccountLocked` with `retryAfterSeconds`), not from the browser.
 - `GET /auth/me` decides the role and scope. Administrators then load facilities, roles and people (`/facilities`, `/roles`, `/users`).
-- Not connected yet, so these screens are empty in API mode: modules, requests (approvals), sessions, audit log, reports. The create, edit and approve actions still change only the browser's copy. Password reset is off in this mode, and the demo buttons become sample-data buttons.
+- **Sessions** (`GET /sessions`, `POST /sessions/{id}/terminate`) and the **Audit log** (`GET /audit`, last 7 days, up to 600 records) are read from the server when the page opens and on Refresh. A Super Admin can end a session. The server also lists sessions for a Facility Admin, but the portal shows the End button to a Super Admin only.
+- Not connected yet, so these screens are empty in API mode: modules, requests (approvals), reports. The create, edit and approve actions still change only the browser's copy. Password reset is off in this mode, and the demo buttons become sample-data buttons.
 - The backend must allow this site's address in its `CORS_ORIGINS` (add `http://localhost:5173` for local work).
 
 The client is `src/lib/api.ts`, the shape mapping is in `src/lib/apiMap.ts`, and `src/lib/apiSession.ts` loads everything after sign-in.

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Button } from '../components/ui/Button';
 import { AuditEventRow, SessionRow } from '../components/kit/Cards';
 import { ScopeSwitcher, scopeLabel } from '../components/kit/ScopeSwitcher';
 import { Alert, EmptyState } from '../components/ui/Feedback';
@@ -6,10 +7,12 @@ import { TextInput } from '../components/ui/Form';
 import { FilterPill, Subnav } from '../components/ui/Nav';
 import { ListRow, PageHeader, SectionCard, StatTile } from '../components/ui/Surface';
 import { useCan } from '../lib/access';
+import { ApiError, apiEnabled, describeError, terminateSession } from '../lib/api';
+import { useActivity } from '../lib/useActivity';
 import { plural } from '../lib/format';
 import { inScope, useStore } from '../lib/store';
 import { useToast } from '../lib/toast';
-import type { AuditSeverity } from '../lib/types';
+import type { AuditSeverity, SessionEntry } from '../lib/types';
 
 export const MORE_TABS = [
   { href: '/sessions', label: 'Sessions' },
@@ -52,7 +55,25 @@ export function Sessions() {
   const { scope, sessions, dispatch } = useStore();
   const can = useCan();
   const toast = useToast();
+  const { reload, loading } = useActivity();
   const list = inScope(sessions, scope);
+  const end = async (s: SessionEntry) => {
+    if (!apiEnabled) { dispatch({ type: 'endSession', id: s.id }); toast.show('success', 'Session ended', `${s.person} was signed out of ${s.device}.`); return; }
+    try {
+      await terminateSession(s.id);
+      await reload();
+      toast.show('success', 'Session ended', `${s.person} was signed out of ${s.device}.`);
+    } catch (e) {
+      const why = e instanceof ApiError ? e.reason ?? e.code : '';
+      const text = why === 'SessionAlreadyEnded' ? 'That session has already ended.'
+        : why === 'SessionNotFound' ? 'That session is no longer there.'
+        : why === 'TargetIsAdministrator' ? 'Only a Super Admin can end an administrator\'s session.'
+        : why === 'UseSignOutForOwnSession' ? 'Use Sign out to end your own session.'
+        : describeError(e);
+      toast.show('danger', 'Session not ended', text);
+      void reload();
+    }
+  };
   const active = list.filter((s) => s.status === 'active');
   const facilities = new Set(active.map((s) => s.facility)).size;
   const devices = new Set(active.map((s) => `${s.device} ${s.browser}`)).size;
@@ -66,10 +87,11 @@ export function Sessions() {
         <StatTile icon="facility" value={String(facilities)} label="Facilities signed in" />
         <StatTile icon="person" value={String(devices)} label="Devices and browsers" />
       </div>
-      {list.length === 0 ? <EmptyState title="Nobody is signed in">Sessions will appear here when people sign in.</EmptyState> : (
+      {apiEnabled ? <div><Button size="compact" icon="refresh" disabled={loading} onClick={() => { void reload(true); }}>{loading ? 'Refreshing...' : 'Refresh'}</Button></div> : null}
+      {list.length === 0 ? <EmptyState title={loading ? 'Loading sessions' : 'Nobody is signed in'}>{loading ? 'Reading the latest sessions from the server.' : 'Sessions will appear here when people sign in.'}</EmptyState> : (
         <div className="wah-grid wah-grid--cards">
           {[...list].sort((a, b) => b.lastActiveAt.localeCompare(a.lastActiveAt)).map((s) => (
-            <SessionRow key={s.id} session={s} onEnd={can.central ? (id) => { dispatch({ type: 'endSession', id }); toast.show('success', 'Session ended', `${s.person} was signed out of ${s.device}.`); } : undefined} />
+            <SessionRow key={s.id} session={s} onEnd={can.central ? () => { void end(s); } : undefined} />
           ))}
         </div>
       )}
@@ -81,6 +103,7 @@ const SEVERITIES: ('all' | AuditSeverity)[] = ['all', 'critical', 'high', 'mediu
 
 export function AuditLog() {
   const { scope, audit } = useStore();
+  const { reload, loading } = useActivity();
   const [result, setResult] = useState<'all' | 'success' | 'denied' | 'failure'>('all');
   const [severity, setSeverity] = useState<'all' | AuditSeverity>('all');
   const [query, setQuery] = useState('');
@@ -114,8 +137,9 @@ export function AuditLog() {
         <FilterPill selected={result === 'denied'} onToggle={() => setResult('denied')}>Denied</FilterPill>
         <FilterPill selected={result === 'failure'} onToggle={() => setResult('failure')}>Failure</FilterPill>
       </div>
-      <p className="wah-caption" aria-live="polite">{plural(list.length, 'event', 'events')}. The log is read-only: events cannot be edited or removed.</p>
-      {list.length === 0 ? <EmptyState title="Nothing to show">No events match these filters.</EmptyState> : (
+      {apiEnabled ? <div><Button size="compact" icon="refresh" disabled={loading} onClick={() => { void reload(true); }}>{loading ? 'Refreshing...' : 'Refresh'}</Button></div> : null}
+      <p className="wah-caption" aria-live="polite">{plural(list.length, 'event', 'events')}. The log is read-only: events cannot be edited or removed.{apiEnabled ? ' Showing the last 7 days, newest first.' : ''}</p>
+      {list.length === 0 ? <EmptyState title={loading ? 'Loading the audit log' : 'Nothing to show'}>{loading ? 'Reading the latest records from the server.' : 'No events match these filters.'}</EmptyState> : (
         <div className="wah-stack wah-stack--tight">{list.map((a) => <AuditEventRow key={a.id} event={a} />)}</div>
       )}
     </>

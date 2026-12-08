@@ -27,7 +27,8 @@ interface State {
 }
 
 type Action =
-  | { type: 'signIn'; scope: Scope; me: Me; users?: UserAccount[] }
+  | { type: 'signIn'; scope: Scope; me: Me; users?: UserAccount[]; sessions?: SessionEntry[] | null; audit?: AuditEvent[] | null }
+  | { type: 'loadActivity'; sessions: SessionEntry[] | null; audit: AuditEvent[] | null }
   | { type: 'signInSample'; scope: Scope; me: Me }
   | { type: 'loadUsers'; users: UserAccount[] }
   | { type: 'signOut' }
@@ -116,7 +117,7 @@ export const FACILITY_FIELDS: [keyof Facility, string][] = [
 function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'signIn':
-      return { ...state, signedIn: true, me: action.me, scope: action.scope, users: action.users ?? state.users, facilityRev: state.facilityRev + 1, lastUpdated: new Date().toISOString() };
+      return { ...state, signedIn: true, me: action.me, scope: action.scope, users: action.users ?? state.users, sessions: action.sessions ?? state.sessions, audit: action.audit ?? state.audit, facilityRev: state.facilityRev + 1, lastUpdated: new Date().toISOString() };
     case 'signInSample':
       // Sample data: made-up people, requests, sessions and audit entries. Nothing is read from or sent to the server.
       return {
@@ -124,6 +125,8 @@ function reducer(state: State, action: Action): State {
         users: USERS, modules: MODULES, requests: REQUESTS, sessions: SESSIONS, audit: AUDIT,
         facilityRev: state.facilityRev + 1, lastUpdated: new Date().toISOString(),
       };
+    case 'loadActivity':
+      return { ...state, sessions: action.sessions ?? state.sessions, audit: action.audit ?? state.audit, lastUpdated: new Date().toISOString() };
     case 'loadUsers':
       return { ...state, users: action.users, facilityRev: state.facilityRev + 1, lastUpdated: new Date().toISOString() };
     case 'signOut':
