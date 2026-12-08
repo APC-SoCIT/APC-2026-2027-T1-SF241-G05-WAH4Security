@@ -35,9 +35,12 @@ export function Dashboard() {
   const failedModules = scopedModules.filter((m) => m.state === 'config-failed');
   const recent = [...inScope(audit, scope)].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 4);
 
-  const registered = FACILITIES.filter((f) => f.id !== 'f-central');
+  // Everything on this page follows the scope: a Facility Admin sees only their own system (WAHgyu or WAHter), never the whole of WAH.
+  const registered = FACILITIES.filter((f) => f.id !== 'f-central' && (scope === 'all' || f.group === scope));
   const activeFacilities = registered.filter((f) => f.active).length;
-  const withRecovery = users.filter((u) => u.recoveryEmail !== null).length;
+  const myUsers = users.filter((u) => scope === 'all' || u.group === scope);
+  const withRecovery = myUsers.filter((u) => u.recoveryEmail !== null).length;
+  const where = scope === 'all' ? 'across WAH' : 'in your system';
   const usage = modules.map((m) => ({ label: m.name, value: Math.round((m.facilities / Math.max(1, registered.length)) * 100) }));
 
   return (
@@ -71,10 +74,10 @@ export function Dashboard() {
         <StatTile icon="approvals" value={String(pending.length)} label="Waiting for approval" href={can.link('/approvals')} />
         <StatTile icon="person" value={String(activeSessions.length)} label="People signed in now" href="/sessions" />
         <StatTile icon="lock" value={String(denied.length)} label="Denied attempts" href="/audit" />
-        <StatTile icon="modules" value={`${modulesOn} of ${scopedModules.length}`} label="Modules turned on" href={can.link('/modules')} />
-        <StatTile icon="facility" value={`${activeFacilities} of ${registered.length}`} label="Facilities active" href="/access/facilities" />
-        <StatTile icon="people" value={String(users.length)} label="Accounts across WAH" href="/access/users" />
-        <StatTile icon="success" value={`${withRecovery} of ${users.length}`} label="Accounts with a recovery email" href="/access/users" />
+        {can.central ? <StatTile icon="modules" value={`${modulesOn} of ${scopedModules.length}`} label="Modules turned on" href={can.link('/modules')} /> : null}
+        <StatTile icon="facility" value={`${activeFacilities} of ${registered.length}`} label={`Facilities active ${where}`} href="/access/facilities" />
+        <StatTile icon="people" value={String(myUsers.length)} label={`Accounts ${where}`} href="/access/users" />
+        <StatTile icon="success" value={`${withRecovery} of ${myUsers.length}`} label="Accounts with a recovery email" href="/access/users" />
       </div>
 
       <div className="wah-grid wah-grid--two">
@@ -107,8 +110,8 @@ export function Dashboard() {
       </div>
 
       <div className="wah-grid wah-grid--two">
-        <SectionCard title="Module availability" description="Share of facilities that have each module." headingId="usage"><MeterList items={usage} /></SectionCard>
-        <ChartCard title="Facility growth" description="Facilities registered by month. Sample figures." data={GROWTH} tableLabel="Facilities by month" labelHead="Month" valueHead="Facilities" />
+        {can.central ? <SectionCard title="Module availability" description="Share of facilities that have each module." headingId="usage"><MeterList items={usage} /></SectionCard> : null}
+        {can.central ? <ChartCard title="Facility growth" description="Facilities registered by month. Sample figures." data={GROWTH} tableLabel="Facilities by month" labelHead="Month" valueHead="Facilities" /> : null}
       </div>
 
       <SectionCard title="Systems" description="Facilities and people in WAHgyu and WAHter." flush headingId="groups">
