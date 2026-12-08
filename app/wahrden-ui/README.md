@@ -41,7 +41,7 @@ The client is `src/lib/api.ts`, the shape mapping is in `src/lib/apiMap.ts`, and
 
 ### Sample data accounts
 
-When the site is connected to the API, the sign-in page also shows three **sample data** buttons (Super Admin, Facility Admin Hospital, Facility Admin Clinic). They open the portal on made-up people and facilities. No call is made to the server, nothing is saved, and a yellow "Sample data" banner stays on every page. Signing out returns to the real sign-in. Remove the buttons before handover if the client does not want them.
+When the site is connected to the API, the sign-in page also shows two **sample data** buttons (Super Admin and Facility Admin). They open the portal on made-up people and facilities. No call is made to the server, nothing is saved, and a yellow "Sample data" banner stays on every page. Signing out returns to the real sign-in. Remove the buttons before handover if the client does not want them.
 
 ## Screens
 

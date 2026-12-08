@@ -199,8 +199,7 @@ export function Login() {
             <h2 id="demo-title" className="wah-caption">{apiEnabled ? 'Sample data: made-up people, no server, nothing is saved' : 'Prototype demo access (remove before handover)'}</h2>
             <div className="wah-pills">
               <Button disabled={loading !== null} onClick={() => demo('u9')}>View as Super Admin</Button>
-              <Button disabled={loading !== null} onClick={() => demo('u4')}>View as Facility Admin (Hospital)</Button>
-              <Button disabled={loading !== null} onClick={() => demo('u13')}>View as Facility Admin (Clinic)</Button>
+              <Button disabled={loading !== null} onClick={() => demo('u4')}>View as Facility Admin</Button>
             </div>
           </section>
         </div>
