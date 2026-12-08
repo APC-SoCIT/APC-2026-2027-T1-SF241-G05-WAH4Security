@@ -188,10 +188,10 @@ export function Login() {
           <section aria-labelledby="demo-title" className="wah-stack wah-stack--tight">
             <h2 id="demo-title" className="wah-caption">{apiEnabled ? 'Sample data: made-up people, no server, nothing is saved' : 'Prototype demo access (remove before handover)'}</h2>
             <div className="wah-pills">
-              <Button size="compact" disabled={loading !== null} onClick={() => demo('u9')}>Super Admin</Button>
-              <Button size="compact" disabled={loading !== null} onClick={() => demo('u4')}>Facility Admin (Hospital)</Button>
-              <Button size="compact" disabled={loading !== null} onClick={() => demo('u13')}>Facility Admin (Clinic)</Button>
-              <Button size="compact" disabled={loading !== null} onClick={() => demo('u1')}>Personnel</Button>
+              <Button disabled={loading !== null} onClick={() => demo('u9')}>View as Super Admin</Button>
+              <Button disabled={loading !== null} onClick={() => demo('u4')}>View as Facility Admin (Hospital)</Button>
+              <Button disabled={loading !== null} onClick={() => demo('u13')}>View as Facility Admin (Clinic)</Button>
+              <Button disabled={loading !== null} onClick={() => demo('u1')}>View as Personnel</Button>
             </div>
           </section>
         </div>
