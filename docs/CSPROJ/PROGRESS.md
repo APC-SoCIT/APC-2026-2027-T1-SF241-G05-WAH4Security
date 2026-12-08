@@ -181,6 +181,12 @@ Last full run: 8 December 2026, 11:45 PHT.
 
 Most recent first.
 
+### 9 December 2026: presentation data
+
+| Time (PHT) | Completed |
+|---|---|
+| 00:36 | Sample data for the client presentation, development database only (`pnpm db:seed:presentation`): roles from the client's list (Super Admin, Facility Admin, Physician, Nurse, Dentist, Medical Technologist, Pharmacy, Encoder, Medical Health Officer), 23 permissions over the 15 WAH4C modules, module states and grantable lists at 4 sample facilities, and 17 sample employees (`@wah.admin.com`, fictional) in every account status. The Super Admin, the Facility Admins, the shared demo password and the sample requests come from a separate command the owner runs (`pnpm db:seed:presentation-admins`, password from `PRESENTATION_PASSWORD`). Both steps tested, including an employee signing in and seeing their role and permissions |
+
 ### 8 December 2026: HTTP API
 
 | Time (PHT) | Completed |
