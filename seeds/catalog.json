@@ -1,9 +1,94 @@
 {
-  "$comment": "Participating services and their modules (C7: seed/ops only, no portal endpoint). Names follow the revised UCDs where known; WAH4PCE's name is open (C3), so its code stands in. The module list is still to be confirmed by the lead developers.",
+  "$comment": "Participating services and their modules (C7: seed/ops only, no portal endpoint). Names follow the revised UCDs where known; WAH4PCE's name is open (C3), so its code stands in. Modules: the WAH4C module list from the other groups, confirmed by the project owner on 8 Dec 2026 (only WAH modules are governed for now).",
   "services": [
-    { "code": "WAH4C", "name": "WAH4Clinic" },
-    { "code": "WAH4H", "name": "WAH4H" },
-    { "code": "WAH4PCE", "name": "WAH4PCE" }
+    {
+      "code": "WAH4C",
+      "name": "WAH4Clinic"
+    },
+    {
+      "code": "WAH4H",
+      "name": "WAH4H"
+    },
+    {
+      "code": "WAH4PCE",
+      "name": "WAH4PCE"
+    }
   ],
-  "modules": []
+  "modules": [
+    {
+      "code": "appointments",
+      "name": "Appointments",
+      "service": "WAH4C"
+    },
+    {
+      "code": "dental-consultation",
+      "name": "Dental Consultation",
+      "service": "WAH4C"
+    },
+    {
+      "code": "facility-settings",
+      "name": "Facility Settings",
+      "service": "WAH4C"
+    },
+    {
+      "code": "general-consultation",
+      "name": "General Consultation",
+      "service": "WAH4C"
+    },
+    {
+      "code": "laboratory",
+      "name": "Laboratory",
+      "service": "WAH4C"
+    },
+    {
+      "code": "patient",
+      "name": "Patient",
+      "service": "WAH4C"
+    },
+    {
+      "code": "pharmacy",
+      "name": "Pharmacy",
+      "service": "WAH4C"
+    },
+    {
+      "code": "philhealth",
+      "name": "PhilHealth",
+      "service": "WAH4C"
+    },
+    {
+      "code": "portal",
+      "name": "Portal",
+      "service": "WAH4C"
+    },
+    {
+      "code": "prescriptions",
+      "name": "Prescriptions",
+      "service": "WAH4C"
+    },
+    {
+      "code": "profile",
+      "name": "Profile",
+      "service": "WAH4C"
+    },
+    {
+      "code": "record-access",
+      "name": "Record Access",
+      "service": "WAH4C"
+    },
+    {
+      "code": "reference",
+      "name": "Reference",
+      "service": "WAH4C"
+    },
+    {
+      "code": "referrals",
+      "name": "Referrals",
+      "service": "WAH4C"
+    },
+    {
+      "code": "ai",
+      "name": "AI",
+      "service": "WAH4C"
+    }
+  ]
 }
