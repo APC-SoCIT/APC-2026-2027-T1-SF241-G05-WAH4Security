@@ -6,9 +6,9 @@ import { Chip } from '../components/ui/Chip';
 import { Dialog } from '../components/ui/Dialog';
 import { TextInput } from '../components/ui/Form';
 import { isAdminRole, isCentral } from '../lib/access';
-import { ApiError, apiEnabled, describeError, setToken, signIn, whoAmI } from '../lib/api';
+import { ApiError, apiEnabled, describeError, setSampleMode, setToken, signIn, whoAmI } from '../lib/api';
 import { loadPortal } from '../lib/apiSession';
-import { USERS, roleNames } from '../lib/data';
+import { USERS, replaceFacilities, roleNames, sampleFacilities } from '../lib/data';
 import { navigate } from '../lib/router';
 import { DEFAULT_ME, useStore, type Me } from '../lib/store';
 import { useToast } from '../lib/toast';
@@ -109,17 +109,22 @@ export function Login() {
     } finally { setLoading(null); }
   };
 
-  const finish = (user: UserAccount | null) => {
+  const finish = (user: UserAccount | null, sample = false) => {
     const central = user ? isCentral(user.roleIds) : false;
     const me: Me = user
       ? { name: user.name, role: roleNames(user.roleIds), roleIds: user.roleIds, email: user.email, canSwitchScope: central }
       : { ...DEFAULT_ME, name: email.trim() || 'Healthcare personnel', role: 'Personnel', roleIds: ['physician'], email: email.trim(), canSwitchScope: false };
     const scope: Scope = central ? 'all' : user?.group ?? 'wah4h';
-    dispatch({ type: 'signIn', scope, me });
+    dispatch(sample ? { type: 'signInSample', scope, me } : { type: 'signIn', scope, me });
     navigate(user && isAdminRole(user.roleIds) ? '/' : '/portal');
   };
 
-  const demo = (id: string) => later(id, () => finish(USERS.find((u) => u.id === id) ?? null));
+  /** Sample accounts: made-up people. With the server connected this switches the portal to sample mode, so nothing is read from or sent to the server. */
+  const demo = (id: string) => later(id, () => {
+    const sample = apiEnabled;
+    if (sample) { setSampleMode(true); replaceFacilities(sampleFacilities()); }
+    finish(USERS.find((u) => u.id === id) ?? null, sample);
+  });
 
   const sendReset = () => {
     if (resetEmail.trim() === '') { setResetError('Enter the email you use to sign in.'); return; }
@@ -180,14 +185,15 @@ export function Login() {
             </form>
 
 
-          {!apiEnabled && <section aria-labelledby="demo-title" className="wah-stack wah-stack--tight">
-            <h2 id="demo-title" className="wah-caption">Prototype demo access (remove before handover)</h2>
+          <section aria-labelledby="demo-title" className="wah-stack wah-stack--tight">
+            <h2 id="demo-title" className="wah-caption">{apiEnabled ? 'Sample data: made-up people, no server, nothing is saved' : 'Prototype demo access (remove before handover)'}</h2>
             <div className="wah-pills">
               <Button size="compact" disabled={loading !== null} onClick={() => demo('u9')}>Super Admin</Button>
-              <Button size="compact" disabled={loading !== null} onClick={() => demo('u4')}>Facility Admin</Button>
+              <Button size="compact" disabled={loading !== null} onClick={() => demo('u4')}>Facility Admin (Hospital)</Button>
+              <Button size="compact" disabled={loading !== null} onClick={() => demo('u13')}>Facility Admin (Clinic)</Button>
               <Button size="compact" disabled={loading !== null} onClick={() => demo('u1')}>Personnel</Button>
             </div>
-          </section>}
+          </section>
         </div>
       </main>
 

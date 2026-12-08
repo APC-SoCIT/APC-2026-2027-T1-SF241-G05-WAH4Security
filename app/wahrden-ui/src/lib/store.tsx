@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useReducer, type ReactNode } from 'react';
-import { apiEnabled } from './api';
+import { apiConfigured } from './api';
 import { AUDIT, FACILITIES, MODULES, TYPE_MODULES, upsertFacility, REQUESTS, SESSIONS, USERS, ago, facilityName, roleNames } from './data';
 import { activationResult, hasAccessAt } from './onboarding';
 import type {
@@ -11,6 +11,8 @@ export interface Me { name: string; role: string; roleIds: string[]; email: stri
 export const DEFAULT_ME: Me = { name: 'Super Administrator', role: 'Super Admin', roleIds: ['supervisory'], email: 'admin@wah.gov.ph', canSwitchScope: true };
 
 interface State {
+  /** True while browsing made-up sample data instead of the server (chosen on the sign-in page). */
+  sample: boolean;
   signedIn: boolean;
   me: Me;
   scope: Scope;
@@ -26,6 +28,7 @@ interface State {
 
 type Action =
   | { type: 'signIn'; scope: Scope; me: Me; users?: UserAccount[] }
+  | { type: 'signInSample'; scope: Scope; me: Me }
   | { type: 'loadUsers'; users: UserAccount[] }
   | { type: 'signOut' }
   | { type: 'setScope'; scope: Scope }
@@ -47,15 +50,16 @@ type Action =
 
 const initial: State = {
   signedIn: false,
+  sample: false,
   me: DEFAULT_ME,
   scope: 'all',
   // With the API connected, the lists start empty and are filled from the server after sign-in. Modules, requests, sessions and
   // the audit log are not connected yet, so they stay empty rather than show prototype records beside real people.
-  users: apiEnabled ? [] : USERS,
-  modules: apiEnabled ? [] : MODULES,
-  requests: apiEnabled ? [] : REQUESTS,
-  sessions: apiEnabled ? [] : SESSIONS,
-  audit: apiEnabled ? [] : AUDIT,
+  users: apiConfigured ? [] : USERS,
+  modules: apiConfigured ? [] : MODULES,
+  requests: apiConfigured ? [] : REQUESTS,
+  sessions: apiConfigured ? [] : SESSIONS,
+  audit: apiConfigured ? [] : AUDIT,
   lastUpdated: ago(0),
   facilityRev: 0,
 };
@@ -113,10 +117,17 @@ function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'signIn':
       return { ...state, signedIn: true, me: action.me, scope: action.scope, users: action.users ?? state.users, facilityRev: state.facilityRev + 1, lastUpdated: new Date().toISOString() };
+    case 'signInSample':
+      // Sample data: made-up people, requests, sessions and audit entries. Nothing is read from or sent to the server.
+      return {
+        ...state, signedIn: true, me: action.me, scope: action.scope, sample: true,
+        users: USERS, modules: MODULES, requests: REQUESTS, sessions: SESSIONS, audit: AUDIT,
+        facilityRev: state.facilityRev + 1, lastUpdated: new Date().toISOString(),
+      };
     case 'loadUsers':
       return { ...state, users: action.users, facilityRev: state.facilityRev + 1, lastUpdated: new Date().toISOString() };
     case 'signOut':
-      return apiEnabled ? { ...initial, facilityRev: state.facilityRev + 1 } : { ...state, signedIn: false };
+      return apiConfigured ? { ...initial, facilityRev: state.facilityRev + 1 } : { ...state, signedIn: false };
     case 'setScope':
       return { ...state, scope: action.scope };
     case 'refresh':
