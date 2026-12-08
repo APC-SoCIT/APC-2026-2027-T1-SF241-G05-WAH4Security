@@ -84,11 +84,13 @@ Design method: COMET, documented with UML 2.5 and the C4 model.
 | 8 | **Permission exceptions use explicit `Grant` / `Revoke` overrides** per facility assignment. | Revoke removes a permission a role would otherwise give. |
 | 9 | **Request reviews end in `Approved`, `ModifiedApproved` or `Rejected`.** | `ModifiedApproved` keeps the original requested items alongside the reviewer's changes. Fulfilment is separate (rule 2). |
 | 10 | **Accounts go `Inactive` after 51 consecutive days** without a successful login. | Done by a daily scheduled job. |
-| 11 | **Lockout: 5 failed sign-in attempts → 15-minute lockout**, cleared automatically. | No manual unlock needed. |
+| 11 | **Lockout: 3 failed sign-in attempts → 1-minute lockout, doubling for each further lock (capped at 24 hours)**, cleared automatically. | No manual unlock needed. Replaced the SRS's 5 tries / 15 minutes on 8 Dec 2026 (frontend portal rules; interim, pending lead-developer confirmation). |
 | 12 | **The ERD in this repository is the schema reference.** | Table names in this file come from the SRS and are working names; follow the ERD where they differ, and ask if unsure. |
 | 13 | **The revised UCDs (`Revised_UCDs.zip`) define the modules, actors and use cases.** | They outrank the SRS (see "Order of authority"), but not decision 14. |
 | 14 | **Facility Administrators can onboard users and grant access directly, within an allowlist.** Client decision, relayed 3 Dec 2026. | They can add new users to the modules at their own facility and grant roles and permissions, but only those the WAH Central Administrator ("Super Administrator") has allowed. They cannot create or edit roles or permissions. This overrides the UCDs' actor for UC-IAL-01 and UC-AGA-02 (conflict C10). Details still open (section 8). |
-| 15 | **The WAHrden portal is for administrators only.** Project owner's decision, 9 Dec 2026 (interim, until the lead developers confirm). | Only a WAH Central Administrator or a Facility Administrator (at an active facility) gets a portal session. Other WAH Service Users stay in the database but are refused at portal sign-in (403 `NoPortalAccess`, only after a correct password, not counted toward lockout) and on every portal endpoint; admin status is re-checked on every request. They still sign in through WAH4C / WAH4H / WAH4PCE: the app calls UC-ASS-03 with its own service credentials, so UC-AGA-07 keeps working. Activation and account recovery (UC-ASS-02) stay open to everyone; UC-ASS-01 (change password while signed in) is portal-only, so staff use recovery. |
+| 15 | **The WAHrden portal is for administrators only.** Project owner's decision, 9 Dec 2026 (interim, pending lead-developer confirmation; conflict C11). | Only a WAH Central Administrator or a Facility Administrator (at an active facility) gets a portal session. Other WAH Service Users stay in the database but are refused at portal sign-in (403 `NoPortalAccess`, only after a correct password, not counted toward lockout) and on every portal endpoint; admin status is re-checked on every request. They still sign in through WAH4C / WAH4H / WAH4PCE: the app calls UC-ASS-03 with its own service credentials, so UC-AGA-07 keeps working. Activation and account recovery (UC-ASS-02) stay open to everyone; UC-ASS-01 (change password while signed in) is portal-only, so staff use recovery. |
+| 16 | **Frontend portal rules**, adopted 7–8 Dec 2026 (interim, pending lead-developer confirmation; conflict C12). | New accounts start `PendingActivation` and set their first password through a single-use 72-hour activation link. More than one Facility Administrator per facility is allowed. Facility Administrators may also remove roles and add `Revoke` overrides at their facility (at least one role stays), change the account status of people at their facility, see people across their WAH group, see their own facility's audit log, and see and end sessions in their WAH group. Requesters may cancel a `Pending` request. Modules can be switched for all facilities at once. "Super Admin" and "Facility Admin" exist as roles for display, but authority still comes only from `administrative_assignments`. |
+| 17 | **Settled 4 Dec 2026 by the project owner** (interim, pending lead-developer confirmation). | The permit decision is **`Authorized`** (C1). "Super Administrator" = WAH Central Administrator. The grantable allowlist is per facility. |
 
 ---
 
@@ -139,7 +141,7 @@ The revised use-case diagrams come from `Revised_UCDs.zip`. Extract it into `doc
 
 What the diagrams state explicitly:
 
-- External WAH services interact with **Modules 1 and 3 only**: UC-IAL-03 (as supporting actors) and UC-AGA-07.
+- External WAH services interact with **Modules 1 and 3 only**: UC-IAL-03 (as supporting actors) and UC-AGA-07. Interim exception (decision 15): a WAH app also calls UC-ASS-03 (Module 2) with its own service credentials to sign its user in.
 - Role/permission configuration (UC-AGA-01) and user-access assignment (UC-AGA-02) are separate responsibilities.
 - Request submission and review are separate actor goals. Approval does not create an account or execute an access assignment.
 - Direct module configuration (UC-FMG-03) is separate from the request/review flow. Submitting a request does not change module availability.
@@ -162,9 +164,11 @@ Each conflict lists what the SRS (retained sections) says, what the revised UCDs
 | C5 | **Granting admin scopes** | 2.2: Central and Facility administrative scopes (`administrative_assignments`) are managed alongside facility onboarding (UC-FMG-01 to 02). | FA has only UC-FMG-01 Onboard and UC-FMG-02 Update. **No use case creates or removes an admin scope**, though UC-AGA-03, UC-AGA-05 and UC-FMG-04 require the Facility Administrator to hold one. | Build the `administrative_assignments` model and service. Expose no portal endpoint for it until a use case is approved; manage scopes through a seed/ops script only. Ask which use case should own it. |
 | C6 | **Editing identities and linking app accounts** | 1.1, 2.2: UC-IAL-01 "provisions **and updates**" identities, professional profiles, recovery channels and **external app account associations** (linking to WAH4C/WAH4H/WAH4PCE accounts). | UC-IAL-01 is **"Create User Account"** only. No use case updates an identity after creation or links/unlinks an app account. | Implement those fields as part of account creation (UC-IAL-01). Do not build later editing or linking/unlinking endpoints until the lead developers assign them to a use case. |
 | C7 | **Registering services, modules and service credentials** | 2.1: participating services authenticate with `service_api_credentials`; modules belong to services. | **No use case** registers a participating service, registers a module, or issues/rotates service credentials. | Manage participating services, modules and service credentials through seed data and an ops-only script. Expose no portal endpoint for them. Ask which use case should own them. |
-| C8 | **Who can see audit logs and reports** | 2.1: "Administrative Portal Users (WAH Central Administrators and Facility Administrators)" … inspect audit logs and generate reports. | OSO (UC-OSO-01, UC-OSO-02) has **only the WAH Central Administrator**. The Facility Administrator is linked to Modules 3 and 4 only. | Restrict all OSO endpoints to Central Administrators. Facility Administrators get no audit, monitoring or report endpoints. |
+| C8 | **Who can see audit logs and reports** | 2.1: "Administrative Portal Users (WAH Central Administrators and Facility Administrators)" … inspect audit logs and generate reports. | OSO (UC-OSO-01, UC-OSO-02) has **only the WAH Central Administrator**. The Facility Administrator is linked to Modules 3 and 4 only. | Restrict all OSO endpoints to Central Administrators, except that Facility Administrators may read their own facility's audit log (decision 16, interim). They get no monitoring or report endpoints. |
 | C9 | **Automatic inactivity actor** | 2.2: a daily System scheduler moves accounts to `Inactive` after 51 days (UC-IAL-02). | UC-IAL-02 shows only the WAH Central Administrator; no system actor. | Implement the daily job as an automated path of UC-IAL-02, audited with actor type `System`. No question needed unless the lead developers object. |
-| C10 | **Facility Administrators granting access directly** (client decision 14) | 2.2: Facility Administrators only *submit* onboarding and access-change requests (UC-AGA-03, UC-AGA-05); a WAH Central Administrator fulfils them. | UC-IAL-01 and UC-AGA-02 have **only the WAH Central Administrator**. The Facility Administrator is linked to the request use cases only. | Follow decision 14: Facility Administrators may perform UC-IAL-01 and UC-AGA-02 at their own facility, within the allowlist (section 7). Keep UC-AGA-03 and UC-AGA-05 for anything outside the allowlist. The UCDs and the SRS need updating to match. |
+| C10 | **Facility Administrators granting access directly** (client decision 14) | 2.2: Facility Administrators only *submit* onboarding and access-change requests (UC-AGA-03, UC-AGA-05); a WAH Central Administrator fulfils them. | UC-IAL-01 and UC-AGA-02 have **only the WAH Central Administrator**. The Facility Administrator is linked to the request use cases only. | Follow decision 14 (widened by decision 16): Facility Administrators may perform UC-IAL-01 and UC-AGA-02 at their own facility, within the allowlist (section 7). Keep UC-AGA-03 and UC-AGA-05 for anything outside the allowlist. The UCDs and the SRS need updating to match. |
+| C11 | **Who may use the portal** (decision 15) | 2.1: Administrative Portal Users are the administrators; it does not say whether other users may sign in to the portal. | UC-ASS-01 to 03 belong to the WAH Service User; external services interact with Modules 1 and 3 only. | Follow decision 15: portal sessions for administrators only; other users sign in only through a WAH app, which presents its service credentials to UC-ASS-03. Ask the lead developers to confirm. |
+| C12 | **Facility Administrator powers beyond decision 14** (decision 16) | 2.2: Facility Administrators submit requests; audit and reports are for administrators. | UC-IAL-02, UC-ASS-04 and OSO have only the WAH Central Administrator. | Follow decision 16 (it overrides C8's "no audit for Facility Administrators" and section 7's interim "cannot remove or reduce access"). Ask the lead developers to confirm. |
 
 ---
 
@@ -204,7 +208,7 @@ src/
     - every `Grant` override is on that facility's `facility_grantable_permissions` list;
     - the module of every permission involved is `Enabled` at that facility;
     - they cannot grant or remove admin scopes, and cannot create or edit roles or permissions (UC-AGA-01);
-    - interim: they cannot change their own access, and cannot remove or reduce access (no `Revoke` overrides, no role removal); removals go through UC-AGA-05 requests (section 8).
+    - they cannot change their own access. Since decision 16 (interim) they may remove roles and add `Revoke` overrides at their facility, as long as the person keeps at least one role.
   Any failed check rejects the whole change, and the rejection is audited.
 - **The allowlist is managed by WAH Central Administrators only.** Treat its maintenance as part of UC-AGA-01 (Configure Roles and Permissions) until the lead developers assign it elsewhere.
 - **Keep service-to-service endpoints apart from portal endpoints.** Only UC-AGA-07 (`POST /authorize`) and the UC-IAL-03 profile endpoints accept service credentials, plus one exception (decision 15): app sign-in (UC-ASS-03, `POST /auth/sessions`), where the app's credentials only decide which app the session is for. Naming an app without its credentials is refused. Service credentials must be rejected on every other endpoint, and user sessions rejected on `/authorize` and the profile endpoints. App sessions are refused on every portal endpoint (they serve UC-AGA-07, UC-IAL-03 and sign-out only). Reject calls without valid service credentials with HTTP 401 and audit them.
@@ -249,7 +253,7 @@ src/
 
 From the SRS–UCD comparison:
 
-- **C1:** Should the permit decision be called `Allowed` or `Authorized`?
+- **C1:** Should the permit decision be called `Allowed` or `Authorized`? Interim answer: `Authorized` (decision 17).
 - **C3:** What does WAH4PCE stand for: "Primary Care Enterprises" or "External Interoperability Service"?
 - **C4:** Confirm that administrators sign in through UC-ASS-03 as WAH Service Users with an admin scope.
 - **Decision 15:** Confirm the portal is for administrators only, and that WAH apps sign their users in through UC-ASS-03 with their own service credentials (an exception to the service-credential rule in section 7).
@@ -259,17 +263,17 @@ From the SRS–UCD comparison:
 
 From the client's Facility Administrator decision (decision 14):
 
-- Is the "Super Administrator" the same as the WAH Central Administrator, or a separate, higher role?
-- Is the allowlist set per facility, or once for all facilities?
+- Is the "Super Administrator" the same as the WAH Central Administrator, or a separate, higher role? Interim answer: the same (decision 17).
+- Is the allowlist set per facility, or once for all facilities? Interim answer: per facility (decision 17).
 - Can Facility Administrators create brand-new accounts, or only add people who already have a WAHrden account? If the person already exists (for example, works at another facility), how is that found without showing other facilities' data?
 - Do the request use cases (UC-AGA-03, UC-AGA-05) stay, for anything outside the allowlist?
-- Can Facility Administrators also remove or reduce access at their facility, or only add it?
+- Can Facility Administrators also remove or reduce access at their facility, or only add it? Interim answer: they may remove roles and add `Revoke` overrides (decision 16).
 - Can a Facility Administrator change their own access?
 
 Carried over:
 
 - Final confirmation of PostgreSQL as the relational database.
-- How many sessions a user may have open at once: one overall, or one per participating app (one overall would break SSO across apps).
+- How many sessions a user may have open at once: one overall, or one per participating app (one overall would break SSO across apps). Interim answer: one per user per app, with the portal counted as one (4 Dec 2026).
 - How to keep the relational database and MongoDB consistent when one write succeeds and the other fails (for example, a transactional outbox table).
 - What `Inactive` actually restricts (for example: extra verification at next login, or nothing beyond reporting).
 - How a participating app receives and validates the signed-in user's session or token after central login.
