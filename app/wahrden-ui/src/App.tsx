@@ -1,8 +1,11 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { AppShell } from './components/layout/AppShell';
 import { ErrorBoundary } from './components/layout/ErrorBoundary';
 import { ToastRegion } from './components/ui/Feedback';
 import { canOpen, isAdminRole } from './lib/access';
+import { apiEnabled, getToken, setSessionLostHandler, setToken, whoAmI } from './lib/api';
+import { loadPortal } from './lib/apiSession';
+import { replaceFacilities } from './lib/data';
 import { navigate, usePath } from './lib/router';
 import { useStore } from './lib/store';
 import { Approvals } from './pages/Approvals';
@@ -61,16 +64,28 @@ function Page({ path }: { path: string }): ReactNode {
 
 export function App() {
   const path = usePath();
-  const { signedIn, me } = useStore();
+  const { signedIn, me, dispatch } = useStore();
+  // With the API connected, a page reload keeps the person signed in while the server still accepts their session token.
+  const [restoring, setRestoring] = useState(apiEnabled && getToken() !== null);
+  useEffect(() => {
+    if (!apiEnabled) return;
+    const lost = () => { replaceFacilities([]); dispatch({ type: 'signOut' }); navigate('/signed-out'); };
+    if (getToken() === null) { setSessionLostHandler(lost); return () => setSessionLostHandler(null); }
+    // A stale token on reload just goes to the sign-in page; the "signed out" notice is for a session that ends while someone is working.
+    whoAmI().then(loadPortal).then((s) => dispatch({ type: 'signIn', scope: s.scope, me: s.me, users: s.users }))
+      .catch(() => setToken(null)).finally(() => { setRestoring(false); setSessionLostHandler(lost); });
+    return () => setSessionLostHandler(null);
+  }, [dispatch]);
   const allowed = canOpen(path, me.roleIds);
   const isPublic = path === '/login' || path === '/signed-out';
 
   // Signed-out visitors go to the sign-in page; signed-in people skip it.
   useEffect(() => {
+    if (restoring) return;
     if (!signedIn && !isPublic) navigate('/login');
     else if (signedIn && path === '/login') navigate(isAdminRole(me.roleIds) ? '/' : '/portal');
     else if (signedIn && !allowed && !isAdminRole(me.roleIds)) navigate('/portal');
-  }, [signedIn, isPublic, path, allowed, me.roleIds]);
+  }, [restoring, signedIn, isPublic, path, allowed, me.roleIds]);
 
   // On every page change: move focus to the page heading and update the tab title.
   useEffect(() => {
@@ -79,7 +94,7 @@ export function App() {
     return () => window.cancelAnimationFrame(id);
   }, [path]);
 
-  if (!signedIn && !isPublic) return null;
+  if (restoring || (!signedIn && !isPublic)) return null;
   if (signedIn && !allowed && !isAdminRole(me.roleIds)) return null;
 
   return (

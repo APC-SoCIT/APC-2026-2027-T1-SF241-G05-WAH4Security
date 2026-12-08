@@ -225,6 +225,11 @@ export function roleNames(ids: string[]): string {
  * The prototype's facility registry. Facilities onboarded or edited in the browser are written here, by id, so every screen that reads FACILITIES
  * sees them. Writing the same facility twice gives the same result, which keeps the store's reducer safe to run twice.
  */
+/** Replaces every facility at once. The API mode uses this to swap the prototype facilities for the real ones (and to clear them on sign-out). */
+export function replaceFacilities(list: Facility[]): void {
+  FACILITIES.splice(0, FACILITIES.length, ...list);
+}
+
 export function upsertFacility(f: Facility): void {
   const i = FACILITIES.findIndex((x) => x.id === f.id);
   if (i === -1) FACILITIES.push(f); else FACILITIES[i] = f;

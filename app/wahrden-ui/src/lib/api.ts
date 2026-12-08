@@ -1,0 +1,189 @@
+/**
+ * Client for the WAHrden API (backend branch feat/api-v1, docs/api/openapi.json).
+ *
+ * The base URL is set when the site is built (WAHRDEN_API_URL, for example https://wahrden-api.onrender.com/api/v1).
+ * When it is not set the portal runs on its built-in prototype data, so the site keeps working before the API is deployed.
+ *
+ * Sign-in returns a token that is sent on every later call as `Authorization: Bearer <token>`. There are no cookies.
+ * The token lives in sessionStorage (it goes when the tab closes) and in memory as a fallback when storage is blocked.
+ * Errors from the API always look like { error: "<Code>" } with optional reason, fields and retryAfterSeconds.
+ */
+
+declare const __API_URL__: string;
+
+export const API_URL: string = (typeof __API_URL__ === 'string' ? __API_URL__ : '').trim().replace(/\/+$/, '');
+export const apiEnabled: boolean = API_URL !== '';
+
+const TOKEN_KEY = 'wahrden.session';
+let memoryToken: string | null = null;
+
+export function getToken(): string | null {
+  if (memoryToken) return memoryToken;
+  try { return window.sessionStorage.getItem(TOKEN_KEY); } catch { return null; }
+}
+
+export function setToken(token: string | null): void {
+  memoryToken = token;
+  try {
+    if (token) window.sessionStorage.setItem(TOKEN_KEY, token); else window.sessionStorage.removeItem(TOKEN_KEY);
+  } catch { /* storage blocked: the in-memory copy still works for this tab */ }
+}
+
+/** An error answer from the API, or 0 when the API could not be reached at all. */
+export class ApiError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly reason?: string;
+  readonly fields?: string[];
+  readonly retryAfterSeconds?: number;
+  constructor(status: number, code: string, extra: { reason?: string; fields?: string[]; retryAfterSeconds?: number } = {}) {
+    super(code);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = code;
+    this.reason = extra.reason;
+    this.fields = extra.fields;
+    this.retryAfterSeconds = extra.retryAfterSeconds;
+  }
+}
+
+let onSessionLost: (() => void) | null = null;
+/** Called when the API says the session expired or was ended, so the app can send the person back to sign-in. */
+export function setSessionLostHandler(fn: (() => void) | null): void { onSessionLost = fn; }
+
+type Query = Record<string, string | number | boolean | undefined | null>;
+
+function url(path: string, query?: Query): string {
+  const q = new URLSearchParams();
+  for (const [k, v] of Object.entries(query ?? {})) if (v !== undefined && v !== null && v !== '') q.set(k, String(v));
+  const s = q.toString();
+  return `${API_URL}${path}${s ? `?${s}` : ''}`;
+}
+
+export async function request<T>(method: string, path: string, opts: { body?: unknown; query?: Query; auth?: boolean } = {}): Promise<T> {
+  if (!apiEnabled) throw new ApiError(0, 'ApiNotConfigured');
+  const headers: Record<string, string> = { Accept: 'application/json' };
+  const token = getToken();
+  if (opts.auth !== false && token) headers.Authorization = `Bearer ${token}`;
+  if (opts.body !== undefined) headers['Content-Type'] = 'application/json';
+  let res: Response;
+  try {
+    res = await fetch(url(path, opts.query), { method, headers, body: opts.body === undefined ? undefined : JSON.stringify(opts.body) });
+  } catch {
+    throw new ApiError(0, 'NetworkError');
+  }
+  const text = await res.text();
+  let data: unknown = null;
+  if (text) { try { data = JSON.parse(text); } catch { data = null; } }
+  if (!res.ok) {
+    const d = (data ?? {}) as { error?: string; message?: string; reason?: string; fields?: string[]; retryAfterSeconds?: number };
+    const retry = d.retryAfterSeconds ?? (Number(res.headers.get('Retry-After')) || undefined);
+    const err = new ApiError(res.status, typeof d.error === 'string' ? d.error : res.status === 429 ? 'RateLimited' : 'RequestFailed', { reason: d.reason, fields: d.fields, retryAfterSeconds: retry });
+    // A 401 on a signed-in call means the session ran out: forget it and let the app go back to sign-in.
+    if (res.status === 401 && opts.auth !== false && token) { setToken(null); onSessionLost?.(); }
+    throw err;
+  }
+  return data as T;
+}
+
+// ---- Sign-in and sessions (UC-ASS-01, UC-ASS-03) ----
+
+export interface SignInResult { token: string; sessionId: string; idleExpiresAt: string; absoluteExpiresAt: string }
+
+export interface WhoAmI {
+  userId: string;
+  email: string;
+  displayName: string;
+  lastName: string | null;
+  firstName: string | null;
+  middleName: string | null;
+  status: string;
+  /** The portal's name for the caller's administrative role. */
+  role: 'Super Admin' | 'Facility Admin' | 'Personnel';
+  /** A Facility Admin's facility; null otherwise. */
+  adminFacilityId: string | null;
+  session: { id: string; serviceCode: string | null; idleExpiresAt: string; absoluteExpiresAt: string };
+  facilities: { facilityId: string; facilityName: string; wahGroup: string | null; roles: { id: string; code: string; name: string }[]; permissions: string[] }[];
+}
+
+export async function signIn(email: string, password: string): Promise<SignInResult> {
+  const r = await request<SignInResult>('POST', '/auth/sessions', { body: { email: email.trim(), password }, auth: false });
+  setToken(r.token);
+  return r;
+}
+
+export const whoAmI = () => request<WhoAmI>('GET', '/auth/me');
+
+export async function signOut(): Promise<void> {
+  try { await request<unknown>('DELETE', '/auth/sessions/current'); } catch { /* the session is dropped here either way */ }
+  setToken(null);
+}
+
+export const changePassword = (currentPassword: string, newPassword: string) =>
+  request<{ passwordChangedAt: string }>('PUT', '/auth/password', { body: { currentPassword, newPassword } });
+
+// ---- Reads behind the Users and Facilities screens ----
+
+export interface ApiFacility {
+  id: string;
+  code: string;
+  name: string;
+  facilityType: string | null;
+  wahGroup: string | null;
+  status: string;
+  dohCode: string | null;
+  philhealthAccreditation: string | null;
+  address: { addressLine: string | null; barangay: string | null; cityMunicipality: string | null; province: string | null; region: string | null; postalCode: string | null };
+  contact: { email: string | null; phone: string | null; person: string | null };
+  documents: { cipherkey: boolean; moa: boolean; moaAnnexes: boolean; nda: boolean };
+  peopleCount: number;
+  administratorCount: number;
+}
+
+export interface ApiUser {
+  id: string;
+  email: string;
+  displayName: string;
+  status: string;
+  lastLoginAt: string | null;
+  createdAt: string;
+  activationEmail: 'Sent' | 'Failed' | null;
+  facilities: { facilityId: string; facilityName: string; roleIds: string[] }[];
+}
+
+export interface ApiRole { id: string; code: string; name: string }
+
+interface Page<T> { total: number; limit: number; offset: number; items?: T[]; [key: string]: unknown }
+
+/** Reads every page of a list route (the API caps a page at 200). */
+async function readAll<T>(path: string, key: string, query: Query = {}): Promise<T[]> {
+  const out: T[] = [];
+  const limit = 200;
+  for (let offset = 0; offset < 100_000; offset += limit) {
+    const page = await request<Page<T>>('GET', path, { query: { ...query, limit, offset } });
+    const rows = (page[key] as T[] | undefined) ?? [];
+    out.push(...rows);
+    if (out.length >= page.total || rows.length === 0) break;
+  }
+  return out;
+}
+
+export const listFacilities = () => readAll<ApiFacility>('/facilities', 'facilities');
+export const listUsers = () => readAll<ApiUser>('/users', 'users');
+export const listRoles = async () => (await request<{ roles: ApiRole[] }>('GET', '/roles')).roles;
+
+/** The message a person sees for an API error. Codes the screens do not know fall back to a plain sentence. */
+export function describeError(e: unknown, fallback = 'Something went wrong. Try again in a moment.'): string {
+  if (!(e instanceof ApiError)) return fallback;
+  switch (e.code) {
+    case 'NetworkError': return 'We could not reach the server. Check your connection and try again.';
+    case 'ApiNotConfigured': return 'The server address is not set for this site.';
+    case 'InvalidCredentials': return 'That email or password is not right.';
+    case 'AccountLocked': return e.retryAfterSeconds ? `Too many wrong passwords. Try again in ${e.retryAfterSeconds} seconds.` : 'Too many wrong passwords. Try again shortly.';
+    case 'RateLimited': return 'Too many attempts. Wait a moment and try again.';
+    case 'Unauthenticated': return 'Your session ended. Sign in again.';
+    case 'Forbidden': return 'Your role cannot do that.';
+    case 'InvalidRequest': return e.fields?.length ? `Check these fields: ${e.fields.join(', ')}.` : 'Check what you entered and try again.';
+    default: return fallback;
+  }
+}
