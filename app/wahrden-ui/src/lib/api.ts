@@ -240,6 +240,7 @@ export function describeError(e: unknown, fallback = 'Something went wrong. Try 
     case 'RateLimited': return 'Too many attempts. Wait a moment and try again.';
     case 'Unauthenticated': return 'Your session ended. Sign in again.';
     case 'Forbidden': return 'Your role cannot do that.';
+    case 'NoPortalAccess': return 'WAHrden is for WAH administrators. Sign in through your WAH app instead.';
     case 'InvalidRequest': return e.fields?.length ? `Check these fields: ${e.fields.join(', ')}.` : 'Check what you entered and try again.';
     default: return fallback;
   }

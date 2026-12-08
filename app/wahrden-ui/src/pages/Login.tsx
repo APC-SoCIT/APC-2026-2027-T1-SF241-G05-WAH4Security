@@ -108,7 +108,8 @@ export function Login() {
       navigate('/');
     } catch (err) {
       setToken(null);
-      if (err instanceof ApiError && err.code === 'AccountLocked') setLockLeft(err.retryAfterSeconds ?? 60);
+      if (err instanceof ApiError && err.code === 'NoPortalAccess') setNoAccess(true);
+      else if (err instanceof ApiError && err.code === 'AccountLocked') setLockLeft(err.retryAfterSeconds ?? 60);
       else if (err instanceof ApiError && err.code === 'InvalidCredentials') setErrors({ form: true });
       else setServerError(describeError(err));
     } finally { setLoading(null); }
