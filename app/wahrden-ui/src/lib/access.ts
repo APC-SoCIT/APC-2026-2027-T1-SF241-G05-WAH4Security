@@ -8,7 +8,7 @@ import { useStore } from './store';
  * Facility Admin (Administrator in the questionnaire): their own group's people, facilities, sessions and audit log, and the roles, access and
  * people of their own facility (the client says they are responsible for that facility's RBAC). Not the global decisions, and they cannot
  * move people to another facility or create facilities: only a Super Admin does those.
- * Every other role signs in through WAHrden and goes on to their WAH app; they open no admin screens, only the personnel portal.
+ * Every other role (healthcare personnel) cannot use WAHrden at all: they sign in through their WAH app, and the sign-in page refuses them here.
  * Which screens a Facility Admin may open is still an assumption; the client has not given the final permission matrix.
  */
 const CENTRAL_ONLY = ['/approvals', '/modules', '/modules/assignment', '/access/roles', '/analytics', '/reports', '/settings'];
@@ -20,7 +20,7 @@ export function canOpen(path: string, roleIds: string[]): boolean {
   if (path === '/login' || path === '/signed-out') return true;
   if (isCentral(roleIds)) return true;
   if (roleIds.includes('administrator')) return !CENTRAL_ONLY.includes(path);
-  return path === '/portal';
+  return false;
 }
 
 /** Whether this person may change people's access directly. A Facility Admin may, but only inside their own facility (see useCan). */

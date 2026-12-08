@@ -8,7 +8,7 @@ export interface PortalSession { me: Me; scope: Scope; users: UserAccount[] }
 
 /**
  * Everything the portal needs right after sign-in, read from the API: who the person is, and for administrators the facilities,
- * roles and people they may see. Personnel open only the personnel portal, so nothing else is read for them (the API would refuse it).
+ * roles and people they may see. Personnel do not use WAHrden (the sign-in page ends their session), so nothing is read for them.
  * The facilities go into the shared facility list that the screens already read from.
  */
 export async function loadPortal(who: WhoAmI): Promise<PortalSession> {

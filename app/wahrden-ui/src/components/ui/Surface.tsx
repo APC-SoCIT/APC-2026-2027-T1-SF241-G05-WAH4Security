@@ -152,6 +152,9 @@ export function SaveBar({ text, saveLabel, onSave, onCancel, disabledReason }: {
 }
 
 /** Every bar carries its number and label in text. A table view of the same data is one tap away. */
+/** Lets a long word in a narrow bar label break with a hyphen (Techno-logist) instead of running into its neighbour. The hyphen only shows when the word does not fit. */
+const softBreak = (label: string): string => label.replace(/[A-Za-z]{7,}/g, (w) => `${w.slice(0, Math.ceil(w.length / 2))}\u00AD${w.slice(Math.ceil(w.length / 2))}`);
+
 export function ChartCard({ title, description, data, tableLabel, labelHead = 'Group', valueHead = 'Requests', extraHead }: {
   title: string; description: string; data: { label: string; value: number; extra?: number }[]; tableLabel: string;
   labelHead?: string; valueHead?: string; extraHead?: string;
@@ -175,7 +178,7 @@ export function ChartCard({ title, description, data, tableLabel, labelHead = 'G
             <div key={d.label} className="wah-bar">
               <span className="wah-bar__value">{d.value.toLocaleString()}</span>
               <span className="wah-bar__fill" style={{ height: `${(d.value / max) * 100}%` }} />
-              <span className="wah-bar__label">{d.label}</span>
+              <span className="wah-bar__label">{softBreak(d.label)}</span>
             </div>
           ))}
         </div>

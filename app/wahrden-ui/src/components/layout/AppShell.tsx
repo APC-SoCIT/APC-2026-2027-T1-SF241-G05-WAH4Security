@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { canOpen, isAdminRole } from '../../lib/access';
+import { canOpen } from '../../lib/access';
 import { Icon, type IconName } from '../../lib/icons';
 import { navigate } from '../../lib/router';
 import { useStore } from '../../lib/store';
@@ -12,7 +12,7 @@ import { ComfortPanel } from '../kit/ComfortPanel';
 import { scopeLabel } from '../kit/ScopeSwitcher';
 import { BrandMark } from './BrandMark';
 
-interface NavDef { href: string; match: string; label: string; icon: IconName; countKey?: 'approvals'; personnelOnly?: boolean }
+interface NavDef { href: string; match: string; label: string; icon: IconName; countKey?: 'approvals' }
 
 /** Data-driven navigation. In production each role fills this list; the shell never changes. Keep one-word labels. */
 const NAV: NavDef[] = [
@@ -21,12 +21,11 @@ const NAV: NavDef[] = [
   { href: '/access/users', match: '/access', label: 'Access', icon: 'people' },
   { href: '/approvals', match: '/approvals', label: 'Approvals', icon: 'approvals', countKey: 'approvals' },
   { href: '/more', match: '/more', label: 'More', icon: 'menu' },
-  { href: '/portal', match: '/portal', label: 'Portal', icon: 'home', personnelOnly: true },
 ];
 
 function isActive(path: string, item: NavDef): boolean {
   if (item.match === '/') return path === '/';
-  if (item.match === '/more') return ['/more', '/sessions', '/audit', '/analytics', '/reports', '/settings', '/portal'].includes(path);
+  if (item.match === '/more') return ['/more', '/sessions', '/audit', '/analytics', '/reports', '/settings'].includes(path);
   return path === item.match || path.startsWith(`${item.match}/`);
 }
 
@@ -34,7 +33,7 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
   const { scope, requests, dispatch, me, sample } = useStore();
   const [comfortOpen, setComfortOpen] = useState(false);
   const waiting = requests.filter((r) => r.status === 'pending').length;
-  const items = NAV.filter((i) => (i.personnelOnly ? !isAdminRole(me.roleIds) : canOpen(i.href, me.roleIds)));
+  const items = NAV.filter((i) => canOpen(i.href, me.roleIds));
 
   const signOut = () => { void endPortalSession(); dispatch({ type: 'signOut' }); navigate('/login'); };
   const accountItems = [

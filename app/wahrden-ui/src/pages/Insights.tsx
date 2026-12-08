@@ -199,7 +199,7 @@ export function Settings() {
         </SectionCard>
         <SectionCard title="Sign-in method" headingId="mfa">
           <p>Email and password only.</p>
-          <p className="wah-caption">The client confirmed WAH does not use multi-factor authentication. A forgotten password goes through Change Password, and anyone still stuck sends a support ticket.</p>
+          <p className="wah-caption">The client confirmed WAH does not use multi-factor authentication. A forgotten password goes through "Reset it now" on the sign-in page, and anyone still stuck sends a support ticket.</p>
         </SectionCard>
         <SectionCard title="Sessions" headingId="sessions">
           <TextInput label="Timeout (minutes)" value={timeout} onChange={setTimeoutMin} />
