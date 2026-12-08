@@ -104,7 +104,7 @@ export function Login() {
       const who = await whoAmI();
       if (who.role === 'Personnel') { await endPortalSession(); setNoAccess(true); return; }
       const session = await loadPortal(who);
-      dispatch({ type: 'signIn', scope: session.scope, me: session.me, users: session.users });
+      dispatch({ type: 'signIn', scope: session.scope, me: session.me, users: session.users, sessions: session.sessions, audit: session.audit });
       navigate('/');
     } catch (err) {
       setToken(null);

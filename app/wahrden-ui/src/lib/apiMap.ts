@@ -1,7 +1,7 @@
-import { ROLES } from './data';
-import type { ApiFacility, ApiRole, ApiUser, WhoAmI } from './api';
+import { FACILITIES, ROLES } from './data';
+import type { ApiAuditRecord, ApiFacility, ApiRole, ApiSession, ApiUser, WhoAmI } from './api';
 import type { Me } from './store';
-import type { AccountStatus, Facility, FacilityType, GroupId, Scope, UserAccount } from './types';
+import type { AccountStatus, AuditEvent, EventGroup, Facility, FacilityType, GroupId, Scope, ServiceApp, SessionEntry, UserAccount } from './types';
 
 /** The API names groups WAH4C and WAH4H; the portal uses lower-case ids. */
 export const groupOf = (g: string | null | undefined): GroupId => (g === 'WAH4C' ? 'wah4c' : 'wah4h');
@@ -74,5 +74,82 @@ export function userFromApi(u: ApiUser, facilities: Map<string, Facility>, roles
     lastActive: u.lastLoginAt ?? u.createdAt,
     activation: u.activationEmail === 'Failed' ? 'failed' : u.activationEmail === 'Sent' ? 'sent' : undefined,
     extraAccess: access.slice(1),
+  };
+}
+
+// ---- Sessions and the audit log ----
+
+/** "TerminateActiveSession" becomes "Terminate active session". */
+const words = (code: string): string => {
+  const t = code.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ').trim().toLowerCase();
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+
+/** A plain device name from a User-Agent string. */
+function deviceOf(ua: string | null | undefined): string {
+  if (!ua) return 'Unknown device';
+  if (/iPhone|iPad/i.test(ua)) return 'iPhone or iPad';
+  if (/Android/i.test(ua)) return 'Android phone or tablet';
+  if (/Windows/i.test(ua)) return 'Windows computer';
+  if (/Mac OS X|Macintosh/i.test(ua)) return 'Mac';
+  if (/Linux/i.test(ua)) return 'Linux computer';
+  return 'Unknown device';
+}
+
+function browserOf(ua: string | null | undefined): string {
+  if (!ua) return 'Unknown browser';
+  if (/Edg\//.test(ua)) return 'Edge';
+  if (/OPR\/|Opera/.test(ua)) return 'Opera';
+  if (/Firefox\//.test(ua)) return 'Firefox';
+  if (/Chrome\//.test(ua)) return 'Chrome';
+  if (/Safari\//.test(ua)) return 'Safari';
+  return 'Unknown browser';
+}
+
+const facilityLabel = (id: string | null): string => (id ? FACILITIES.find((f) => f.id === id)?.name ?? 'Another facility' : 'No facility');
+
+const SERVICE_APPS: ServiceApp[] = ['WAH4C', 'WAH4H', 'WAH4PCE'];
+
+/** A live session from GET /sessions. The person's name, facility and group come from the Users list already loaded. */
+export function sessionFromApi(s: ApiSession, users: Map<string, UserAccount>, now = Date.now()): SessionEntry {
+  const user = users.get(s.userId);
+  const expired = Date.parse(s.idleExpiresAt) <= now || Date.parse(s.absoluteExpiresAt) <= now;
+  return {
+    id: s.id,
+    person: user?.name ?? s.email,
+    facility: user ? facilityLabel(user.facilityId || null) : 'Unknown facility',
+    group: user?.group ?? 'all',
+    app: SERVICE_APPS.find((a) => a === s.serviceCode) ?? 'WAHrden_Portal',
+    signedInAt: s.createdAt,
+    lastActiveAt: s.lastSeenAt,
+    status: expired ? 'expired' : 'active',
+    device: deviceOf(s.userAgent),
+    browser: browserOf(s.userAgent),
+    ip: s.clientIp ?? 'Not recorded',
+  };
+}
+
+/** One audit record from GET /audit, in the shape the audit log screen already shows. */
+export function auditFromApi(r: ApiAuditRecord, users: Map<string, UserAccount>): AuditEvent {
+  const actorType = r.actor.type === 'Service' ? 'External_Service' : r.actor.type;
+  const actor =
+    r.actor.type === 'User' ? (r.actor.id ? users.get(r.actor.id)?.name ?? 'Another account' : 'Unidentified person')
+    : r.actor.type === 'Service' ? r.actor.code ?? 'WAH service'
+    : 'WAHrden';
+  const group: EventGroup = r.wah_group === 'WAH4C' ? 'wah4c' : r.wah_group === 'WAH4H' ? 'wah4h' : 'all';
+  return {
+    id: r.record_id,
+    severity: r.severity ?? 'info',
+    ip: r.client?.ip ?? 'Not recorded',
+    device: `${deviceOf(r.client?.user_agent)} · ${browserOf(r.client?.user_agent)}`,
+    useCase: r.use_case_code ?? 'System task',
+    action: words(r.action),
+    actorType,
+    actor,
+    facility: facilityLabel(r.facility_id),
+    group,
+    at: r.occurred_at,
+    outcome: r.outcome === 'Success' ? 'success' : r.outcome === 'Denied' ? 'denied' : 'failure',
+    detail: r.reason ? `Reason: ${words(r.reason)}` : undefined,
   };
 }

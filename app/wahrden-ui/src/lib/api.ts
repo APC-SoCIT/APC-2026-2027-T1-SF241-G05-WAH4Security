@@ -182,6 +182,60 @@ export const listFacilities = () => readAll<ApiFacility>('/facilities', 'facilit
 export const listUsers = () => readAll<ApiUser>('/users', 'users');
 export const listRoles = async () => (await request<{ roles: ApiRole[] }>('GET', '/roles')).roles;
 
+// ---- Sessions and the audit log (UC-ASS-04, UC-OSO-01) ----
+
+/** One live session, as GET /sessions lists it. */
+export interface ApiSession {
+  id: string;
+  userId: string;
+  email: string;
+  serviceCode: string | null;
+  createdAt: string;
+  lastSeenAt: string;
+  idleExpiresAt: string;
+  absoluteExpiresAt: string;
+  clientIp: string | null;
+  userAgent: string | null;
+}
+
+/** One audit record, as GET /audit returns it (field names follow the audit store). */
+export interface ApiAuditRecord {
+  record_id: string;
+  occurred_at: string;
+  use_case_code: string | null;
+  action: string;
+  outcome: 'Success' | 'Denied' | 'Failure';
+  actor: { type: 'User' | 'Service' | 'System'; id: string | null; code?: string | null };
+  target: { type: string; id: string | null } | null;
+  facility_id: string | null;
+  reason?: string;
+  client?: { ip: string | null; user_agent: string | null };
+  severity?: 'critical' | 'high' | 'medium' | 'low' | 'info';
+  wah_group?: string | null;
+}
+
+export async function listSessions(): Promise<ApiSession[]> {
+  const body = await request<ApiSession[] | { sessions?: ApiSession[] }>('GET', '/sessions', { query: { limit: 500 } });
+  return Array.isArray(body) ? body : body.sessions ?? [];
+}
+
+/** Ends someone else's session. The server refuses an ended, missing or out-of-scope session. */
+export const terminateSession = (sessionId: string, reason?: string) =>
+  request<{ sessionId: string; userId: string }>('POST', `/sessions/${encodeURIComponent(sessionId)}/terminate`, { body: reason ? { reason } : {} });
+
+/** The newest audit records (the API's default window is the last 7 days), up to a few pages. */
+export async function listAudit(maxPages = 3): Promise<ApiAuditRecord[]> {
+  const out: ApiAuditRecord[] = [];
+  let cursor: string | undefined;
+  for (let i = 0; i < maxPages; i += 1) {
+    const page = await request<{ audit?: { records?: ApiAuditRecord[]; nextCursor?: string | null } }>('GET', '/audit', { query: { limit: 200, cursor } });
+    out.push(...(page.audit?.records ?? []));
+    cursor = page.audit?.nextCursor ?? undefined;
+    if (!cursor) break;
+  }
+  return out;
+}
+
 /** The message a person sees for an API error. Codes the screens do not know fall back to a plain sentence. */
 export function describeError(e: unknown, fallback = 'Something went wrong. Try again in a moment.'): string {
   if (!(e instanceof ApiError)) return fallback;
