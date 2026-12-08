@@ -28,7 +28,7 @@ const TIERS = [
 /**
  * Centralized SSO entry. Email and password only: the client confirmed WAH has no multi-factor authentication.
  * Three wrong passwords in a row lock sign-in for 1 minute; each later failed attempt locks it for longer.
- * Forgotten password: use Change Password, or send a support ticket if that does not work.
+ * Forgotten password: shown only after a failed sign-in or a pause ("Forgot your password? Reset it now"), or send a support ticket if that does not work.
  * Nobody picks their scope: the account's role decides it. Super Admin accounts (several, owned by the client)
  * see every system; Administrators see their own; everyone else goes to the personnel portal.
  * PROTOTYPE: no real authentication. Any email and password works; the password "wrong" shows the error state.
@@ -70,6 +70,8 @@ export function Login() {
     return () => window.clearTimeout(id);
   }, [lockLeft]);
   const locked = lockLeft > 0;
+  const openReset = () => { setResetEmail(email); setResetError(''); setForgotOpen(true); };
+  const resetPrompt = <p style={{ margin: 0 }}>Forgot your password? <Button variant="link" onClick={openReset}>Reset it now</Button></p>;
   const clock = `${Math.floor(lockLeft / 60)}:${String(lockLeft % 60).padStart(2, '0')}`;
 
   const later = (what: string, fn: () => void) => { setLoading(what); timer.current = window.setTimeout(() => { setLoading(null); fn(); }, 700); };
@@ -164,13 +166,15 @@ export function Login() {
               <h1 id="page-title" tabIndex={-1}>Sign in to WAHrden</h1>
               {locked ? (
                 <Alert tone="danger" title="Sign-in is paused">
-                  Too many wrong passwords. Try again in <strong>{clock}</strong>. Each further failed attempt pauses sign-in for longer. If you forgot your password, use Change Password.
+                  Too many wrong passwords. Try again in <strong>{clock}</strong>. Each further failed attempt pauses sign-in for longer.
+                  {resetPrompt}
                 </Alert>
               ) : serverError ? (
                 <Alert tone="danger" title="We could not sign you in">{serverError}</Alert>
               ) : errors.form ? (
-                <Alert tone="danger" title="That email or password is not right">
-                  {FAILS_BEFORE_LOCK - fails === 1 ? 'One more wrong password pauses sign-in for a while. ' : ''}Check them and try again, or use Change Password.
+                <Alert tone="danger" title="Login failed">
+                  The username and password you entered is incorrect. {FAILS_BEFORE_LOCK - fails === 1 ? 'One more wrong password pauses sign-in for a while.' : ''}
+                  {resetPrompt}
                 </Alert>
               ) : null}
               <div className="wah-login__form">
@@ -179,7 +183,6 @@ export function Login() {
                 <TextInput label="Password" requirement="required" value={password} type="password" autoComplete="current-password" error={errors.password}
                   revealable revealed={revealed} onToggleReveal={() => setRevealed((r) => !r)} onChange={(v) => { setPassword(v); setErrors({}); }} />
                 <Button type="submit" variant="primary" block disabled={loading !== null || locked}>{loading === 'credentials' ? 'Signing in...' : locked ? `Try again in ${clock}` : 'Sign in'}</Button>
-                <Button variant="link" onClick={() => { setResetEmail(email); setResetError(''); setForgotOpen(true); }}>Change Password</Button>
                 <Button variant="link" onClick={() => { setTicketError(''); setTicketOpen(true); }}>Cannot sign in? Send a support ticket</Button>
               </div>
             </form>
@@ -188,17 +191,17 @@ export function Login() {
           <section aria-labelledby="demo-title" className="wah-stack wah-stack--tight">
             <h2 id="demo-title" className="wah-caption">{apiEnabled ? 'Sample data: made-up people, no server, nothing is saved' : 'Prototype demo access (remove before handover)'}</h2>
             <div className="wah-pills">
-              <Button size="compact" disabled={loading !== null} onClick={() => demo('u9')}>Super Admin</Button>
-              <Button size="compact" disabled={loading !== null} onClick={() => demo('u4')}>Facility Admin (Hospital)</Button>
-              <Button size="compact" disabled={loading !== null} onClick={() => demo('u13')}>Facility Admin (Clinic)</Button>
-              <Button size="compact" disabled={loading !== null} onClick={() => demo('u1')}>Personnel</Button>
+              <Button disabled={loading !== null} onClick={() => demo('u9')}>View as Super Admin</Button>
+              <Button disabled={loading !== null} onClick={() => demo('u4')}>View as Facility Admin (Hospital)</Button>
+              <Button disabled={loading !== null} onClick={() => demo('u13')}>View as Facility Admin (Clinic)</Button>
+              <Button disabled={loading !== null} onClick={() => demo('u1')}>View as Personnel</Button>
             </div>
           </section>
         </div>
       </main>
 
       <Dialog
-        open={forgotOpen} onClose={() => setForgotOpen(false)} title="Change Password"
+        open={forgotOpen} onClose={() => setForgotOpen(false)} title="Reset your password"
         actions={<><Button variant="primary" onClick={sendReset}>Send link</Button><Button onClick={() => setForgotOpen(false)}>Cancel</Button></>}
       >
         <p>We will email you a link to change your password. If that does not work, send a support ticket from the sign-in page.</p>
@@ -210,7 +213,7 @@ export function Login() {
         open={ticketOpen} onClose={() => setTicketOpen(false)} title="Send a support ticket"
         actions={<><Button variant="primary" onClick={sendTicket}>Send ticket</Button><Button onClick={() => setTicketOpen(false)}>Cancel</Button></>}
       >
-        <p>Use this if Change Password did not solve it. Tell us the email you sign in with and what happened.</p>
+        <p>Use this if resetting your password did not solve it. Tell us the email you sign in with and what happened.</p>
         <TextInput label="What went wrong" requirement="required" value={ticketText} error={ticketError}
           onChange={(v) => { setTicketText(v); setTicketError(''); }} />
       </Dialog>

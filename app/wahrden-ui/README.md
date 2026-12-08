@@ -34,7 +34,7 @@ With the URL set:
 - Sign-in goes to `POST /auth/sessions`. The token is kept in `sessionStorage` and sent as `Authorization: Bearer <token>`. A page reload keeps the person signed in while the server still accepts the token. Sign-out calls `DELETE /auth/sessions/current`. A `401` sends the person to the sign-in page.
 - The lockout comes from the server (`AccountLocked` with `retryAfterSeconds`), not from the browser.
 - `GET /auth/me` decides the role and scope. Administrators then load facilities, roles and people (`/facilities`, `/roles`, `/users`).
-- Not connected yet, so these screens are empty in API mode: modules, requests (approvals), sessions, audit log, reports. The create, edit and approve actions still change only the browser's copy. Change Password and the demo sign-in buttons are off.
+- Not connected yet, so these screens are empty in API mode: modules, requests (approvals), sessions, audit log, reports. The create, edit and approve actions still change only the browser's copy. Password reset is off in this mode, and the demo buttons become sample-data buttons.
 - The backend must allow this site's address in its `CORS_ORIGINS` (add `http://localhost:5173` for local work).
 
 The client is `src/lib/api.ts`, the shape mapping is in `src/lib/apiMap.ts`, and `src/lib/apiSession.ts` loads everything after sign-in.
@@ -47,7 +47,7 @@ When the site is connected to the API, the sign-in page also shows four **sample
 
 | Route | View |
 |---|---|
-| `#/login` | SSO entry. Email and password only (the client confirmed WAH has no multi-factor authentication). Three wrong passwords in a row pause sign-in for 1 minute, longer after each further failure. Forgot password goes to Change Password, and a support ticket is available. Scope follows the account role: Super Admin (Supervisory in the client's questionnaire) sees every system, Facility Admins see their own, everyone else goes to the portal |
+| `#/login` | SSO entry. Email and password only (the client confirmed WAH has no multi-factor authentication). Three wrong passwords in a row pause sign-in for 1 minute, longer after each further failure. After a failed sign-in the page offers "Forgot your password? Reset it now", and a support ticket is available. Scope follows the account role: Super Admin (Supervisory in the client's questionnaire) sees every system, Facility Admins see their own, everyone else goes to the portal |
 | `#/` | Command center: stat tiles, needs-attention queue, system health, module use, facility growth, recent events |
 | `#/modules`, `#/modules/assignment` | Module governance (health, version, use, turn off with a reason, ask to turn on) and the facility by module grid |
 | `#/access/users` | Identity governance: search, filter, change role or facility with a reason, deactivate or reactivate |
