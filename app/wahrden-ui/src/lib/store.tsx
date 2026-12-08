@@ -21,14 +21,17 @@ interface State {
   requests: ChangeRequest[];
   sessions: SessionEntry[];
   audit: AuditEvent[];
+  /** API mode: where the next, older page of audit records starts (null when there is none). */
+  auditCursor: string | null;
   /** Goes up when a facility is added or edited, so screens that list facilities refresh. */
   facilityRev: number;
   lastUpdated: string;
 }
 
 type Action =
-  | { type: 'signIn'; scope: Scope; me: Me; users?: UserAccount[]; sessions?: SessionEntry[] | null; audit?: AuditEvent[] | null }
-  | { type: 'loadActivity'; sessions: SessionEntry[] | null; audit: AuditEvent[] | null }
+  | { type: 'signIn'; scope: Scope; me: Me; users?: UserAccount[]; sessions?: SessionEntry[]; audit?: AuditEvent[]; auditCursor?: string | null }
+  | { type: 'loadActivity'; sessions?: SessionEntry[]; audit?: AuditEvent[]; auditCursor?: string | null }
+  | { type: 'appendAudit'; audit: AuditEvent[]; auditCursor: string | null }
   | { type: 'signInSample'; scope: Scope; me: Me }
   | { type: 'loadUsers'; users: UserAccount[] }
   | { type: 'signOut' }
@@ -61,6 +64,7 @@ const initial: State = {
   requests: apiConfigured ? [] : REQUESTS,
   sessions: apiConfigured ? [] : SESSIONS,
   audit: apiConfigured ? [] : AUDIT,
+  auditCursor: null,
   lastUpdated: ago(0),
   facilityRev: 0,
 };
@@ -117,7 +121,7 @@ export const FACILITY_FIELDS: [keyof Facility, string][] = [
 function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'signIn':
-      return { ...state, signedIn: true, me: action.me, scope: action.scope, users: action.users ?? state.users, sessions: action.sessions ?? state.sessions, audit: action.audit ?? state.audit, facilityRev: state.facilityRev + 1, lastUpdated: new Date().toISOString() };
+      return { ...state, signedIn: true, me: action.me, scope: action.scope, users: action.users ?? state.users, sessions: action.sessions ?? state.sessions, audit: action.audit ?? state.audit, auditCursor: action.auditCursor ?? null, facilityRev: state.facilityRev + 1, lastUpdated: new Date().toISOString() };
     case 'signInSample':
       // Sample data: made-up people, requests, sessions and audit entries. Nothing is read from or sent to the server.
       return {
@@ -126,7 +130,11 @@ function reducer(state: State, action: Action): State {
         facilityRev: state.facilityRev + 1, lastUpdated: new Date().toISOString(),
       };
     case 'loadActivity':
-      return { ...state, sessions: action.sessions ?? state.sessions, audit: action.audit ?? state.audit, lastUpdated: new Date().toISOString() };
+      return { ...state, sessions: action.sessions ?? state.sessions, audit: action.audit ?? state.audit, auditCursor: action.audit ? action.auditCursor ?? null : state.auditCursor, lastUpdated: new Date().toISOString() };
+    case 'appendAudit': {
+      const seen = new Set(state.audit.map((a) => a.id));
+      return { ...state, audit: [...state.audit, ...action.audit.filter((a) => !seen.has(a.id))], auditCursor: action.auditCursor };
+    }
     case 'loadUsers':
       return { ...state, users: action.users, facilityRev: state.facilityRev + 1, lastUpdated: new Date().toISOString() };
     case 'signOut':

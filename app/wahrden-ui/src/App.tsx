@@ -71,7 +71,7 @@ export function App() {
     if (getToken() === null) { setSessionLostHandler(lost); return () => setSessionLostHandler(null); }
     // A stale token on reload just goes to the sign-in page; the "signed out" notice is for a session that ends while someone is working.
     // Healthcare personnel do not use WAHrden: a leftover personnel session is ended instead of restored.
-    whoAmI().then(async (who) => { if (who.role === 'Personnel') { await endPortalSession(); throw new Error('no-access'); } return loadPortal(who); }).then((s) => dispatch({ type: 'signIn', scope: s.scope, me: s.me, users: s.users, sessions: s.sessions, audit: s.audit }))
+    whoAmI().then(async (who) => { if (who.role === 'Personnel') { await endPortalSession(); throw new Error('no-access'); } return loadPortal(who); }).then((s) => dispatch({ type: 'signIn', scope: s.scope, me: s.me, users: s.users, sessions: s.sessions, audit: s.audit, auditCursor: s.auditCursor }))
       .catch(() => setToken(null)).finally(() => { setRestoring(false); setSessionLostHandler(lost); });
     return () => setSessionLostHandler(null);
   }, [dispatch]);
