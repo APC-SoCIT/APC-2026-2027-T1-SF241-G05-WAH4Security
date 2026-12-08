@@ -11,7 +11,7 @@
  * and gives every presentation account (not Pending Activation) the shared demo password from
  * PRESENTATION_PASSWORD; it is hashed with argon2id and never printed or committed.
  *
- * All addresses are @wah.admin.com and fictional. No email is sent: activation links go to the
+ * Administrators are @wah.admin.com, employees @wah.com; all are fictional. No email is sent: activation links go to the
  * logging stub (no email provider is configured). Every change is audited through the outbox
  * (System actor, source ops:seed-presentation).
  */
@@ -22,7 +22,9 @@ import { newSessionToken } from '../../src/common/auth/session-token';
 import { auditOpsChange } from './outbox';
 
 const SCRIPT = 'seed-presentation';
-const DOMAIN = 'wah.admin.com';
+/** Administrators are @wah.admin.com; facility employees are @wah.com (owner, 9 Dec 2026). */
+const ADMIN_DOMAIN = 'wah.admin.com';
+const EMPLOYEE_DOMAIN = 'wah.com';
 
 /** Global roles from the client's data-fields matrix. SUPERVISORY / ADMINISTRATOR already exist on dev. */
 const ROLES = [
@@ -133,7 +135,10 @@ const FACILITY_ADMINS = [
   { local: 'admin.paranaque', first: 'Melissa', middle: 'Tan', last: 'Agustin', sex: 'Female' as const, facility: 'DEMO-PRQ-01' },
 ];
 
-const email = (local: string) => `${local}@${DOMAIN}`;
+const isAdmin = (local: string) => local === SUPER_ADMIN.local || FACILITY_ADMINS.some((a) => a.local === local);
+const email = (local: string) => `${local}@${isAdmin(local) ? ADMIN_DOMAIN : EMPLOYEE_DOMAIN}`;
+/** Every presentation account's address (the only accounts this script touches). */
+const ALL_EMAILS = [...EMPLOYEES.map((e) => e.local), SUPER_ADMIN.local, ...FACILITY_ADMINS.map((a) => a.local)].map(email);
 type Log = (line: string) => void;
 
 function helpers(db: ClientBase) {
@@ -246,6 +251,20 @@ export async function seedPresentation(db: ClientBase, log: Log): Promise<void> 
     }
     log(`module states and grantable lists at ${FACILITIES.map((f) => f.code).join(', ')}`);
 
+    // Employees first seeded as @wah.admin.com move to @wah.com (owner's correction, 9 Dec 2026).
+    for (const e of EMPLOYEES) {
+      const old = `${e.local}@${ADMIN_DOMAIN}`;
+      const moved = await h.one(`UPDATE users SET email = $2, updated_at = now() WHERE email = $1 RETURNING id`, [old, email(e.local)]);
+      if (moved) {
+        await db.query(`UPDATE account_activation_links SET sent_to = $2 WHERE user_id = $1 AND sent_to = $3`, [moved.id, email(e.local), old]);
+        await db.query(`UPDATE access_request_items SET proposed_email = $2 WHERE proposed_email = $1`, [old, email(e.local)]);
+        await h.audit('ChangePresentationEmail', 'user', moved.id, { from: old, to: email(e.local) });
+        log(`email ${old} -> ${email(e.local)}`);
+      }
+    }
+    const oldRequested = `josefina.ramos@${ADMIN_DOMAIN}`;
+    await db.query(`UPDATE access_request_items SET proposed_email = $2 WHERE proposed_email = $1`, [oldRequested, email('josefina.ramos')]);
+
     for (const e of EMPLOYEES) {
       const { id } = await h.person(e, log);
       await h.affiliate(id, facilities.get(e.facility)!, roles.get(e.role)!, seeder.id);
@@ -284,7 +303,7 @@ export async function seedPresentationAdmins(db: ClientBase, password: string, l
     }
 
     // The shared demo password for every presentation account that can sign in (never Pending Activation).
-    const people = (await db.query(`SELECT id FROM users WHERE email LIKE $1 AND status <> 'PendingActivation'`, [`%@${DOMAIN}`])).rows as { id: string }[];
+    const people = (await db.query(`SELECT id FROM users WHERE email = ANY($1) AND status <> 'PendingActivation'`, [ALL_EMAILS])).rows as { id: string }[];
     for (const u of people) {
       await db.query(
         `INSERT INTO user_credentials (user_id, password_hash) VALUES ($1, $2)

@@ -27,17 +27,20 @@ describe('seed-presentation (integration)', () => {
 
   const count = async (sql: string) => (await h.pg.query(sql)).rows[0].n as number;
   const admins = () => count(`SELECT count(*)::int AS n FROM administrative_assignments`);
-  const ours = (extra = '') => count(`SELECT count(*)::int AS n FROM users u ${extra} WHERE u.email LIKE '%@wah.admin.com'`);
+  const ours = (extra = '') => count(`SELECT count(*)::int AS n FROM users u ${extra} WHERE u.email LIKE '%@wah.admin.com' OR u.email LIKE '%@wah.com'`);
 
   it('step 1: roles, permissions, modules and employees, but no administrator and no password, idempotently', async () => {
     const before = await admins();
+    const early = await h.fx.user({ email: 'paolo.aquino@wah.admin.com', password: false }); // seeded before the owner's @wah.com correction
     const lines: string[] = [];
     await seedPresentation(h.pg, (l) => lines.push(l));
     await seedPresentation(h.pg, (l) => lines.push(l));
     expect(await admins()).toBe(before);
     expect(await ours()).toBe(17);
+    expect(await count(`SELECT count(*)::int AS n FROM users WHERE email LIKE '%@wah.com'`)).toBe(17); // employees are @wah.com
+    expect((await h.pg.query(`SELECT email FROM users WHERE id = $1`, [early])).rows[0].email).toBe('paolo.aquino@wah.com');
     expect(await ours('JOIN user_credentials c ON c.user_id = u.id')).toBe(0);
-    const statuses = (await h.pg.query(`SELECT DISTINCT status::text AS s FROM users WHERE email LIKE '%@wah.admin.com' ORDER BY 1`)).rows.map((r) => r.s);
+    const statuses = (await h.pg.query(`SELECT DISTINCT status::text AS s FROM users WHERE email LIKE '%@wah.com' ORDER BY 1`)).rows.map((r) => r.s);
     expect(statuses).toEqual(['Active', 'Deactivated', 'Inactive', 'PendingActivation']);
     expect(await count(`SELECT count(*)::int AS n FROM facility_grantable_roles`)).toBe(4 * 7);
     expect(await count(`SELECT count(*)::int AS n FROM roles WHERE code IN ('DENTIST','MEDTECH','PHARMACIST','MHO','NURSE','ENCODER')`)).toBe(6);
@@ -50,20 +53,21 @@ describe('seed-presentation (integration)', () => {
     await seedPresentationAdmins(h.pg, PASSWORD, (l) => lines.push(l));
     expect(lines.join('\n')).not.toContain(PASSWORD);
     expect(await count(`SELECT count(*)::int AS n FROM administrative_assignments a JOIN users u ON u.id = a.user_id WHERE u.email LIKE '%@wah.admin.com'`)).toBe(5);
+    expect(await count(`SELECT count(*)::int AS n FROM users WHERE email LIKE '%@wah.admin.com'`)).toBe(5); // only the administrators
     expect(await ours('JOIN user_credentials c ON c.user_id = u.id')).toBe(22 - 2); // all but the two Pending Activation
     const states = (await h.pg.query(`SELECT status::text AS s FROM module_change_requests ORDER BY 1`)).rows.map((r) => r.s);
     expect(states).toEqual(['Approved', 'Pending', 'Rejected']);
     expect(await count(`SELECT count(*)::int AS n FROM access_requests WHERE status = 'Pending'`)).toBe(2);
 
     const signIn = (email: string) => h.get(AuthenticationService).authenticateUser({ email, password: PASSWORD, client: { ip: null, userAgent: null } });
-    const nurse = await signIn('ana.mae.bautista@wah.admin.com');
+    const nurse = await signIn('ana.mae.bautista@wah.com');
     if (nurse.outcome !== 'Authenticated') throw new Error(nurse.outcome);
-    const userId = (await h.pg.query(`SELECT id FROM users WHERE email = 'ana.mae.bautista@wah.admin.com'`)).rows[0].id;
+    const userId = (await h.pg.query(`SELECT id FROM users WHERE email = 'ana.mae.bautista@wah.com'`)).rows[0].id;
     const me = await h.get(OwnSessionService).whoAmI({ userId, sessionId: nurse.sessionId });
     expect(me.facilities).toHaveLength(1);
     expect(me.facilities[0]!.roles.map((r) => r.code)).toEqual(['NURSE']);
     expect(me.facilities[0]!.permissions).toEqual(expect.arrayContaining(['patient:create', 'philhealth:submit', 'general-consultation:view']));
     expect((await signIn('superadmin@wah.admin.com')).outcome).toBe('Authenticated');
-    expect((await signIn('mark.gonzales@wah.admin.com')).outcome).toBe('InvalidCredentials'); // Deactivated
+    expect((await signIn('mark.gonzales@wah.com')).outcome).toBe('InvalidCredentials'); // Deactivated
   });
 });
