@@ -2,7 +2,7 @@
 
 **Project:** WAHrden, the Identity, Access and Module Governance platform for the Wireless Access for Health (WAH) ecosystem
 **Scope of this report:** the backend database and business logic (service layer)
-**Status as of:** 8 December 2026, 15:41 PHT
+**Status as of:** 8 December 2026, 16:16 PHT
 **Code location:** `APC-SoCIT/APC-2026-2027-T1-SF241-G05-WAH4Security`, branch `feat/api-v1` (the backend with its HTTP API, built on `feat/frontend-rules`)
 
 All times are Philippine time (PHT, UTC+8).
@@ -152,7 +152,7 @@ Last full run: 8 December 2026, 11:45 PHT.
 
 | Item | Notes |
 |---|---|
-| Hosting the API | The API runs locally against the development database. No hosting account has been created; the options and settings are in `docs/api/DEPLOYMENT.md`. |
+| Hosting the API | Render (free plan, Singapore) is chosen and its settings file (`render.yaml`) is ready. The account still has to be created by the project owner; the steps are in `docs/api/DEPLOYMENT.md`. It will use the development database. |
 | Email and SMS sending | One-time codes are generated and checked, but no email or SMS provider is connected yet. |
 
 ## 6. Decisions needed
@@ -185,6 +185,7 @@ Most recent first.
 
 | Time (PHT) | Completed |
 |---|---|
+| 16:16 | Hosting prepared for Render (free plan, Singapore, development database): `render.yaml` and step-by-step instructions; production build checked locally. Confirmed choices: role changes are sent as add/remove changes, the proposed rate limits stay (sign-in 20 per minute, recovery 5 per 5 minutes, activation 10 to 20 per 5 minutes) |
 | 15:41 | MongoDB connected and checked on the development setup: the app user is append-only; a refused sign-in was recorded in MongoDB; 135 waiting records were copied from PostgreSQL |
 | 11:52 | README, deployment note and this report updated; pushed |
 | 11:51 | API smoke test against the development database |

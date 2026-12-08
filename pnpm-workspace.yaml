@@ -10,3 +10,5 @@ onlyBuiltDependencies:
 ignoredBuiltDependencies:
   # Telemetry postinstall pulled in by @nestjs/swagger; never needed.
   - '@scarf/scarf'
+  # File watcher for `nest start --watch` (local development only).
+  - '@parcel/watcher'

@@ -1,6 +1,33 @@
 # Deploying the WAHrden API
 
-No hosting account has been created. This note lists what any host needs; the team picks the host.
+**Chosen for now (8 Dec 2026): Render, free plan, Singapore, pointed at the Neon DEV database.**
+The repository has a ready Blueprint, [`render.yaml`](../../render.yaml). Nobody has created the
+Render account yet; the steps below are for the person who owns it.
+
+## Render: step by step
+
+You need about 10 minutes, your GitHub account, and the backend's `.env` file open in an editor.
+
+1. **Sign up** at <https://render.com> with **Sign in with GitHub**.
+2. When Render asks for repository access, allow it for **`avfama/WAHrden`** (only that repository is enough).
+3. In the Render Dashboard choose **New → Blueprint**.
+4. Pick the repository **`avfama/WAHrden`** and the branch **`feat/api-v1`**. Render reads `render.yaml` and shows one web service, `wahrden-api`.
+5. Render asks for the two secret values. Copy each from your `.env` file and paste it into Render only (never into chat, issues or commits):
+   - `DATABASE_URL`: the line `DATABASE_URL=` (the Neon **dev**, pooled connection string). Not `DATABASE_URL_UNPOOLED`, and never the production one from `.env.local`.
+   - `MONGO_URL`: the line `MONGO_URL=` (the append-only `wahrden_app` user).
+6. Click **Apply**. The first build takes a few minutes. When it is live, open
+   `https://wahrden-api.onrender.com/api/v1/health` (Render shows the exact address at the top of the service page; it may have a suffix). It should say `{"status":"ok"}`.
+7. **MongoDB Atlas → Network Access → Add IP Address.** On the Render service page open **Connect → Outbound** and add each IP range listed there. These ranges are shared by Render services in the Singapore region and can change; if audit records stop arriving, check them again. (Fallback: `0.0.0.0/0`, acceptable only because the app user can do nothing but add and read audit records.)
+8. Check the API docs at `https://<your service>.onrender.com/api/docs`.
+9. Give the frontend team the base URL **`https://<your service>.onrender.com/api/v1`** for the Vercel site.
+
+Every push to `feat/api-v1` redeploys automatically. Migrations are **not** run on deploy: the dev database is already migrated, and the production database needs the lead developers' go-ahead first.
+
+**Free plan:** the service sleeps after 15 minutes without requests, and the next request waits about a minute while it starts. Successful actions waiting in the PostgreSQL outbox are copied to MongoDB when it wakes, so no audit records are lost. The free plan suits demos and frontend development, not production.
+
+### Check the client address (once, after the first deploy)
+
+Rate limits count requests per client address, using `TRUST_PROXY_HOPS=1` (Render's load balancer is treated as the one proxy). Render does not document exactly what it puts in `X-Forwarded-For`. After the first deploy, sign in 21 times within a minute from one computer with a made-up email (for example `test@example.test`): the 21st attempt should be refused with `429`. If two different people (for example one on mobile data) are refused together after only 20 attempts in total, tell the backend team; the setting then needs changing.
 
 ## What the API needs
 

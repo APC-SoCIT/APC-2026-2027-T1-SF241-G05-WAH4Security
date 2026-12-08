@@ -1,0 +1,36 @@
+# Render Blueprint for the WAHrden API (docs/api/DEPLOYMENT.md). Development hosting:
+# the service points at the Neon DEV database. Migrations are NOT run on deploy.
+services:
+  - type: web
+    name: wahrden-api
+    runtime: node
+    region: singapore
+    plan: free
+    branch: feat/api-v1
+    # Node 22 comes from .node-version. Dev dependencies are installed on purpose (--prod=false):
+    # the build needs the Nest CLI and TypeScript even though NODE_ENV=production.
+    buildCommand: npx --yes pnpm@10.30.1 install --frozen-lockfile --prod=false && npx --yes pnpm@10.30.1 run build
+    startCommand: node dist/main.js
+    healthCheckPath: /api/v1/health
+    autoDeployTrigger: commit
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # Render's load balancer is the one proxy in front of the app. Check after the first deploy
+      # (docs/api/DEPLOYMENT.md, "Check the client address").
+      - key: TRUST_PROXY_HOPS
+        value: "1"
+      - key: CORS_ORIGINS
+        value: https://apc-2026-2027-t1-sf241-g05-wah4secu.vercel.app
+      - key: MONGO_DB
+        value: wahrden_audit
+      - key: AUDIT_RELAY_INTERVAL_MS
+        value: "5000"
+      # The OpenAPI docs at /api/docs, for the frontend team (dev hosting only; remove for production).
+      - key: API_DOCS
+        value: "1"
+      # Secrets: Render asks for these when the Blueprint is created. Never commit them.
+      - key: DATABASE_URL
+        sync: false
+      - key: MONGO_URL
+        sync: false
