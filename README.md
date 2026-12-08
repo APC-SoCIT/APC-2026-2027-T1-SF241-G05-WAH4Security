@@ -64,6 +64,9 @@ Then fill in `.env`:
 | `NODE_ENV` | `development` |
 | `PORT` | `3000`, or any free port |
 | `MONGO_URL` | Optional. The MongoDB audit store (section 10). Leave it empty to run without MongoDB: audit records for denied/failed actions then go to the console only. |
+| `CORS_ORIGINS` | Optional. Browser origins allowed to call the API, comma separated (section 11). Default: the deployed Vercel frontend. Add `http://localhost:5173` (or your dev port) to run the frontend locally. |
+| `API_DOCS` | Optional. `/api/docs` is on outside production; set `1` to force it on, `0` to turn it off. |
+| `TRUST_PROXY_HOPS` | Optional, default `1`. How many reverse proxies sit in front of the API, so rate limits see the real client address. |
 
 `.env` is git-ignored. Never commit it. Use only the **dev** database, never production.
 
@@ -82,7 +85,7 @@ pnpm build
 pnpm start
 ```
 
-The app reads `.env` itself when it starts. It listens on `http://localhost:3000` (or your `PORT`). The only HTTP endpoint so far is sign-in: `POST /auth/sessions`.
+The app reads `.env` itself when it starts. It listens on `http://localhost:3000` (or your `PORT`). Every route is under `/api/v1` (section 11); the interactive API docs are at `http://localhost:3000/api/docs`.
 
 ### Only when starting from an empty database
 
@@ -104,7 +107,7 @@ The service layer follows the portal's rules (WAH4Security `app/wahrden-ui`). In
 - **Modules** can be turned on or off for all facilities at once; a module whose setup failed (`ConfigFailed`) can be retried by enabling it again. A new facility starts with its type's modules (`facility_type_modules`, filled by `pnpm db:seed:dev-demo` on dev).
 - **Sessions:** Facility Admins can end the sessions of people in their WAH group (not their own, not another administrator's).
 
-Still no HTTP endpoints for these: they are service methods, covered by the integration tests.
+All of these are available over HTTP (section 11).
 
 ## 5. Tests and checks
 
@@ -188,3 +191,38 @@ For the portal's audit log, every record also carries `severity` (critical, high
 
 The check must print `OK: the app user is append-only`. The app user must never be allowed to update or delete audit records (rule 5). Connection strings are never printed.
 
+
+## 11. HTTP API (v1)
+
+Every route is under `/api/v1`. The full list, with request bodies, is in [docs/api/openapi.json](docs/api/openapi.json) and, while the app runs outside production, at `/api/docs`. Regenerate the file after changing a route:
+
+```bash
+pnpm api:openapi
+```
+
+**Signing in.** `POST /api/v1/auth/sessions` with `{ "email", "password" }` returns `{ token, sessionId, idleExpiresAt, absoluteExpiresAt }`. Send the token on every other call as `Authorization: Bearer <token>`. There are no cookies. When the session has expired or was ended, the API answers `401 { "error": "Unauthenticated", "reason": "InvalidOrExpiredSession" }`; send the user back to sign-in.
+
+**Errors** always look like `{ "error": "<Code>" }`, sometimes with `fields` (names only, never values), `reason` or `retryAfterSeconds`. No stack traces or database messages are returned.
+
+**Who may call what** is checked on every route (CLAUDE.md section 5). A route with no declaration is refused. Each refusal is audited.
+
+| Area | Routes |
+|---|---|
+| Sign-in and sessions | `POST /auth/sessions` (sign in), `DELETE /auth/sessions/current` (sign out), `GET /auth/me`, `PUT /auth/password`, `POST /auth/recovery`, `POST /auth/recovery/complete`, `GET /sessions`, `POST /sessions/{id}/terminate` |
+| Activation | `POST /activation/open`, `POST /activation` (set the first password), `POST /users/{id}/activation-link` (resend) |
+| Users | `GET /users` (filters and paging), `POST /users` (onboard one person with a role), `POST /users/batch` (check or onboard a file's rows), `POST /users/accounts` (account only, or fulfil an approved request), `PATCH /users/{id}/status`, `PATCH /users/{id}/access` (add/remove roles and overrides) |
+| Facilities | `GET /facilities`, `GET /facilities/{id}`, `POST /facilities`, `PATCH /facilities/{id}` (details and status) |
+| Modules | `GET /modules`, `PUT /modules/{id}/availability` (one facility or all) |
+| Roles | `GET /roles` (roles, permissions, holders, grantable lists), `POST /access-model/changes` (create or edit roles and permissions, a role's permissions, grantable lists) |
+| Requests | `GET /requests` (queue), `POST /requests/{onboarding,access-change,module-change}`, `POST /requests/{kind}/{id}/review`, `POST /requests/{kind}/{id}/cancel` |
+| Audit and reports | `GET /audit` (filters including `severity` and `wahGroup`, cursor paging), `GET /reports/operational?from&to[&format=csv]` (CSV downloads as a file) |
+| Participating services | `GET /services` (Super Admin), `POST /authorize` (UC-AGA-07), `PATCH /profile` (UC-IAL-03) |
+| Health | `GET /health` |
+
+**Participating services** (WAH4C, WAH4H, WAH4PCE) call `POST /authorize` and `PATCH /profile` with their client credentials as HTTP Basic (`Authorization: Basic base64(clientId:secret)`); a user session is refused there, and service credentials are refused everywhere else. `PATCH /profile` also takes the user's session token in `X-User-Session`. Issue credentials with `pnpm ops:issue-service-credential` (the secret is shown once).
+
+**CORS** allows only the origins in `CORS_ORIGINS` (never `*`). **Rate limits** apply per client address: sign-in 20 per minute, recovery 5 per 5 minutes (completing it 10), activation 10 to 20 per 5 minutes. They are kept in memory, so with several server instances each counts separately.
+
+## 12. Deployment
+
+See [docs/api/DEPLOYMENT.md](docs/api/DEPLOYMENT.md) for hosting options, environment variables and running migrations.

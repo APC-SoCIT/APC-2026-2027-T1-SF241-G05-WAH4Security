@@ -2,8 +2,8 @@
 
 **Project:** WAHrden, the Identity, Access and Module Governance platform for the Wireless Access for Health (WAH) ecosystem
 **Scope of this report:** the backend database and business logic (service layer)
-**Status as of:** 8 December 2026, 01:30 PHT
-**Code location:** `APC-SoCIT/APC-2026-2027-T1-SF241-G05-WAH4Security`, branch `feat/frontend-rules` (the backend, updated to follow the portal's rules)
+**Status as of:** 8 December 2026, 11:52 PHT
+**Code location:** `APC-SoCIT/APC-2026-2027-T1-SF241-G05-WAH4Security`, branch `feat/api-v1` (the backend with its HTTP API, built on `feat/frontend-rules`)
 
 All times are Philippine time (PHT, UTC+8).
 
@@ -14,8 +14,9 @@ All times are Philippine time (PHT, UTC+8).
 - **All 21 use cases** in the revised use-case diagrams are built in the backend service layer, across the five WAHrden modules.
 - The backend is built with **NestJS** (TypeScript) on **PostgreSQL**, as requested.
 - **The backend now follows the portal's rules** (8 December): account activation links, the portal's sign-in lockout, Facility Administrator onboarding (one person or a batch file), removals, request reasons and cancelling, and modules for all facilities (section 3, "Portal rules").
-- **Every use case is tested.** 53 unit tests and 239 integration tests pass against a real PostgreSQL database.
-- **Sign-in is available as an API endpoint.** The other use cases are ready as backend services; exposing them as API endpoints is the next phase.
+- **Every use case is tested.** 55 unit tests and 256 integration tests pass against a real PostgreSQL database.
+- **The HTTP API is built** (8 December): 41 routes under `/api/v1` for every portal page and for WAH4C, WAH4H and WAH4PCE, with sign-in, sign-out, "who am I", CORS for the Vercel frontend, rate limits, one error format and an OpenAPI description (`docs/api/openapi.json`). It is not hosted yet (`docs/api/DEPLOYMENT.md`).
+- **MongoDB audit store:** the collection, validator and indexes are set up on Atlas. The backend starts writing to it once the append-only app user is created (section 5).
 - A few decisions are still needed from the client and the lead developers (section 6).
 
 ## 2. Technology
@@ -109,13 +110,14 @@ For testing, the development database has 10 fictional demo facilities around Me
 
 ## 4. Testing
 
-Last full run: 8 December 2026, 01:25 PHT.
+Last full run: 8 December 2026, 11:45 PHT.
 
 | Check | Result |
 |---|---|
 | Type checking and code style | Passed, no issues |
-| Unit tests | 53 of 53 passed |
-| Integration tests (real PostgreSQL database) | 239 of 239 passed |
+| Unit tests | 55 of 55 passed |
+| Integration tests (real PostgreSQL database), including 17 HTTP API tests | 256 of 256 passed |
+| API smoke test against the development database (8 Dec) | Health, docs, sign-in refusal, expired-session and missing-credential answers, and CORS all as expected |
 | End-to-end check against the development database | 62 of 62 steps passed (6 December; not re-run for the portal rules) |
 
 **For every use case, the tests check that:**
@@ -150,8 +152,8 @@ Last full run: 8 December 2026, 01:25 PHT.
 
 | Item | Notes |
 |---|---|
-| API endpoints for the remaining use cases | The backend services are ready. Exposing them as API endpoints (for the portal and for WAH4C, WAH4H and WAH4PCE) is the next phase. Sign-in is already available. |
-| MongoDB audit store | Every action is recorded today: successful actions in PostgreSQL, refused or failed attempts in the application log. Once MongoDB is connected, both go there, and the monitoring and reports (UC-OSO-01, UC-OSO-02) will include refused and failed attempts. Until then they show successful actions only, and say so. |
+| Hosting the API | The API runs locally against the development database. No hosting account has been created; the options and settings are in `docs/api/DEPLOYMENT.md`. |
+| MongoDB audit store | The Atlas collection, validator and indexes are in place (8 Dec). Still needed: an app user with only insert and read rights, set as `MONGO_URL`. Every action is recorded today: successful actions in PostgreSQL, refused or failed attempts in the application log. Once MongoDB is connected, both go there, and the monitoring and reports (UC-OSO-01, UC-OSO-02) will include refused and failed attempts. Until then they show successful actions only, and say so. |
 | Email and SMS sending | One-time codes are generated and checked, but no email or SMS provider is connected yet. |
 
 ## 6. Decisions needed
@@ -179,6 +181,18 @@ Last full run: 8 December 2026, 01:25 PHT.
 ## 7. Timeline
 
 Most recent first.
+
+### 8 December 2026: HTTP API
+
+| Time (PHT) | Completed |
+|---|---|
+| 11:52 | README, deployment note and this report updated; pushed |
+| 11:51 | API smoke test against the development database |
+| 11:45 | Full test run: 55 unit and 256 integration tests passed |
+| 11:40 | HTTP API tests: sign-in and sign-out, errors, CORS, rate limits, one allowed and one refused call per area, app credentials |
+| 11:30 | 41 API routes for every portal area, UC-AGA-07 and UC-IAL-03; OpenAPI file |
+| 11:41 | MongoDB Atlas: audit collection, validator and indexes created |
+| 11:20 | API groundwork: `/api/v1`, CORS for the Vercel frontend, rate limits, one error format |
 
 ### 8 December 2026: portal rules
 
