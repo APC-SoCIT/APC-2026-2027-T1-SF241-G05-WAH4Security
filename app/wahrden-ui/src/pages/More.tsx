@@ -55,7 +55,7 @@ export function Sessions() {
   const { scope, sessions, dispatch } = useStore();
   const can = useCan();
   const toast = useToast();
-  const { reload, loading } = useActivity();
+  const { reload, loading } = useActivity('sessions');
   const list = inScope(sessions, scope);
   const end = async (s: SessionEntry) => {
     if (!apiEnabled) { dispatch({ type: 'endSession', id: s.id }); toast.show('success', 'Session ended', `${s.person} was signed out of ${s.device}.`); return; }
@@ -102,8 +102,8 @@ export function Sessions() {
 const SEVERITIES: ('all' | AuditSeverity)[] = ['all', 'critical', 'high', 'medium', 'low', 'info'];
 
 export function AuditLog() {
-  const { scope, audit } = useStore();
-  const { reload, loading } = useActivity();
+  const { scope, audit, auditCursor } = useStore();
+  const { reload, loadMore, loading } = useActivity('audit');
   const [result, setResult] = useState<'all' | 'success' | 'denied' | 'failure'>('all');
   const [severity, setSeverity] = useState<'all' | AuditSeverity>('all');
   const [query, setQuery] = useState('');
@@ -142,6 +142,7 @@ export function AuditLog() {
       {list.length === 0 ? <EmptyState title={loading ? 'Loading the audit log' : 'Nothing to show'}>{loading ? 'Reading the latest records from the server.' : 'No events match these filters.'}</EmptyState> : (
         <div className="wah-stack wah-stack--tight">{list.map((a) => <AuditEventRow key={a.id} event={a} />)}</div>
       )}
+      {apiEnabled && auditCursor ? <div><Button disabled={loading} onClick={() => { void loadMore(); }}>{loading ? 'Loading...' : 'Show older events'}</Button></div> : null}
     </>
   );
 }

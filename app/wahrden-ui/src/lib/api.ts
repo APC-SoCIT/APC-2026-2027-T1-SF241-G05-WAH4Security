@@ -223,17 +223,10 @@ export async function listSessions(): Promise<ApiSession[]> {
 export const terminateSession = (sessionId: string, reason?: string) =>
   request<{ sessionId: string; userId: string }>('POST', `/sessions/${encodeURIComponent(sessionId)}/terminate`, { body: reason ? { reason } : {} });
 
-/** The newest audit records (the API's default window is the last 7 days), up to a few pages. */
-export async function listAudit(maxPages = 3): Promise<ApiAuditRecord[]> {
-  const out: ApiAuditRecord[] = [];
-  let cursor: string | undefined;
-  for (let i = 0; i < maxPages; i += 1) {
-    const page = await request<{ audit?: { records?: ApiAuditRecord[]; nextCursor?: string | null } }>('GET', '/audit', { query: { limit: 200, cursor } });
-    out.push(...(page.audit?.records ?? []));
-    cursor = page.audit?.nextCursor ?? undefined;
-    if (!cursor) break;
-  }
-  return out;
+/** One page of the newest audit records (the API's default window is the last 7 days). Every call is itself recorded in the audit log, so read one page at a time. */
+export async function listAudit(cursor?: string): Promise<{ records: ApiAuditRecord[]; nextCursor: string | null }> {
+  const page = await request<{ audit?: { records?: ApiAuditRecord[]; nextCursor?: string | null } }>('GET', '/audit', { query: { limit: 200, cursor } });
+  return { records: page.audit?.records ?? [], nextCursor: page.audit?.nextCursor ?? null };
 }
 
 /** The message a person sees for an API error. Codes the screens do not know fall back to a plain sentence. */

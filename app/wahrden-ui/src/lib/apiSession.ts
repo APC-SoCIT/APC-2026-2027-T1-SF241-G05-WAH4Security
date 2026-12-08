@@ -4,16 +4,29 @@ import { replaceFacilities } from './data';
 import type { Me } from './store';
 import type { AuditEvent, Scope, SessionEntry, UserAccount } from './types';
 
-export interface PortalSession { me: Me; scope: Scope; users: UserAccount[]; sessions: SessionEntry[] | null; audit: AuditEvent[] | null }
+export interface PortalSession { me: Me; scope: Scope; users: UserAccount[]; sessions?: SessionEntry[]; audit?: AuditEvent[]; auditCursor?: string | null }
 
-/** Live sessions and recent audit records. A part that could not be read is null, so the screen keeps what it had. */
-export async function loadActivity(users: UserAccount[]): Promise<{ sessions: SessionEntry[] | null; audit: AuditEvent[] | null }> {
+/** What a read of the sessions and the audit log brought back. A part left out was not asked for; `failed` means a part that was asked for could not be read. */
+export interface Activity { sessions?: SessionEntry[]; audit?: AuditEvent[]; auditCursor?: string | null; failed: boolean }
+
+/**
+ * Live sessions and/or the newest audit records. The audit read is itself written to the audit log, so it is one page (200 records)
+ * and only when asked for; older records come through loadOlderAudit.
+ */
+export async function loadActivity(users: UserAccount[], want: { sessions?: boolean; audit?: boolean } = { sessions: true, audit: true }): Promise<Activity> {
   const byId = new Map(users.map((u) => [u.id, u]));
-  const [s, a] = await Promise.allSettled([listSessions(), listAudit()]);
-  return {
-    sessions: s.status === 'fulfilled' ? s.value.map((x) => sessionFromApi(x, byId)) : null,
-    audit: a.status === 'fulfilled' ? a.value.map((x) => auditFromApi(x, byId)) : null,
-  };
+  const [s, a] = await Promise.allSettled([want.sessions ? listSessions() : Promise.resolve(null), want.audit ? listAudit() : Promise.resolve(null)]);
+  const out: Activity = { failed: s.status === 'rejected' || a.status === 'rejected' };
+  if (s.status === 'fulfilled' && s.value) out.sessions = s.value.map((x) => sessionFromApi(x, byId));
+  if (a.status === 'fulfilled' && a.value) { out.audit = a.value.records.map((x) => auditFromApi(x, byId)); out.auditCursor = a.value.nextCursor; }
+  return out;
+}
+
+/** The next older page of audit records, from the cursor the last read gave. */
+export async function loadOlderAudit(users: UserAccount[], cursor: string): Promise<{ audit: AuditEvent[]; auditCursor: string | null }> {
+  const byId = new Map(users.map((u) => [u.id, u]));
+  const page = await listAudit(cursor);
+  return { audit: page.records.map((x) => auditFromApi(x, byId)), auditCursor: page.nextCursor };
 }
 
 /**
@@ -23,7 +36,7 @@ export async function loadActivity(users: UserAccount[]): Promise<{ sessions: Se
  */
 export async function loadPortal(who: WhoAmI): Promise<PortalSession> {
   const { me, scope } = meFromApi(who);
-  if (who.role === 'Personnel') { replaceFacilities([]); return { me, scope, users: [], sessions: [], audit: [] }; }
+  if (who.role === 'Personnel') { replaceFacilities([]); return { me, scope, users: [], sessions: [], audit: [], auditCursor: null }; }
   const [facilities, roles, users] = await Promise.all([listFacilities(), listRoles(), listUsers()]);
   const mapped = facilities.map(facilityFromApi);
   replaceFacilities(mapped);
@@ -31,7 +44,8 @@ export async function loadPortal(who: WhoAmI): Promise<PortalSession> {
   const roleIds = roleIdMap(roles);
   const mappedUsers = users.map((u) => userFromApi(u, byId, roleIds));
   const activity = await loadActivity(mappedUsers);
-  return { me, scope, users: mappedUsers, ...activity };
+  const { failed: _failed, ...rest } = activity;
+  return { me, scope, users: mappedUsers, ...rest };
 }
 
 /** Ends the session on the server and clears the facility list. */
