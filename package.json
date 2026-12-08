@@ -25,12 +25,14 @@
     "db:codegen": "node --env-file-if-exists=.env node_modules/kysely-codegen/dist/cli/bin.js --dialect postgres --url \"env(DATABASE_URL_UNPOOLED)\" --exclude-pattern pgmigrations --out-file src/common/database/db.types.ts",
     "ops:inactivity-job": "node --env-file-if-exists=.env node_modules/ts-node/dist/bin.js --transpile-only scripts/db/inactivity-job.ts",
     "ops:issue-service-credential": "node --env-file-if-exists=.env node_modules/ts-node/dist/bin.js --transpile-only scripts/db/issue-service-credential.ts",
+    "api:openapi": "node node_modules/ts-node/dist/bin.js --transpile-only scripts/export-openapi.ts",
     "ops:mongo-setup": "node --env-file-if-exists=.env node_modules/ts-node/dist/bin.js --transpile-only scripts/db/mongo-setup.ts"
   },
   "dependencies": {
     "@nestjs/common": "^11.2.12",
     "@nestjs/core": "^11.2.12",
     "@nestjs/platform-express": "^11.2.12",
+    "@nestjs/swagger": "^11.4.8",
     "argon2": "^0.45.2",
     "kysely": "^0.28.20",
     "mongodb": "^7.10.0",

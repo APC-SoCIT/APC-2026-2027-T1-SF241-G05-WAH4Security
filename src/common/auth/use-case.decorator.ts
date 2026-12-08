@@ -5,10 +5,13 @@ import { applyDecorators, SetMetadata } from '@nestjs/common';
  *  - CentralAdministrator / FacilityAdministrator: a portal session whose user holds that live
  *    administrative scope (decision 7).
  *  - ServiceUser: any signed-in user (for example UC-ASS-01 change password).
- * Participating apps calling with service credentials (UC-AGA-07, UC-IAL-03) are added with
- * those use cases.
+ *  - ParticipatingService: WAH4C / WAH4H / WAH4PCE calling with service credentials (HTTP Basic
+ *    client id and secret). Only UC-AGA-07 and UC-IAL-03 accept them (CLAUDE.md section 7); a
+ *    user session is refused there, and service credentials are refused everywhere else. The
+ *    guard only reads the credentials; the handler verifies them (and audits a refusal).
+ *    Never combine it with the user actors.
  */
-export type Actor = 'CentralAdministrator' | 'FacilityAdministrator' | 'ServiceUser';
+export type Actor = 'CentralAdministrator' | 'FacilityAdministrator' | 'ServiceUser' | 'ParticipatingService';
 
 export const USE_CASE_KEY = 'wahrden:use-case';
 export const PUBLIC_KEY = 'wahrden:public';

@@ -6,6 +6,8 @@ import { MongoAuditSink } from './audit/mongo-audit.sink';
 import { MongoAuditStore } from './audit/mongo-audit-store';
 import { OutboxRelay } from './audit/outbox-relay';
 import { DatabaseModule } from './database/database.module';
+import { HealthController } from './http/health.controller';
+import { RateLimitGuard } from './http/rate-limit';
 
 /**
  * Shared infrastructure (CLAUDE.md section 7): relational database access, the audit writer and
@@ -14,6 +16,7 @@ import { DatabaseModule } from './database/database.module';
 @Global()
 @Module({
   imports: [DatabaseModule],
+  controllers: [HealthController],
   providers: [
     MongoAuditStore,
     // MongoDB when MONGO_URL is set; otherwise the interim log sink (local development without MongoDB).
@@ -25,6 +28,8 @@ import { DatabaseModule } from './database/database.module';
     OutboxRelay,
     AuditService,
     // Deny by default: every endpoint needs @Public or @UseCase (CLAUDE.md section 7).
+    // Per-IP limits on sign-in, recovery and activation run first, before any database work.
+    { provide: APP_GUARD, useClass: RateLimitGuard },
     { provide: APP_GUARD, useClass: AccessGuard },
   ],
   exports: [DatabaseModule, AuditService, MongoAuditStore, OutboxRelay],

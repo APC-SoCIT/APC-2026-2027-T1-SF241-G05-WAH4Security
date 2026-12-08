@@ -17,12 +17,33 @@ export function parseBearer(header: string | string[] | undefined): string | 'mi
   return m ? m[1]! : 'malformed';
 }
 
+/**
+ * `Authorization: Basic base64(clientId:secret)` for the service-credential endpoints. A Bearer
+ * token there is a user session on a service endpoint (refused).
+ */
+export function parseBasic(header: string | string[] | undefined): { clientId: string; clientSecret: string } | 'missing' | 'bearer' | 'malformed' {
+  if (header === undefined || header === '') return 'missing';
+  if (Array.isArray(header)) return 'malformed';
+  if (/^Bearer\s/i.test(header.trim())) return 'bearer';
+  const m = /^Basic ([A-Za-z0-9+/=]{4,1024})$/.exec(header.trim());
+  if (!m) return 'malformed';
+  const decoded = Buffer.from(m[1]!, 'base64').toString('utf8');
+  const i = decoded.indexOf(':');
+  if (i < 1 || i === decoded.length - 1) return 'malformed';
+  const clientId = decoded.slice(0, i);
+  const clientSecret = decoded.slice(i + 1);
+  if (clientId.length > 128 || clientSecret.length > 256) return 'malformed';
+  return { clientId, clientSecret };
+}
+
 /** Does this principal match one of the endpoint's actors? */
 export function actorAllowed(p: Principal, actors: readonly Actor[]): boolean {
   return actors.some((a) =>
     a === 'ServiceUser'
       ? true
-      : a === 'CentralAdministrator'
+      : a === 'ParticipatingService'
+        ? false
+        : a === 'CentralAdministrator'
         ? p.serviceId === null && p.adminScope === 'Central'
         : p.serviceId === null && p.adminScope === 'Facility' && p.adminFacilityId !== null,
   );
@@ -62,6 +83,16 @@ export class AccessGuard implements CanActivate {
     if (!meta || meta.actors.length === 0) {
       this.logger.error(`Endpoint ${req.method} ${req.route?.path ?? req.path} has no @UseCase; refusing (deny by default)`);
       return this.deny(req, null, null, 'NoUseCaseDeclared', 'forbidden');
+    }
+
+    // UC-AGA-07 / UC-IAL-03: service credentials only, never a user session (CLAUDE.md section 7).
+    if (meta.actors.includes('ParticipatingService')) {
+      const creds = parseBasic(req.headers.authorization);
+      if (creds === 'missing') return this.deny(req, meta, null, 'MissingServiceCredentials', 'unauthenticated');
+      if (creds === 'bearer') return this.deny(req, meta, null, 'UserSessionOnServiceEndpoint', 'unauthenticated');
+      if (creds === 'malformed') return this.deny(req, meta, null, 'MalformedAuthorization', 'unauthenticated');
+      req.serviceCredentials = creds;
+      return true;
     }
 
     const token = parseBearer(req.headers.authorization);
@@ -119,7 +150,9 @@ export class AccessGuard implements CanActivate {
         user_agent: typeof ua === 'string' ? ua.slice(0, 512) : null,
       },
     });
-    if (kind === 'unauthenticated') throw new UnauthorizedException({ error: 'Unauthenticated' });
+    // The reason is a fixed code about the caller's own request (for example an expired session, so
+    // the portal can send the user back to sign-in); it reveals nothing about anyone's access.
+    if (kind === 'unauthenticated') throw new UnauthorizedException({ error: 'Unauthenticated', reason });
     throw new ForbiddenException({ error: 'Forbidden' });
   }
 }

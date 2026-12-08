@@ -18,6 +18,20 @@ export const envSchema = z
     /** How often Success records are relayed from the PostgreSQL outbox to MongoDB; 0 turns the relay off. */
     AUDIT_RELAY_INTERVAL_MS: z.coerce.number().int().min(0).max(3600000).default(5000),
     WAHRDEN_AUTH_STUB: z.enum(['0', '1']).default('0'),
+    /**
+     * Browser origins allowed by CORS, comma separated (no wildcard: the API sends credentials
+     * headers). Each must be an https origin, or http://localhost / http://127.0.0.1 for local
+     * frontend dev. Default: the deployed WAH4Security frontend on Vercel.
+     */
+    CORS_ORIGINS: z.preprocess(
+      (v) => (typeof v === 'string' ? v.split(',').map((s) => s.trim().replace(/\/$/, '')).filter(Boolean) : v),
+      z
+        .array(z.string().regex(/^(https:\/\/[a-z0-9.-]+(:[0-9]{1,5})?|http:\/\/(localhost|127\.0\.0\.1)(:[0-9]{1,5})?)$/, 'must be an https origin or http://localhost[:port]'))
+        .max(20)
+        .default(['https://apc-2026-2027-t1-sf241-g05-wah4secu.vercel.app']),
+    ),
+    /** Serve the OpenAPI docs at /api/docs. Default: on outside production. */
+    API_DOCS: z.enum(['0', '1']).optional(),
   })
   .superRefine((env, ctx) => {
     // CLAUDE.md phases 0-2: the auth stub must never be enabled in production.

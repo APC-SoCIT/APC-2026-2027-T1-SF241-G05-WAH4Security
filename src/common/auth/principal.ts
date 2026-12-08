@@ -16,7 +16,13 @@ export interface Principal {
   adminFacilityId: string | null;
 }
 
-export type RequestWithPrincipal = Request & { principal?: Principal };
+/** HTTP Basic client credentials of a participating service, read (not yet verified) by the guard. */
+export interface PresentedServiceCredentials {
+  clientId: string;
+  clientSecret: string;
+}
+
+export type RequestWithPrincipal = Request & { principal?: Principal; serviceCredentials?: PresentedServiceCredentials };
 
 /** Injects the Principal into a handler: `handler(@CurrentPrincipal() me: Principal)`. */
 export const CurrentPrincipal = createParamDecorator((_: unknown, ctx: ExecutionContext): Principal => {
