@@ -29,7 +29,7 @@ export const templateCsv = (): string => `${TEMPLATE_HEADERS.join(',')}\nDela Cr
 const SAMPLE_VALID = [
   ['Lim', 'Ana', 'Cruz', 'Female', '1990-02-03', 'ana.lim@personal.example', '09171112222', 'Nurse II', 'Example Employer', 'Nurse'],
   ['Ramos', 'Paolo', 'Dy', 'Male', '1988-07-19', 'paolo.ramos@personal.example', '09173334444', 'Medical Technologist', 'Example Employer', 'Medical Technologist'],
-  ['Reyes', 'Ana', 'Lopez', 'Female', '1992-11-02', 'a.reyes@mmc.gov.ph', '09175556666', 'Nurse', 'Marikina City', 'Encoder'],
+  ['Reyes', 'Ana', 'Lopez', 'Female', '1992-11-02', 'a.reyes@wah.com', '09175556666', 'Nurse', 'Marikina', 'Encoder'],
 ];
 const SAMPLE_ERRORS = [
   ['Torres', 'Beth', 'Go', 'Female', '1991-04-05', 'beth.torres@personal.example', '09170001111', 'Pharmacist', 'Example Employer', 'Pharmacy'],

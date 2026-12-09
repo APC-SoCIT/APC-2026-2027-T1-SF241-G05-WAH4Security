@@ -1,5 +1,6 @@
-// DEMO DATA ONLY. Roles, modules, facility types and fields, and session fields follow the client's answers to the requirements
-// questionnaire. Facility, people, request, session and audit records are invented samples. Times are relative to "now" so the
+// DEMO DATA ONLY. Roles, facility types and fields, and session fields follow the client's answers to the requirements questionnaire.
+// Modules, facilities and people mirror what the server holds (backend seeds: 15 WAH4Clinic modules, 10 demo facilities, 22 demo people), so
+// the sample accounts look like the live system. Request, session and audit records are invented samples. Times are relative to "now" so the
 // prototype looks live. Replace with the WAH4Security API when it exists. Account statuses and request rules follow WAHrden v10.4.
 import type {
   AuditEvent, ChangeRequest, Facility, FacilityType, Group, ModuleEntry, Role, RoleAccess, SessionEntry, UserAccount,
@@ -20,36 +21,36 @@ export const GROUPS: Group[] = [
   { id: 'wah4h', name: 'WAH4Hospital', system: 'WAHter', summary: 'Hospitals and outpatient departments', mark: 'WH' },
 ];
 
-/** The 13 modules the client listed in Section 12. All are "Currently Active". */
+/** The 15 WAH4Clinic modules the server holds (backend seeds/catalog.json). All are on. */
 export const MODULE_LIST: { id: string; name: string; summary: string }[] = [
-  { id: 'm-itr', name: 'Patient ITR', summary: 'Patient treatment record.' },
-  { id: 'm-consult', name: 'Consultation', summary: 'Health program module.' },
-  { id: 'm-animal', name: 'Animal Bite Treatment Center (ABTC)', summary: 'Health program module.' },
-  { id: 'm-tb', name: 'Tuberculosis', summary: 'Health program module.' },
-  { id: 'm-dental', name: 'Dental', summary: 'Health program module.' },
-  { id: 'm-maternal', name: 'Maternal Care', summary: 'Health program module.' },
-  { id: 'm-child', name: 'Child Care', summary: 'Health program module.' },
-  { id: 'm-adolescent', name: 'Adolescent', summary: 'Health program module.' },
-  { id: 'm-ncd', name: 'NCD', summary: 'Health program module.' },
-  { id: 'm-death', name: 'Death', summary: 'Health program module.' },
-  { id: 'm-nutrition', name: 'Nutrition', summary: 'Health program module.' },
-  { id: 'm-mental', name: 'Mental Health', summary: 'Health program module.' },
-  { id: 'm-fp', name: 'Family Planning', summary: 'Health program module.' },
+  { id: 'm-appointments', name: 'Appointments', summary: 'WAH4Clinic module.' },
+  { id: 'm-dental-consultation', name: 'Dental Consultation', summary: 'WAH4Clinic module.' },
+  { id: 'm-facility-settings', name: 'Facility Settings', summary: 'WAH4Clinic module.' },
+  { id: 'm-general-consultation', name: 'General Consultation', summary: 'WAH4Clinic module.' },
+  { id: 'm-laboratory', name: 'Laboratory', summary: 'WAH4Clinic module.' },
+  { id: 'm-patient', name: 'Patient', summary: 'WAH4Clinic module.' },
+  { id: 'm-pharmacy', name: 'Pharmacy', summary: 'WAH4Clinic module.' },
+  { id: 'm-philhealth', name: 'PhilHealth', summary: 'WAH4Clinic module.' },
+  { id: 'm-portal', name: 'Portal', summary: 'WAH4Clinic module.' },
+  { id: 'm-prescriptions', name: 'Prescriptions', summary: 'WAH4Clinic module.' },
+  { id: 'm-profile', name: 'Profile', summary: 'WAH4Clinic module.' },
+  { id: 'm-record-access', name: 'Record Access', summary: 'WAH4Clinic module.' },
+  { id: 'm-reference', name: 'Reference', summary: 'WAH4Clinic module.' },
+  { id: 'm-referrals', name: 'Referrals', summary: 'WAH4Clinic module.' },
+  { id: 'm-ai', name: 'AI', summary: 'WAH4Clinic module.' },
 ];
 const ALL_MODULE_IDS = MODULE_LIST.map((m) => m.id);
 
 /**
- * Which modules each facility type has (Section 13). Rural Health Unit: all modules. Private facility with MCP: Maternal Care and Patient ITR.
- * Private facility with ABTC: the ABTC module, which the client confirmed is the Animal Bite Treatment Center module. A YAKAP facility gets the
- * YAKAP modules it is accredited for by PhilHealth (activation is based on accreditation). The two YAKAP rows are still assumed to share
- * Patient ITR, Consultation and NCD until the client lists the exact modules.
+ * Which modules each facility type starts with. The server gives a new facility the modules of its type; until the client says which of the 15
+ * each type gets, every type starts with all of them (as the demo facilities on the server do).
  */
 export const TYPE_MODULES: Record<FacilityType, string[]> = {
   'Rural Health Unit': ALL_MODULE_IDS,
-  'Private YAKAP facility': ['m-itr', 'm-consult', 'm-ncd'],
-  'OPD Hospital with YAKAP': ['m-itr', 'm-consult', 'm-ncd'],
-  'Private facility with MCP': ['m-maternal', 'm-itr'],
-  'Private facility with ABTC': ['m-animal'],
+  'Private YAKAP facility': ALL_MODULE_IDS,
+  'OPD Hospital with YAKAP': ALL_MODULE_IDS,
+  'Private facility with MCP': ALL_MODULE_IDS,
+  'Private facility with ABTC': ALL_MODULE_IDS,
 };
 
 export const FACILITY_TYPES = Object.keys(TYPE_MODULES) as FacilityType[];
@@ -69,14 +70,16 @@ const fac = (
 const ALL_DOCS = { cipherkey: true, moa: true, moaAnnexes: true, nda: true };
 
 export const FACILITIES: Facility[] = [
-  fac('f-qc', 'Quezon City Health Department', 'wah4h', 'OPD Hospital with YAKAP', ['12 Sample Street', 'Sample Barangay A', 'Quezon City', 'NCR', '1100'], 'Metro Manila', '(02) 5550 0101', 'records@qch.example', 'Ms. Rosa Aquino', ['Admin Luz Dela Cruz', 'Admin Mario Lopez'], 'DOH-000101', 'PH-ACC-0101', ALL_DOCS),
-  fac('f-marikina', 'Marikina Maternal Clinic', 'wah4c', 'Private facility with MCP', ['45 Sample Avenue', 'Sample Barangay B', 'Marikina City', 'NCR', '1800'], 'Metro Manila', '(02) 5550 0102', 'admin@mmc.example', 'Dr. Fe Soriano', ['Dr. Fe Soriano'], 'DOH-000102', 'PH-ACC-0102', ALL_DOCS),
-  fac('f-sanjose', 'San Jose Rural Health Unit', 'wah4c', 'Rural Health Unit', ['Sample Road', 'Sample Barangay C', 'San Jose', 'Region III', '3121'], 'Nueva Ecija', '(044) 555 0103', 'rhu@sanjose.example', 'Nurse Carla Mana', ['Nurse Carla Mana'], 'DOH-000103', 'PH-ACC-0103', ALL_DOCS),
-  fac('f-rizal', 'Rizal Animal Bite Center', 'wah4c', 'Private facility with ABTC', ['8 Sample Lane', 'Sample Barangay D', 'Antipolo', 'Region IV-A', '1870'], 'Rizal', '(02) 5550 0104', 'abtc@rizal.example', 'Dr. Mark Reyes', ['Dr. Mark Reyes'], 'DOH-000104', 'PH-ACC-0104', ALL_DOCS),
-  fac('f-pasig', 'Pasig Valley Clinic', 'wah4c', 'Private YAKAP facility', ['21 Sample Boulevard', 'Sample Barangay E', 'Pasig City', 'NCR', '1600'], 'Metro Manila', '(02) 5550 0105', 'info@pvh.example', 'Admin Gloria Santos', ['Admin Gloria Santos'], 'DOH-000105', 'PH-ACC-0105', ALL_DOCS),
-  fac('f-taguig', 'Taguig Health Center', 'wah4c', 'Rural Health Unit', ['3 Sample Street', 'Sample Barangay F', 'Taguig City', 'NCR', '1630'], 'Metro Manila', '(02) 5550 0106', 'rhu@taguig.example', 'Nurse Pia Lim', ['Nurse Pia Lim'], 'DOH-000106', 'PH-ACC-0106', ALL_DOCS),
-  fac('f-nueva', 'Nueva Ecija Provincial Hospital', 'wah4h', 'OPD Hospital with YAKAP', ['Sample Highway', 'Sample Barangay G', 'Cabanatuan', 'Region III', '3100'], 'Nueva Ecija', '(044) 555 0107', 'opd@neph.example', 'Dr. Ben Castro', ['Dr. Ben Castro'], 'DOH-000107', 'PH-ACC-0107', ALL_DOCS),
-  fac('f-bataan', 'Bataan Maternal Clinic', 'wah4c', 'Private facility with MCP', ['17 Sample Street', 'Sample Barangay H', 'Balanga', 'Region III', '2100'], 'Bataan', '(047) 555 0108', 'mcp@bataan.example', 'Admin Susan Tan', ['Admin Susan Tan'], 'DOH-000108', 'PH-ACC-0108', { cipherkey: true, moa: true, moaAnnexes: false, nda: false }, false),
+  fac('f-mnl', 'Sample Barangay Health Station – Ermita, Manila', 'wah4c', 'Rural Health Unit', ['100 Sample Street', 'Ermita', 'Manila', 'NCR', '1000'], 'Metro Manila', '(02) 5550 0101', 'info@mnl.example', 'Eduardo Pineda Soriano', ['Eduardo Pineda Soriano'], 'DEMO-DOH-0001', 'DEMO-PHIC-0001', ALL_DOCS),
+  fac('f-qzn', 'Sample Health Center – Bagong Pag-asa, Quezon City', 'wah4c', 'Rural Health Unit', ['200 Sample Avenue', 'Bagong Pag-asa', 'Quezon City', 'NCR', '1105'], 'Metro Manila', '(02) 5550 0102', 'info@qzn.example', 'Rosalinda Abad Javier', ['Rosalinda Abad Javier'], 'DEMO-DOH-0002', 'DEMO-PHIC-0002', ALL_DOCS),
+  fac('f-mkt', 'Sample Community Clinic – Poblacion, Makati', 'wah4c', 'Private facility with MCP', ['300 Sample Road', 'Poblacion', 'Makati', 'NCR', '1210'], 'Metro Manila', '(02) 5550 0103', 'info@mkt.example', 'Victor Samson Robles', ['Victor Samson Robles'], 'DEMO-DOH-0003', 'DEMO-PHIC-0003', ALL_DOCS),
+  fac('f-psg', 'Sample Rural Health Unit – Kapitolyo, Pasig', 'wah4c', 'Rural Health Unit', ['400 Sample Street', 'Kapitolyo', 'Pasig', 'NCR', '1603'], 'Metro Manila', '(02) 5550 0104', 'info@psg.example', 'Facility contact', [], 'DEMO-DOH-0004', 'DEMO-PHIC-0004', ALL_DOCS),
+  fac('f-tgg', 'Sample Barangay Health Station – Ususan, Taguig', 'wah4c', 'Rural Health Unit', ['500 Sample Lane', 'Ususan', 'Taguig', 'NCR', '1639'], 'Metro Manila', '(02) 5550 0105', 'info@tgg.example', 'Facility contact', [], 'DEMO-DOH-0005', 'DEMO-PHIC-0005', ALL_DOCS),
+  fac('f-cln', 'Sample Health Center – Bagong Silang, Caloocan', 'wah4c', 'Rural Health Unit', ['600 Sample Street', 'Bagong Silang', 'Caloocan', 'NCR', '1428'], 'Metro Manila', '(02) 5550 0106', 'info@cln.example', 'Facility contact', [], 'DEMO-DOH-0006', 'DEMO-PHIC-0006', ALL_DOCS),
+  fac('f-mkn', 'Sample Barangay Health Center – Concepcion Uno, Marikina', 'wah4c', 'Rural Health Unit', ['700 Sample Avenue', 'Concepcion Uno', 'Marikina', 'NCR', '1807'], 'Metro Manila', '(02) 5550 0107', 'info@mkn.example', 'Facility contact', [], 'DEMO-DOH-0007', 'DEMO-PHIC-0007', ALL_DOCS),
+  fac('f-prq', 'Sample General Hospital – San Dionisio, Parañaque', 'wah4h', 'OPD Hospital with YAKAP', ['800 Sample Road', 'San Dionisio', 'Parañaque', 'NCR', '1700'], 'Metro Manila', '(02) 5550 0108', 'info@prq.example', 'Melissa Tan Agustin', ['Melissa Tan Agustin'], 'DEMO-DOH-0008', 'DEMO-PHIC-0008', ALL_DOCS),
+  fac('f-lps', 'Sample Community Clinic – Almanza Uno, Las Piñas', 'wah4c', 'Private facility with MCP', ['900 Sample Street', 'Almanza Uno', 'Las Piñas', 'NCR', '1750'], 'Metro Manila', '(02) 5550 0109', 'info@lps.example', 'Facility contact', [], 'DEMO-DOH-0009', 'DEMO-PHIC-0009', ALL_DOCS),
+  fac('f-vlz', 'Sample Rural Health Unit – Malinta, Valenzuela', 'wah4c', 'Rural Health Unit', ['1000 Sample Lane', 'Malinta', 'Valenzuela', 'NCR', '1440'], 'Metro Manila', '(02) 5550 0110', 'info@vlz.example', 'Facility contact', [], 'DEMO-DOH-0010', 'DEMO-PHIC-0010', ALL_DOCS),
   fac('f-central', 'Client Head Office', 'wah4c', 'Client head office', ['Sample Building', 'Sample Barangay', 'Quezon City', 'NCR', '1100'], 'Metro Manila', '(02) 5550 0100', 'headoffice@client.example', 'Super Administrator', ['Super Administrator'], 'Not applicable', 'Not applicable', ALL_DOCS),
 ];
 
@@ -92,6 +95,7 @@ export const ROLES: Role[] = [
   { id: 'dentist', name: 'Dentist', scope: 'service', summary: 'Full access to the oral health module.', groups: ['wah4c', 'wah4h'], holders: [], appRoles: { wah4c: 'Dentist', wah4h: 'None' } },
   { id: 'medical-technologist', name: 'Medical Technologist', scope: 'service', summary: 'Encodes laboratory results and views consultations.', groups: ['wah4c', 'wah4h'], holders: [], appRoles: { wah4c: 'Ancillary Staff', wah4h: 'Ancillary Staff' } },
   { id: 'pharmacy', name: 'Pharmacy', scope: 'service', summary: 'Dispenses medicine and views consultations.', groups: ['wah4c', 'wah4h'], holders: [], appRoles: { wah4c: 'Pharmacist', wah4h: 'Pharmacist' } },
+  { id: 'mho', name: 'Medical Health Officer', scope: 'service', summary: 'Views and records consultations, handles referrals and reviews record access and reference data.', groups: ['wah4c', 'wah4h'], holders: [], appRoles: { wah4c: 'Medical Health Officer', wah4h: 'None' } },
 ];
 
 /**
@@ -113,6 +117,7 @@ export const ROLE_ACCESS: Record<string, RoleAccess> = {
   dentist: { modules: ['Oral health'], functions: ['Full access to the module'] },
   'medical-technologist': { modules: ['Laboratory module'], functions: ['Encode results', 'View consultation'] },
   pharmacy: { modules: ['Prescription module'], functions: ['Dispense medicine', 'View consultation'] },
+  mho: { modules: ['General Consultation', 'Referrals', 'Record Access', 'Reference'], functions: ['View and record consultations', 'Create referrals', 'View record access history'] },
 };
 
 /**
@@ -142,20 +147,30 @@ export const ONBOARDING_STEPS: string[] = [
 export const NOTIFY_MAJOR = 'the Tech Team and Boss Myk';
 export const NOTIFY_FACILITY = 'the Facility Admin';
 
+/** The 22 demo people the server holds: one Super Admin, four Facility Admins (@wah.admin.com) and 17 facility employees (@wah.com). */
 export const USERS: UserAccount[] = [
-  { id: 'u1', name: 'Dr. Maria Santos', email: 'm.santos@qdh.gov.ph', recoveryEmail: 'maria.santos@personal.example', roleIds: ['physician'], facilityId: 'f-qc', group: 'wah4h', status: 'active', lastActive: ago(10 * MIN) },
-  { id: 'u2', name: 'Nurse Ana Reyes', email: 'a.reyes@mmc.gov.ph', recoveryEmail: 'ana.reyes@personal.example', roleIds: ['nurse'], facilityId: 'f-marikina', group: 'wah4c', status: 'active', lastActive: ago(2 * HOUR) },
-  { id: 'u3', name: 'Dr. Jose Cruz', email: 'j.cruz@rhu-sanjose.ph', recoveryEmail: null, roleIds: ['physician'], facilityId: 'f-sanjose', group: 'wah4c', status: 'active', lastActive: ago(20 * HOUR) },
-  { id: 'u4', name: 'Admin Luz Dela Cruz', email: 'l.delacruz@qdh.gov.ph', recoveryEmail: 'luz.delacruz@personal.example', roleIds: ['administrator'], facilityId: 'f-qc', group: 'wah4h', status: 'active', lastActive: ago(5 * HOUR) },
-  { id: 'u5', name: 'Daniel Santos', email: 'd.santos@rizal.doh.gov.ph', recoveryEmail: null, roleIds: ['encoder'], facilityId: 'f-rizal', group: 'wah4c', status: 'deactivated', lastActive: ago(2 * DAY) },
-  { id: 'u6', name: 'Dr. Carmen Villanueva', email: 'c.villanueva@pvh.gov.ph', recoveryEmail: 'carmen.v@personal.example', roleIds: ['physician'], facilityId: 'f-pasig', group: 'wah4c', status: 'inactive', lastActive: ago((INACTIVE_AFTER_DAYS + 3) * DAY) },
-  { id: 'u7', name: 'Nurse Pedro Bautista', email: 'p.bautista@mmc.gov.ph', recoveryEmail: 'pedro.b@personal.example', roleIds: ['nurse', 'encoder'], facilityId: 'f-marikina', group: 'wah4c', status: 'active', lastActive: ago(35 * MIN) },
-  { id: 'u8', name: 'Dr. Ramon Garcia', email: 'r.garcia@taguig.doh.ph', recoveryEmail: 'ramon.garcia@personal.example', roleIds: ['physician'], facilityId: 'f-taguig', group: 'wah4c', status: 'active', lastActive: ago(3 * HOUR) },
-  { id: 'u11', name: 'Nurse Lea Mercado', email: 'lea.mercado@personal.example', recoveryEmail: null, roleIds: ['nurse'], facilityId: 'f-taguig', group: 'wah4c', status: 'pending', activation: 'sent', lastActive: ago(2 * HOUR) },
-  { id: 'u12', name: 'Mark Dizon', email: 'mark.dizon@personal.invalid', recoveryEmail: null, roleIds: ['encoder'], facilityId: 'f-marikina', group: 'wah4c', status: 'pending', activation: 'failed', lastActive: ago(1 * DAY) },
-  { id: 'u9', name: 'Super Administrator', email: 'admin@wah.gov.ph', recoveryEmail: 'admin.recovery@wah.gov.ph', roleIds: ['supervisory'], facilityId: 'f-central', group: 'wah4c', status: 'active', lastActive: ago(1 * MIN) },
-  { id: 'u14', name: 'Maricel Tan', email: 'm.tan@wah.gov.ph', recoveryEmail: 'maricel.tan@personal.example', roleIds: ['supervisory'], facilityId: 'f-central', group: 'wah4c', status: 'active', lastActive: ago(50 * MIN) },
-  { id: 'u10', name: 'Rafael Mendoza', email: 'r.mendoza@wah.gov.ph', recoveryEmail: 'rafael.m@personal.example', roleIds: ['supervisory'], facilityId: 'f-central', group: 'wah4c', status: 'active', lastActive: ago(3 * HOUR) },
+  { id: 'u9', name: 'Teresa Magbanua Alcantara', email: 'superadmin@wah.admin.com', recoveryEmail: null, roleIds: ['supervisory'], facilityId: 'f-central', group: 'wah4c', status: 'active', lastActive: ago(1 * MIN) },
+  { id: 'u4', name: 'Eduardo Pineda Soriano', email: 'admin.manila@wah.admin.com', recoveryEmail: null, roleIds: ['administrator'], facilityId: 'f-mnl', group: 'wah4c', status: 'active', lastActive: ago(5 * HOUR) },
+  { id: 'u15', name: 'Rosalinda Abad Javier', email: 'admin.quezoncity@wah.admin.com', recoveryEmail: null, roleIds: ['administrator'], facilityId: 'f-qzn', group: 'wah4c', status: 'active', lastActive: ago(3 * HOUR) },
+  { id: 'u16', name: 'Victor Samson Robles', email: 'admin.makati@wah.admin.com', recoveryEmail: null, roleIds: ['administrator'], facilityId: 'f-mkt', group: 'wah4c', status: 'active', lastActive: ago(7 * HOUR) },
+  { id: 'u17', name: 'Melissa Tan Agustin', email: 'admin.paranaque@wah.admin.com', recoveryEmail: null, roleIds: ['administrator'], facilityId: 'f-prq', group: 'wah4h', status: 'active', lastActive: ago(4 * HOUR) },
+  { id: 'u18', name: 'Jose Rizal Santos', email: 'jose.rizal.santos@wah.com', recoveryEmail: null, roleIds: ['mho'], facilityId: 'f-mnl', group: 'wah4c', status: 'active', lastActive: ago(10 * MIN) },
+  { id: 'u19', name: 'Maria Clara Reyes Dela Cruz', email: 'maria.clara.delacruz@wah.com', recoveryEmail: null, roleIds: ['physician'], facilityId: 'f-mnl', group: 'wah4c', status: 'active', lastActive: ago(2 * HOUR) },
+  { id: 'u20', name: 'Ana Mae Lopez Bautista', email: 'ana.mae.bautista@wah.com', recoveryEmail: null, roleIds: ['nurse'], facilityId: 'f-mnl', group: 'wah4c', status: 'active', lastActive: ago(35 * MIN) },
+  { id: 'u21', name: 'Ramon Garcia Villanueva', email: 'ramon.villanueva@wah.com', recoveryEmail: null, roleIds: ['medical-technologist'], facilityId: 'f-mnl', group: 'wah4c', status: 'active', lastActive: ago(20 * HOUR) },
+  { id: 'u22', name: 'Liza Torres Mendoza', email: 'liza.mendoza@wah.com', recoveryEmail: null, roleIds: ['encoder'], facilityId: 'f-mnl', group: 'wah4c', status: 'pending', activation: 'sent', lastActive: ago(2 * HOUR) },
+  { id: 'u23', name: 'Paolo Ramos Aquino', email: 'paolo.aquino@wah.com', recoveryEmail: null, roleIds: ['physician'], facilityId: 'f-qzn', group: 'wah4c', status: 'active', lastActive: ago(3 * HOUR) },
+  { id: 'u24', name: 'Kristine Castro Navarro', email: 'kristine.navarro@wah.com', recoveryEmail: null, roleIds: ['dentist'], facilityId: 'f-qzn', group: 'wah4c', status: 'active', lastActive: ago(6 * HOUR) },
+  { id: 'u25', name: 'Jerome Flores Pascual', email: 'jerome.pascual@wah.com', recoveryEmail: null, roleIds: ['pharmacy'], facilityId: 'f-qzn', group: 'wah4c', status: 'active', lastActive: ago(1 * DAY) },
+  { id: 'u26', name: 'Grace Domingo Manalo', email: 'grace.manalo@wah.com', recoveryEmail: null, roleIds: ['nurse'], facilityId: 'f-qzn', group: 'wah4c', status: 'inactive', lastActive: ago((INACTIVE_AFTER_DAYS + 3) * DAY) },
+  { id: 'u27', name: 'Rhea Lim Salazar', email: 'rhea.salazar@wah.com', recoveryEmail: null, roleIds: ['nurse'], facilityId: 'f-mkt', group: 'wah4c', status: 'active', lastActive: ago(45 * MIN) },
+  { id: 'u28', name: 'Antonio Cruz Lacson', email: 'antonio.lacson@wah.com', recoveryEmail: null, roleIds: ['physician'], facilityId: 'f-mkt', group: 'wah4c', status: 'active', lastActive: ago(9 * HOUR) },
+  { id: 'u29', name: 'Joy Santiago Fernandez', email: 'joy.fernandez@wah.com', recoveryEmail: null, roleIds: ['encoder'], facilityId: 'f-mkt', group: 'wah4c', status: 'active', lastActive: ago(2 * DAY) },
+  { id: 'u30', name: 'Mark Rivera Gonzales', email: 'mark.gonzales@wah.com', recoveryEmail: null, roleIds: ['medical-technologist'], facilityId: 'f-mkt', group: 'wah4c', status: 'deactivated', lastActive: ago(2 * DAY) },
+  { id: 'u31', name: 'Carla Mercado Dizon', email: 'carla.dizon@wah.com', recoveryEmail: null, roleIds: ['physician'], facilityId: 'f-prq', group: 'wah4h', status: 'active', lastActive: ago(4 * HOUR) },
+  { id: 'u32', name: 'Noel Bernardo Tolentino', email: 'noel.tolentino@wah.com', recoveryEmail: null, roleIds: ['nurse'], facilityId: 'f-prq', group: 'wah4h', status: 'active', lastActive: ago(80 * MIN) },
+  { id: 'u33', name: 'Bea Valdez Ocampo', email: 'bea.ocampo@wah.com', recoveryEmail: null, roleIds: ['pharmacy'], facilityId: 'f-prq', group: 'wah4h', status: 'active', lastActive: ago(5 * HOUR) },
+  { id: 'u34', name: 'Rafael Ignacio Cortez', email: 'rafael.cortez@wah.com', recoveryEmail: null, roleIds: ['encoder'], facilityId: 'f-prq', group: 'wah4h', status: 'pending', activation: 'failed', lastActive: ago(1 * DAY) },
 ];
 
 export const MODULES: ModuleEntry[] = MODULE_LIST.map((m) => ({ ...m, state: 'on' as const, facilities: facilitiesWith(m.id) }));
@@ -165,12 +180,12 @@ export const MODULES: ModuleEntry[] = MODULE_LIST.map((m) => ({ ...m, state: 'on
 export const matrixFacilities = (): string[] => FACILITIES.filter((f) => f.id !== 'f-central').map((f) => f.id);
 
 export const REQUESTS: ChangeRequest[] = [
-  { id: 'r1', category: 'FACILITY_USER_ACCESS_CHANGE', title: 'Facility user access change', subject: 'Nurse Ana Reyes at Marikina Maternal Clinic', detail: 'Role changes from Nurse to Encoder.', requestedBy: 'Dr. Fe Soriano, facility administrator', group: 'wah4c', facility: 'Marikina Maternal Clinic', requestedAt: ago(5 * DAY + 2 * HOUR), dueAt: ago(3 * DAY), status: 'pending', applied: false, userId: 'u2', newRoleId: 'encoder' },
-  { id: 'r2', category: 'FACILITY_USER_ONBOARDING', title: 'Facility user onboarding', subject: 'Joy dela Peña at San Jose Rural Health Unit', detail: 'New Encoder account.', requestedBy: 'Nurse Carla Mana, facility administrator', group: 'wah4c', facility: 'San Jose Rural Health Unit', requestedAt: ago(4 * DAY), dueAt: ago(1 * DAY), status: 'pending', applied: false, newUser: { name: 'Joy dela Peña', email: 'j.delapena@rhu-sanjose.ph', roleId: 'encoder', facilityId: 'f-sanjose' } },
-  { id: 'r3', category: 'FACILITY_MODULE_CHANGE', title: 'Facility module change', subject: 'Nutrition for Pasig Valley Clinic', detail: 'Turn on the Nutrition module.', requestedBy: 'Admin Gloria Santos, facility administrator', group: 'wah4c', facility: 'Pasig Valley Clinic', requestedAt: ago(1 * DAY), dueAt: fromNow(2 * DAY), status: 'pending', applied: false, moduleId: 'm-nutrition' },
-  { id: 'r4', category: 'FACILITY_USER_ONBOARDING', title: 'Facility user onboarding', subject: 'Dr. Lito Ramos at Nueva Ecija Provincial Hospital', detail: 'New Physician account.', requestedBy: 'Dr. Ben Castro, facility administrator', group: 'wah4h', facility: 'Nueva Ecija Provincial Hospital', requestedAt: ago(2 * DAY), dueAt: fromNow(1 * DAY), status: 'pending', applied: false, newUser: { name: 'Dr. Lito Ramos', email: 'l.ramos@neph.gov.ph', roleId: 'physician', facilityId: 'f-nueva' } },
-  { id: 'r5', category: 'FACILITY_MODULE_CHANGE', title: 'Facility module change', subject: 'Consultation for Rizal Animal Bite Center', detail: 'Turn on the Consultation module.', requestedBy: 'Dr. Mark Reyes, facility administrator', group: 'wah4c', facility: 'Rizal Animal Bite Center', requestedAt: ago(3 * DAY), dueAt: fromNow(4 * DAY), status: 'pending', applied: false, moduleId: 'm-consult' },
-  { id: 'r6', category: 'FACILITY_USER_ACCESS_CHANGE', title: 'Facility user access change', subject: 'Dr. Ramon Garcia at Taguig Health Center', detail: 'Role changes from Physician to Administrator.', requestedBy: 'Nurse Pia Lim, facility administrator', group: 'wah4c', facility: 'Taguig Health Center', requestedAt: ago(6 * DAY), dueAt: ago(2 * DAY), status: 'pending', applied: false, userId: 'u8', newRoleId: 'administrator' },
+  { id: 'r1', category: 'FACILITY_USER_ACCESS_CHANGE', title: 'Facility user access change', subject: 'Ana Mae Lopez Bautista at Sample Barangay Health Station – Ermita, Manila', detail: 'Role changes from Nurse to Encoder.', requestedBy: 'Eduardo Pineda Soriano, facility administrator', group: 'wah4c', facility: 'Sample Barangay Health Station – Ermita, Manila', requestedAt: ago(5 * DAY + 2 * HOUR), dueAt: ago(3 * DAY), status: 'pending', applied: false, userId: 'u20', newRoleId: 'encoder' },
+  { id: 'r2', category: 'FACILITY_USER_ONBOARDING', title: 'Facility user onboarding', subject: 'Lourdes Rivera Santos at Sample Health Center – Bagong Pag-asa, Quezon City', detail: 'New Encoder account.', requestedBy: 'Rosalinda Abad Javier, facility administrator', group: 'wah4c', facility: 'Sample Health Center – Bagong Pag-asa, Quezon City', requestedAt: ago(4 * DAY), dueAt: ago(1 * DAY), status: 'pending', applied: false, newUser: { name: 'Lourdes Rivera Santos', email: 'lourdes.santos@wah.com', roleId: 'encoder', facilityId: 'f-qzn' } },
+  { id: 'r3', category: 'FACILITY_MODULE_CHANGE', title: 'Facility module change', subject: 'Pharmacy for Sample Community Clinic – Poblacion, Makati', detail: 'Turn on the Pharmacy module.', requestedBy: 'Victor Samson Robles, facility administrator', group: 'wah4c', facility: 'Sample Community Clinic – Poblacion, Makati', requestedAt: ago(1 * DAY), dueAt: fromNow(2 * DAY), status: 'pending', applied: false, moduleId: 'm-pharmacy' },
+  { id: 'r4', category: 'FACILITY_USER_ONBOARDING', title: 'Facility user onboarding', subject: 'Lito Ramos Aguilar at Sample General Hospital – San Dionisio, Parañaque', detail: 'New Physician account.', requestedBy: 'Melissa Tan Agustin, facility administrator', group: 'wah4h', facility: 'Sample General Hospital – San Dionisio, Parañaque', requestedAt: ago(2 * DAY), dueAt: fromNow(1 * DAY), status: 'pending', applied: false, newUser: { name: 'Lito Ramos Aguilar', email: 'lito.aguilar@wah.com', roleId: 'physician', facilityId: 'f-prq' } },
+  { id: 'r5', category: 'FACILITY_MODULE_CHANGE', title: 'Facility module change', subject: 'AI for Sample Barangay Health Station – Ermita, Manila', detail: 'Turn on the AI module.', requestedBy: 'Eduardo Pineda Soriano, facility administrator', group: 'wah4c', facility: 'Sample Barangay Health Station – Ermita, Manila', requestedAt: ago(3 * DAY), dueAt: fromNow(4 * DAY), status: 'pending', applied: false, moduleId: 'm-ai' },
+  { id: 'r6', category: 'FACILITY_USER_ACCESS_CHANGE', title: 'Facility user access change', subject: 'Antonio Cruz Lacson at Sample Community Clinic – Poblacion, Makati', detail: 'Role changes from Physician to Administrator.', requestedBy: 'Victor Samson Robles, facility administrator', group: 'wah4c', facility: 'Sample Community Clinic – Poblacion, Makati', requestedAt: ago(6 * DAY), dueAt: ago(2 * DAY), status: 'pending', applied: false, userId: 'u28', newRoleId: 'administrator' },
 ];
 
 const sess = (
@@ -182,11 +197,11 @@ const sess = (
 });
 
 export const SESSIONS: SessionEntry[] = [
-  sess('SES-8821', 'Dr. Maria Santos', 'Quezon City Health Department', 'wah4h', 'WAH4H', 'Windows 11 laptop', 'Chrome 124', '192.168.10.22', 380 * MIN),
-  sess('SES-8820', 'Admin Luz Dela Cruz', 'Quezon City Health Department', 'wah4h', 'WAHrden_Portal', 'Windows 10 desktop', 'Edge 122', '192.168.10.10', 317 * MIN),
-  sess('SES-8818', 'Dr. Jose Cruz', 'San Jose Rural Health Unit', 'wah4c', 'WAH4C', 'MacBook', 'Safari 17', '203.177.45.12', 240 * MIN),
-  sess('SES-8814', 'Nurse Ana Reyes', 'Marikina Maternal Clinic', 'wah4c', 'WAH4C', 'Android 14 phone', 'Chrome 123', '192.168.20.45', 212 * MIN),
-  sess('SES-8810', 'Dr. Ramon Garcia', 'Taguig Health Center', 'wah4c', 'WAH4C', 'Ubuntu desktop', 'Firefox 125', '10.0.50.44', 92 * MIN),
+  sess('SES-8821', 'Maria Clara Reyes Dela Cruz', 'Sample Barangay Health Station – Ermita, Manila', 'wah4c', 'WAH4C', 'Windows 11 laptop', 'Chrome 124', '192.168.10.22', 380 * MIN),
+  sess('SES-8820', 'Eduardo Pineda Soriano', 'Sample Barangay Health Station – Ermita, Manila', 'wah4c', 'WAHrden_Portal', 'Windows 10 desktop', 'Edge 122', '192.168.10.10', 317 * MIN),
+  sess('SES-8818', 'Paolo Ramos Aquino', 'Sample Health Center – Bagong Pag-asa, Quezon City', 'wah4c', 'WAH4C', 'MacBook', 'Safari 17', '203.177.45.12', 240 * MIN),
+  sess('SES-8814', 'Rhea Lim Salazar', 'Sample Community Clinic – Poblacion, Makati', 'wah4c', 'WAH4C', 'Android 14 phone', 'Chrome 123', '192.168.20.45', 212 * MIN),
+  sess('SES-8810', 'Carla Mercado Dizon', 'Sample General Hospital – San Dionisio, Parañaque', 'wah4h', 'WAH4H', 'Ubuntu desktop', 'Firefox 125', '10.0.50.44', 92 * MIN),
 ];
 
 const ev = (
@@ -195,18 +210,18 @@ const ev = (
 ): AuditEvent => ({ id, at: ago(minutesAgo * MIN), severity, useCase, action, actorType, actor, facility, group, outcome, detail, ip, device });
 
 export const AUDIT: AuditEvent[] = [
-  ev('a1', 0, 'info', 'UC-AGA-02', 'Assigned Administrator to Quezon City Health Department', 'User', 'Super Administrator', 'WAHrden System', 'all', 'success', 'Administrator role assigned for Quezon City Health Department.', '10.0.1.1', 'Chrome / Windows 10'),
-  ev('a2', 4, 'medium', 'UC-FMG-03', 'Turned on Maternal Care at San Jose Rural Health Unit', 'User', 'Super Administrator', 'San Jose Rural Health Unit', 'wah4c', 'success', 'Module activation recorded.', '10.0.1.1', 'Chrome / Windows 10'),
-  ev('a3', 17, 'critical', 'UC-ASS-03', 'Sign-in refused for d.santos@rizal.doh.gov.ph', 'User', 'Unknown', 'Rizal Animal Bite Center', 'wah4c', 'denied', 'Three wrong passwords in a row; sign-in paused for 1 minute.', '103.25.89.41', 'Firefox / Android'),
-  ev('a4', 23, 'info', 'UC-IAL-01', 'Created user p.bautista', 'User', 'fa.reyes@mmc.gov.ph', 'Marikina Maternal Clinic', 'wah4c', 'success', 'New account created by the facility administrator.', '192.168.1.45', 'Chrome / macOS'),
-  ev('a5', 34, 'high', 'UC-AGA-01', 'Changed access for the Nurse role: report generation', 'User', 'Super Administrator', 'WAHrden System', 'all', 'success', 'Reason recorded with the change.', '10.0.1.1', 'Chrome / Windows 10'),
-  ev('a6', 48, 'critical', 'UC-IAL-02', 'Deactivated account d.santos@rizal.doh.gov.ph', 'User', 'Super Administrator', 'WAHrden System', 'all', 'success', 'Account deactivated. Open sessions were ended.', '10.0.1.1', 'Chrome / Windows 10'),
-  ev('a7', 61, 'medium', 'UC-FMG-03', 'Assigned NCD to 8 facilities', 'User', 'Super Administrator', 'WAHrden System', 'all', 'success', 'Bulk module assignment.', '10.0.1.1', 'Chrome / Windows 10'),
-  ev('a8', 80, 'low', 'UC-ASS-02', 'Recovered account access by email', 'System', 'WAHrden', 'Marikina Maternal Clinic', 'wah4c', 'success', 'A recovery link was sent to the registered recovery email.', '10.0.0.1', 'System'),
-  ev('a9', 104, 'medium', 'UC-OSO-02', 'Generated the Patient Report for June', 'User', 'm.santos@qdh.gov.ph', 'Quezon City Health Department', 'wah4h', 'success', 'Export recorded.', '192.168.10.22', 'Chrome / Windows 11'),
-  ev('a10', 122, 'high', 'UC-IAL-02', 'Deactivated account temp.user@qdh.gov.ph', 'User', 'fa.delacruz@qdh.gov.ph', 'Quezon City Health Department', 'wah4h', 'success', 'Temporary account deactivated.', '192.168.10.10', 'Edge / Windows 10'),
-  ev('a11', 152, 'info', 'UC-OSO-01', 'Reviewed the operational overview', 'User', 'Super Administrator', 'WAHrden System', 'all', 'success', 'Overview opened by the administrator.', '10.0.1.1', 'Chrome / Windows 10'),
-  ev('a12', 170, 'critical', 'UC-ASS-03', 'Sign-in refused for c.villanueva@pvh.gov.ph', 'User', 'Unknown', 'Pasig Valley Clinic', 'wah4c', 'denied', 'Three wrong passwords in a row; sign-in paused for 1 minute.', '45.32.11.98', 'Chrome / Android'),
+  ev('a1', 0, 'info', 'UC-ASS-03', 'Authenticate user', 'User', 'Teresa Magbanua Alcantara', 'WAHrden System', 'all', 'success', 'Signed in to the WAHrden portal.', '10.0.1.1', 'Chrome / Windows 10'),
+  ev('a2', 4, 'medium', 'UC-FMG-03', 'Turned on Laboratory at Sample Health Center – Bagong Pag-asa, Quezon City', 'User', 'Teresa Magbanua Alcantara', 'Sample Health Center – Bagong Pag-asa, Quezon City', 'wah4c', 'success', 'Module activation recorded.', '10.0.1.1', 'Chrome / Windows 10'),
+  ev('a3', 17, 'critical', 'UC-ASS-03', 'Sign-in refused for grace.manalo@wah.com', 'User', 'Unknown', 'Sample Health Center – Bagong Pag-asa, Quezon City', 'wah4c', 'denied', 'Three wrong passwords in a row; sign-in paused for 1 minute.', '103.25.89.41', 'Firefox / Android'),
+  ev('a4', 23, 'info', 'UC-IAL-01', 'Created user ana.mae.bautista', 'User', 'admin.manila@wah.admin.com', 'Sample Barangay Health Station – Ermita, Manila', 'wah4c', 'success', 'New account created by the facility administrator.', '192.168.1.45', 'Chrome / macOS'),
+  ev('a5', 34, 'high', 'UC-AGA-01', 'Changed access for the Nurse role: appointments', 'User', 'Teresa Magbanua Alcantara', 'WAHrden System', 'all', 'success', 'Reason recorded with the change.', '10.0.1.1', 'Chrome / Windows 10'),
+  ev('a6', 48, 'critical', 'UC-IAL-02', 'Deactivated account mark.gonzales@wah.com', 'User', 'Teresa Magbanua Alcantara', 'Sample Community Clinic – Poblacion, Makati', 'wah4c', 'success', 'Account deactivated. Open sessions were ended.', '10.0.1.1', 'Chrome / Windows 10'),
+  ev('a7', 61, 'medium', 'UC-FMG-03', 'Turned on Referrals at 10 facilities', 'User', 'Teresa Magbanua Alcantara', 'WAHrden System', 'all', 'success', 'Module change for all facilities.', '10.0.1.1', 'Chrome / Windows 10'),
+  ev('a8', 80, 'low', 'UC-ASS-02', 'Recovered account access by email', 'System', 'WAHrden', 'Sample Community Clinic – Poblacion, Makati', 'wah4c', 'success', 'A recovery link was sent to the registered recovery email.', '10.0.0.1', 'System'),
+  ev('a9', 104, 'medium', 'UC-OSO-02', 'Generated the operational report for November', 'User', 'Teresa Magbanua Alcantara', 'WAHrden System', 'all', 'success', 'Report generated.', '10.0.1.1', 'Chrome / Windows 10'),
+  ev('a10', 122, 'high', 'UC-IAL-02', 'Deactivated account temp.user@wah.com', 'User', 'admin.paranaque@wah.admin.com', 'Sample General Hospital – San Dionisio, Parañaque', 'wah4h', 'success', 'Temporary account deactivated.', '192.168.10.10', 'Edge / Windows 10'),
+  ev('a11', 152, 'info', 'UC-OSO-01', 'Review audit log', 'User', 'Teresa Magbanua Alcantara', 'WAHrden System', 'all', 'success', 'Audit log opened by the administrator.', '10.0.1.1', 'Chrome / Windows 10'),
+  ev('a12', 170, 'critical', 'UC-ASS-03', 'Sign-in refused for rafael.cortez@wah.com', 'User', 'Unknown', 'Sample General Hospital – San Dionisio, Parañaque', 'wah4h', 'denied', 'Three wrong passwords in a row; sign-in paused for 1 minute.', '45.32.11.98', 'Chrome / Android'),
 ];
 
 export function groupName(id: string): string {
