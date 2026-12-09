@@ -10,7 +10,7 @@ export interface Region { name: string; provinces: Province[] }
 export const REGIONS: Region[] = [
   {
     name: 'NCR',
-    provinces: [{ name: 'Metro Manila', municipalities: ['Caloocan City', 'Makati City', 'Manila', 'Marikina City', 'Pasig City', 'Quezon City', 'Taguig City'] }],
+    provinces: [{ name: 'Metro Manila', municipalities: ['Caloocan', 'Las Piñas', 'Makati', 'Manila', 'Marikina', 'Parañaque', 'Pasig', 'Quezon City', 'Taguig', 'Valenzuela'] }],
   },
   {
     name: 'Region III',

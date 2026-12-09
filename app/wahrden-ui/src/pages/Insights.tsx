@@ -15,8 +15,8 @@ const LOGINS = [
   { label: 'Apr', value: 11900, extra: 190 }, { label: 'May', value: 14300, extra: 340 }, { label: 'Jun', value: 16800, extra: 210 },
 ];
 const FACILITY_USE = [
-  ['QC Health Dept', 92], ['Pasig Valley Clinic', 90], ['Marikina Maternal Clinic', 88], ['Rizal Animal Bite Center', 84],
-  ['Nueva Ecija Provincial Hospital', 81], ['San Jose RHU', 74], ['Taguig Health Center', 67],
+  ['Quezon City health center', 92], ['Parañaque general hospital', 90], ['Manila health station', 88], ['Makati community clinic', 84],
+  ['Pasig rural health unit', 81], ['Marikina health center', 74], ['Taguig health station', 67],
 ] as const;
 const DEVICES = [
   ['Chrome on Windows', 42], ['Chrome on Android', 18], ['Safari on iOS', 14], ['Edge on Windows', 12], ['Firefox, various', 8], ['Other', 6],
