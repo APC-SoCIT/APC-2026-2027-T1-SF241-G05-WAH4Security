@@ -4,21 +4,17 @@ import { loadActivity, loadOlderAudit } from './apiSession';
 import { useStore } from './store';
 import { useToast } from './toast';
 
-/** How long the data read at sign-in or the last visit counts as fresh. Reading the audit log is itself recorded in it, so the page does not re-read it on every visit. */
-const FRESH_MS = 30_000;
-
 /**
  * With the API connected, the Sessions screen reads the live sessions and the Audit log screen reads the newest audit records when it opens
- * (the audit log only when the data is older than 30 seconds), and again on Refresh. Without the API this does nothing: the screens show
+ * and again on Refresh. Every visit reads again, so the newest actions are never hidden behind data read earlier (each read is itself one Review event in the log). Without the API this does nothing: the screens show
  * the prototype data already in the store.
  */
 export function useActivity(kind: 'sessions' | 'audit'): { reload: (announce?: boolean) => Promise<void>; loadMore: () => Promise<void>; loading: boolean } {
-  const { users, lastUpdated, auditCursor, dispatch } = useStore();
+  const { users, auditCursor, dispatch } = useStore();
   const toast = useToast();
   const [loading, setLoading] = useState(false);
   const latest = useRef({ users, toast, auditCursor });
   latest.current = { users, toast, auditCursor };
-  const startedFresh = useRef(Date.now() - Date.parse(lastUpdated) < FRESH_MS);
 
   const reload = useCallback(async (announce = false) => {
     if (!apiEnabled) return;
@@ -43,6 +39,6 @@ export function useActivity(kind: 'sessions' | 'audit'): { reload: (announce?: b
     setLoading(false);
   }, [dispatch]);
 
-  useEffect(() => { if (!(kind === 'audit' && startedFresh.current)) void reload(); }, [reload, kind]);
+  useEffect(() => { void reload(); }, [reload]);
   return { reload, loadMore, loading };
 }
