@@ -45,14 +45,17 @@ export class ApiError extends Error {
   readonly code: string;
   readonly reason?: string;
   readonly fields?: string[];
+  /** The server's own words for what it refused, when it gives any. */
+  readonly detail?: string;
   readonly retryAfterSeconds?: number;
-  constructor(status: number, code: string, extra: { reason?: string; fields?: string[]; retryAfterSeconds?: number } = {}) {
+  constructor(status: number, code: string, extra: { reason?: string; fields?: string[]; retryAfterSeconds?: number; detail?: string } = {}) {
     super(code);
     this.name = 'ApiError';
     this.status = status;
     this.code = code;
     this.reason = extra.reason;
     this.fields = extra.fields;
+    this.detail = extra.detail;
     this.retryAfterSeconds = extra.retryAfterSeconds;
   }
 }
@@ -86,9 +89,9 @@ export async function request<T>(method: string, path: string, opts: { body?: un
   let data: unknown = null;
   if (text) { try { data = JSON.parse(text); } catch { data = null; } }
   if (!res.ok) {
-    const d = (data ?? {}) as { error?: string; message?: string; reason?: string; fields?: string[]; retryAfterSeconds?: number };
+    const d = (data ?? {}) as { error?: string; message?: string | string[]; reason?: string; fields?: string[]; retryAfterSeconds?: number };
     const retry = d.retryAfterSeconds ?? (Number(res.headers.get('Retry-After')) || undefined);
-    const err = new ApiError(res.status, typeof d.error === 'string' ? d.error : res.status === 429 ? 'RateLimited' : 'RequestFailed', { reason: d.reason, fields: d.fields, retryAfterSeconds: retry });
+    const err = new ApiError(res.status, typeof d.error === 'string' ? d.error : res.status === 429 ? 'RateLimited' : 'RequestFailed', { reason: d.reason, fields: d.fields, retryAfterSeconds: retry, detail: (Array.isArray(d.message) ? d.message.join('; ') : d.message)?.toString().slice(0, 300) });
     // A 401 on a signed-in call means the session ran out: forget it and let the app go back to sign-in.
     if (res.status === 401 && opts.auth !== false && token) { setToken(null); onSessionLost?.(); }
     throw err;
@@ -252,7 +255,13 @@ export function describeWriteError(e: unknown): string {
     case 'StatusUnchanged': return 'The account is already in that status.';
     case 'WrongFacility': case 'Forbidden': return 'Your role cannot do that at this facility.';
     case 'InvalidRequest': return e.fields?.length ? `The server did not accept these fields: ${e.fields.join(', ')}. Go back, check them and try again.` : 'The server did not accept what you entered. Go back, check it and try again.';
-    default: return describeError(e);
+    default: {
+      const plain = describeError(e, '');
+      if (plain !== '') return plain;
+      // A code the screens do not know: say what the server said, so the problem can be found.
+      const said = [e.reason ?? e.code, e.detail].filter(Boolean).join(': ');
+      return `The server refused this (HTTP ${e.status}${said ? `, ${said}` : ''}). Check what you entered, or tell the backend team this message.`;
+    }
   }
 }
 
