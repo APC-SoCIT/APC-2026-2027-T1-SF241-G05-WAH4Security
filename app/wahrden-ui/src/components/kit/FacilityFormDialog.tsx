@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { FACILITIES, FACILITY_TYPES, GROUPS, MODULE_LIST, TYPE_MODULES, groupName } from '../../lib/data';
+import { municipalityOptions, provinceOptions, regionOptions } from '../../lib/places';
 import { FACILITY_FIELDS, useStore } from '../../lib/store';
 import type { Facility, FacilityType, GroupId } from '../../lib/types';
 import { Button } from '../ui/Button';
@@ -71,8 +72,8 @@ function FacilityForm({ onClose, facility, onSaved }: { onClose: () => void; fac
     const next: Errors = {};
     const need: [keyof Draft, string][] = [
       ['name', 'Enter the facility name.'], ['type', 'Choose the facility type.'], ['group', 'Choose the system.'], ['dohCode', 'Enter the DOH facility code.'],
-      ['street', 'Enter the street.'], ['barangay', 'Enter the barangay.'], ['region', 'Enter the region.'], ['province', 'Enter the province.'],
-      ['city', 'Enter the municipality.'], ['postalCode', 'Enter the postal code.'], ['phone', 'Enter a phone number.'], ['email', 'Enter an email address.'],
+      ['street', 'Enter the street.'], ['barangay', 'Enter the barangay.'], ['region', 'Choose the region.'], ['province', 'Choose the province.'],
+      ['city', 'Choose the municipality.'], ['postalCode', 'Enter the postal code.'], ['phone', 'Enter a phone number.'], ['email', 'Enter an email address.'],
       ['contactPerson', 'Enter the contact person.'], ['philhealthAccreditation', 'Enter the PhilHealth accreditation.'],
     ];
     for (const [k, msg] of need) if (String(d[k]).trim() === '') next[k] = msg;
@@ -164,9 +165,14 @@ function FacilityForm({ onClose, facility, onSaved }: { onClose: () => void; fac
           error={errors.philhealthAccreditation} hint="YAKAP participation depends on PhilHealth's accreditation." onChange={(v) => set('philhealthAccreditation', v)} />
         {T('Street', 'street')}
         {T('Barangay', 'barangay')}
-        {T('Region', 'region')}
-        {T('Province', 'province')}
-        {T('Municipality', 'city')}
+        <Select label="Region" requirement="required" value={d.region} placeholder="Choose a region" error={errors.region}
+          options={regionOptions(d.region)} onChange={(v) => { set('region', v); set('province', ''); set('city', ''); }} />
+        <Select label="Province" requirement="required" value={d.province} placeholder="Choose a province" error={errors.province}
+          hint={d.region === '' ? 'Choose the region first.' : undefined} disabled={d.region === ''}
+          options={provinceOptions(d.region, d.province)} onChange={(v) => { set('province', v); set('city', ''); }} />
+        <Select label="Municipality" requirement="required" value={d.city} placeholder="Choose a municipality" error={errors.city}
+          hint={d.province === '' ? 'Choose the province first.' : undefined} disabled={d.province === ''}
+          options={municipalityOptions(d.region, d.province, d.city)} onChange={(v) => set('city', v)} />
         {T('Postal code', 'postalCode')}
         {T('Phone', 'phone')}
         {T('Email', 'email', { type: 'email' })}

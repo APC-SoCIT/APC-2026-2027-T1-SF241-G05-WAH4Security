@@ -109,15 +109,17 @@ interface SelectProps {
   requirement?: 'required' | 'optional';
   hint?: string;
   placeholder?: string;
+  error?: string;
+  disabled?: boolean;
 }
 
 /** Use Select for 5 or more options; for 4 or fewer use RadioGroup. */
-export function Select({ label, value, options, onChange, requirement, hint, placeholder }: SelectProps) {
+export function Select({ label, value, options, onChange, requirement, hint, placeholder, error, disabled }: SelectProps) {
   const id = useId();
   return (
-    <FieldFrame label={label} requirement={requirement} hint={hint} inputId={id}>
+    <FieldFrame label={label} requirement={requirement} hint={hint} error={error} inputId={id}>
       <select
-        id={id} className="wah-select" value={value} aria-describedby={describedBy(id, undefined, hint)}
+        id={id} className="wah-select" value={value} disabled={disabled} aria-invalid={error ? true : undefined} aria-describedby={describedBy(id, error, hint)}
         onChange={(e: ChangeEvent<HTMLSelectElement>) => onChange(e.target.value)}
       >
         {placeholder ? <option value="">{placeholder}</option> : null}
