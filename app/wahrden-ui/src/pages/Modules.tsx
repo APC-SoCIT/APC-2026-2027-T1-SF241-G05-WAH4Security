@@ -7,7 +7,8 @@ import { Alert } from '../components/ui/Feedback';
 import { Subnav } from '../components/ui/Nav';
 import { FactList, MeterList, PageHeader, SectionCard, StatTile } from '../components/ui/Surface';
 import { FACILITIES, FACILITY_TYPES, matrixFacilities, TYPE_MODULES, facilityModuleIds } from '../lib/data';
-import { apiEnabled } from '../lib/api';
+import { ApiError, apiEnabled, describeError, setModuleAvailability } from '../lib/api';
+import { useCan } from '../lib/access';
 import { Icon } from '../lib/icons';
 import { useStore } from '../lib/store';
 import { useActivity } from '../lib/useActivity';
@@ -27,8 +28,25 @@ export const MODULE_TABS = [
 export function Modules() {
   const { modules, requests, dispatch } = useStore();
   const { reload, loading } = useActivity('modules');
-  const hasPending = (id: string) => requests.some((r) => r.category === 'FACILITY_MODULE_CHANGE' && r.moduleId === id && r.status === 'pending');
   const toast = useToast();
+  const can = useCan();
+  const [busy, setBusy] = useState(false);
+  const live = apiEnabled && can.central;
+
+  /** With the server connected, a Super Admin's change is sent to it and the registry is read again. */
+  const change = async (m: ModuleEntry, status: 'Enabled' | 'Disabled', reason: string | undefined, done: string) => {
+    setBusy(true);
+    try {
+      await setModuleAvailability(m.id, status, reason);
+      await reload();
+      toast.show('success', done, `${m.name} was updated at every facility. It is in the audit log.`);
+    } catch (e) {
+      const why = e instanceof ApiError ? e.reason ?? e.code : '';
+      toast.show('danger', 'Could not change the module', why === 'StatusUnchanged' ? `${m.name} is already ${status === 'Enabled' ? 'on' : 'off'} at every facility, or no active facility can have it.` : why === 'ModuleInactive' ? `${m.name} is retired and cannot be turned on.` : describeError(e));
+    }
+    setBusy(false);
+  };
+  const hasPending = (id: string) => requests.some((r) => r.category === 'FACILITY_MODULE_CHANGE' && r.moduleId === id && r.status === 'pending');
   const [asking, setAsking] = useState<ModuleEntry | null>(null);
   const [turningOff, setTurningOff] = useState<ModuleEntry | null>(null);
   const [details, setDetails] = useState<ModuleEntry | null>(null);
@@ -42,7 +60,9 @@ export function Modules() {
       <Subnav label="Modules" items={MODULE_TABS} current="/modules" />
       {apiEnabled ? (
         <>
-          <Alert tone="info" title="Reading from the server">The list and the counts below are the live module registry. Turning a module on or off, and module requests, are not connected to the server yet.</Alert>
+          <Alert tone="info" title="Reading from the server">{live
+            ? 'The list and the counts below are the live module registry. Turning a module on or off here changes it at every facility and is saved on the server. Module requests and settings for one facility are not connected yet.'
+            : 'The list and the counts below are the live module registry. Turning a module on or off, and module requests, are not connected to the server yet.'}</Alert>
           <div><Button size="compact" icon="refresh" disabled={loading} onClick={() => { void reload(true); }}>{loading ? 'Refreshing...' : 'Refresh'}</Button></div>
         </>
       ) : null}
@@ -69,7 +89,7 @@ export function Modules() {
             ) : m.state === 'not-on' && hasPending(m.id) ? (
               <p className="wah-module__meta">Waiting in Approvals. The module stays off until the request is approved and applied.</p>
             ) : m.state === 'not-on' && apiEnabled ? (
-              <p className="wah-module__meta">Not on at any facility.</p>
+              <p className="wah-module__meta">{live ? 'Not on at any facility. Turning it on applies to every active facility.' : 'Not on at any facility.'}</p>
             ) : m.state === 'not-on' ? (
               <p className="wah-module__meta">Not on. Ask for it and a Super Admin reviews the request. Your other records are not affected.</p>
             ) : (
@@ -77,10 +97,11 @@ export function Modules() {
             )}
             <div className="wah-module__foot">
               {m.state === 'on' ? <Button size="compact" onClick={() => setDetails(m)}>View details</Button> : null}
-              {m.state === 'on' && !apiEnabled ? <Button size="compact" onClick={() => setTurningOff(m)}>Turn off</Button> : null}
-              {m.state === 'config-failed' && !apiEnabled ? (
-                <Button size="compact" variant="primary" onClick={() => { dispatch({ type: 'retryModuleSetup', moduleId: m.id }); toast.show('success', 'Module is on', `${m.name} was set up.`); }}>Retry setup</Button>
+              {m.state === 'on' && (!apiEnabled || live) ? <Button size="compact" disabled={busy} onClick={() => setTurningOff(m)}>Turn off</Button> : null}
+              {m.state === 'config-failed' && (!apiEnabled || live) ? (
+                <Button size="compact" variant="primary" disabled={busy} onClick={() => { if (live) { void change(m, 'Enabled', undefined, 'Module is on'); return; } dispatch({ type: 'retryModuleSetup', moduleId: m.id }); toast.show('success', 'Module is on', `${m.name} was set up.`); }}>Retry setup</Button>
               ) : null}
+              {m.state === 'not-on' && live ? <Button size="compact" variant="primary" disabled={busy} onClick={() => { void change(m, 'Enabled', undefined, 'Module is on'); }}>Turn on for all facilities</Button> : null}
               {m.state === 'not-on' && !hasPending(m.id) && !apiEnabled ? <Button size="compact" variant="primary" onClick={() => setAsking(m)}>Ask to turn on</Button> : null}
               {m.state === 'not-on' && hasPending(m.id) && !apiEnabled ? (
                 <Button size="compact" onClick={() => { dispatch({ type: 'cancelModuleRequest', moduleId: m.id }); toast.show('info', 'Request cancelled', `${m.name} stays off.`); }}>Cancel the request</Button>
@@ -108,6 +129,7 @@ export function Modules() {
         confirmLabel="Turn off module" cancelLabel="Keep it on"
         onConfirm={(reason) => {
           if (!turningOff) return;
+          if (live) { void change(turningOff, 'Disabled', reason, 'Module turned off'); setTurningOff(null); return; }
           dispatch({ type: 'turnModuleOff', moduleId: turningOff.id, reason });
           toast.show('info', 'Module turned off', `${turningOff.name} is off for every facility. It is in the audit log.`);
           setTurningOff(null);
