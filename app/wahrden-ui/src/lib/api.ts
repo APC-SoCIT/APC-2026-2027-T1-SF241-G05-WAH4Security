@@ -222,6 +222,13 @@ export interface ApiModule {
   pendingRequestId: string | null;
 }
 
+/**
+ * Turns a module on or off at every facility (Super Admin only, UC-FMG-03). Turning it off needs a reason. The server refuses when nothing would change
+ * (reason StatusUnchanged), and it records the change in the audit log.
+ */
+export const setModuleAvailability = (moduleId: string, status: 'Enabled' | 'Disabled', reason?: string) =>
+  request<{ changedFacilityIds: string[] }>('PUT', `/modules/${encodeURIComponent(moduleId)}/availability`, { body: { allFacilities: true, status, ...(reason ? { reason } : {}) } });
+
 export async function listModules(): Promise<ApiModule[]> {
   const body = await request<{ modules?: ApiModule[] }>('GET', '/modules');
   return body.modules ?? [];
