@@ -91,7 +91,7 @@ export async function request<T>(method: string, path: string, opts: { body?: un
   if (!res.ok) {
     const d = (data ?? {}) as { error?: string; message?: string | string[]; reason?: string; fields?: string[]; retryAfterSeconds?: number };
     const retry = d.retryAfterSeconds ?? (Number(res.headers.get('Retry-After')) || undefined);
-    const err = new ApiError(res.status, typeof d.error === 'string' ? d.error : res.status === 429 ? 'RateLimited' : 'RequestFailed', { reason: d.reason, fields: d.fields, retryAfterSeconds: retry, detail: (Array.isArray(d.message) ? d.message.join('; ') : d.message)?.toString().slice(0, 300) });
+    const err = new ApiError(res.status, typeof d.error === 'string' ? d.error : res.status === 429 ? 'RateLimited' : 'RequestFailed', { reason: d.reason, fields: d.fields, retryAfterSeconds: retry, detail: ((Array.isArray(d.message) ? d.message.join('; ') : d.message) ?? (data ? JSON.stringify(data) : ''))?.toString().slice(0, 400) });
     // A 401 on a signed-in call means the session ran out: forget it and let the app go back to sign-in.
     if (res.status === 401 && opts.auth !== false && token) { setToken(null); onSessionLost?.(); }
     throw err;
