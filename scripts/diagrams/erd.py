@@ -5,14 +5,16 @@ out = sys.argv[2]
 ACTOR = {'created_by','updated_by','granted_by','revoked_by','added_by','changed_by','reviewed_by','fulfilled_by',
          'ended_by','started_by','deactivated_by','status_changed_by','actor_user_id'}
 groups = [
-  ('Identity, credentials & sessions  (IAL / ASS)', '#E8F0FE', '#1A56DB', ['users','user_credentials','user_sessions','user_professional_profiles','verification_challenges','participating_services','service_api_credentials']),
+  ('Identity, credentials & sessions  (IAL / ASS)', '#E8F0FE', '#1A56DB', ['users','user_credentials','user_sessions','account_activation_links','policy_acceptances','user_professional_profiles','verification_challenges','participating_services','service_api_credentials']),
   ('Global catalog  (AGA · AMA, UC-AGA-01)', '#E6F4EA', '#137333', ['roles','permissions','role_permissions','modules']),
-  ('Facilities & module availability  (FMG)', '#FEF7E0', '#B06000', ['facilities','facility_modules','facility_module_history']),
+  ('Facilities & module availability  (FMG)', '#FEF7E0', '#B06000', ['facilities','facility_type_modules','facility_modules','facility_module_history']),
   ('Facility-scoped access  (AGA · AMA, decision 14)', '#F3E8FD', '#7B1FA2', ['user_facilities','access_assignments','assignment_permission_overrides','administrative_assignments','facility_grantable_roles','facility_grantable_permissions']),
   ('Governance requests  (AGA · ARG, FMG · MAG)', '#FCE8E6', '#C5221F', ['access_requests','access_request_items','module_change_requests']),
   ('Audit outbox  (relayed to MongoDB)', '#F1F3F4', '#5F6368', ['outbox_events']),
 ]
 N_TABLES = len(set(c['table_name'] for c in d['cols']))
+missing = set(c['table_name'] for c in d['cols']) - {t for g in groups for t in g[3]}
+if missing: sys.exit(f'tables not in any group (add them to erd.py): {sorted(missing)}')
 N_MIGRATIONS = len(glob.glob('migrations/*.sql'))
 TODAY = datetime.date.today().isoformat()
 cols = collections.defaultdict(list)
