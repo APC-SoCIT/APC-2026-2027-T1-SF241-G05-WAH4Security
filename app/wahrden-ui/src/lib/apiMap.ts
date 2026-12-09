@@ -191,7 +191,7 @@ export function facilityBody(f: Facility, mode: 'create' | 'update'): Record<str
 /** The user creation form as the server wants it. */
 export function userBody(i: CreateUserInput, roleId: string): Record<string, unknown> {
   return {
-    lastName: i.lastName.trim(), firstName: i.firstName.trim(), ...(i.middleName.trim() !== '' ? { middleName: i.middleName.trim() } : {}), sex: i.sex, birthday: i.birthday,
+    lastName: i.lastName.trim(), firstName: i.firstName.trim(), middleName: i.middleName.trim(), sex: i.sex, birthday: i.birthday,
     email: i.email.trim(), phone: i.phone.trim(), designation: i.designation.trim(), employer: i.employer.trim(),
     facilityId: i.facilityId, roleId, dps: true, tac: true,
   };
