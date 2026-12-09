@@ -45,7 +45,7 @@ function CreateUserForm({ onClose, onCreate }: Omit<Props, 'open'>) {
 
   const existing = users.find((u) => u.email.toLowerCase() === v.email.trim().toLowerCase());
   const real = useMemo(() => FACILITIES.filter((f) => f.id !== 'f-central'), []);
-  const uniq = (xs: string[]) => [...new Set(xs)].sort().map((x) => ({ value: x, label: x }));
+  const uniq = (xs: string[]) => [...new Set(xs.filter((x) => x !== ''))].sort().map((x) => ({ value: x, label: x }));
   const regions = uniq(real.map((f) => f.region));
   const provinces = uniq(real.filter((f) => f.region === v.region).map((f) => f.province));
   const towns = uniq(real.filter((f) => f.region === v.region && f.province === v.province).map((f) => f.city));

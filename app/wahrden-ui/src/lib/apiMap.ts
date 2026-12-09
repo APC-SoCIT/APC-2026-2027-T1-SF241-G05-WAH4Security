@@ -1,3 +1,4 @@
+import { inferProvince } from './places';
 import { FACILITIES, ROLES } from './data';
 import type { ApiAuditRecord, ApiFacility, ApiModule, ApiRole, ApiSession, ApiUser, WhoAmI } from './api';
 import type { Me } from './store';
@@ -37,7 +38,7 @@ export function facilityFromApi(f: ApiFacility): Facility {
     type: (f.facilityType ?? 'Rural Health Unit') as FacilityType,
     street: f.address.addressLine ?? '',
     region: f.address.region ?? '',
-    province: f.address.province ?? '',
+    province: f.address.province ?? inferProvince(f.address.region ?? '', f.address.cityMunicipality ?? ''),
     city: f.address.cityMunicipality ?? '',
     barangay: f.address.barangay ?? '',
     postalCode: f.address.postalCode ?? '',

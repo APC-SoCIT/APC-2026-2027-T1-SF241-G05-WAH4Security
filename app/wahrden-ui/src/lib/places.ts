@@ -41,3 +41,11 @@ export const provinceOptions = (region: string, current: string) =>
   withCurrent(REGIONS.find((r) => r.name === region)?.provinces.map((p) => p.name) ?? [], current).map(opt);
 export const municipalityOptions = (region: string, province: string, current: string) =>
   withCurrent(REGIONS.find((r) => r.name === region)?.provinces.find((p) => p.name === province)?.municipalities ?? [], current).map(opt);
+
+/** The server may send a facility with no province. Fills it from the municipality (dummy list), so the cascading dropdowns still work. */
+export const inferProvince = (region: string, city: string): string => {
+  if (city === '') return '';
+  const regions = region === '' ? REGIONS : REGIONS.filter((r) => r.name === region);
+  for (const r of regions) for (const p of r.provinces) if (p.municipalities.includes(city)) return p.name;
+  return '';
+};
