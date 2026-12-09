@@ -39,14 +39,18 @@ export function phoneProblem(raw: string): string {
 
 /** The birthday must be a real date, not in the future and not before 1900. */
 export function birthdayProblem(raw: string): string {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return 'Pick the birthday from the calendar.';
-  // Date-only text is read as UTC, so compare in UTC too; the time zone of the browser must not shift the day.
-  const d = new Date(raw);
-  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== raw) return 'That date does not exist.';
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw.trim());
+  if (!m) return 'Pick the birthday from the calendar.';
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  // Plain number checks only, so no time zone can change the answer.
+  const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0;
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1];
+  if (mo < 1 || mo > 12 || d < 1 || d > (days ?? 0)) return 'That date does not exist.';
   const t = new Date();
-  const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
-  if (raw > today) return 'The birthday cannot be in the future.';
-  if (raw < '1900-01-01') return 'Enter a birthday from 1900 onward.';
+  const today = t.getFullYear() * 10000 + (t.getMonth() + 1) * 100 + t.getDate();
+  const value = y * 10000 + mo * 100 + d;
+  if (value > today) return 'The birthday cannot be in the future.';
+  if (y < 1900) return 'Enter a birthday from 1900 onward.';
   return '';
 }
 
