@@ -14,6 +14,8 @@ const EMPTY: CreateUserInput = {
   region: '', province: '', municipality: '', facilityId: '', roleId: '', dps: false, tac: false,
 };
 
+const localToday = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+
 type Errors = Partial<Record<keyof CreateUserInput, string>>;
 
 interface Props { open: boolean; onClose: () => void; onCreate: (input: CreateUserInput) => void }
@@ -85,7 +87,7 @@ function CreateUserForm({ onClose, onCreate }: Omit<Props, 'open'>) {
         <TextInput label="Middle name" requirement="optional" hint="Leave blank if the person has none." value={v.middleName} error={errors.middleName} autoComplete="additional-name" onChange={(x) => set('middleName', x)} />
         <Select label="Suffix" requirement="required" value={v.suffix} placeholder="Choose" options={SUFFIXES.map((x) => ({ value: x, label: x }))} onChange={(x) => set('suffix', x)} />
         <Select label="Sex" requirement="required" value={v.sex} placeholder="Choose" options={SEX_CHOICES.map((x) => ({ value: x, label: x }))} onChange={(x) => set('sex', x)} />
-        <TextInput label="Birthday" requirement="required" type="date" min="1900-01-01" max={new Date().toISOString().slice(0, 10)} value={v.birthday} error={errors.birthday} hint="Pick the date from the calendar." autoComplete="bday" onChange={(x) => set('birthday', x)} />
+        <TextInput label="Birthday" requirement="required" type="date" min="1900-01-01" max={localToday()} value={v.birthday} error={errors.birthday} hint="Pick the date from the calendar." autoComplete="bday" onChange={(x) => set('birthday', x)} />
         <TextInput label="Personal email" requirement="required" type="email" hint="The activation link goes here, and it is how WAHrden knows this person." value={v.email} error={errors.email} autoComplete="email" onChange={(x) => set('email', x)} />
         <TextInput label="Phone number" requirement="required" type="tel" value={v.phone} error={errors.phone} hint="Mobile like 0917 123 4567 or +63 917 123 4567, or a landline like (02) 8123 4567." autoComplete="tel" onChange={(x) => set('phone', x)} />
         <Select label="Designation" requirement="required" value={v.designation} error={errors.designation} placeholder="Choose a designation" options={DESIGNATIONS.map((x) => ({ value: x, label: x }))} onChange={(x) => set('designation', x)} />

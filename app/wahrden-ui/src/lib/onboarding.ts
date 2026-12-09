@@ -40,10 +40,13 @@ export function phoneProblem(raw: string): string {
 /** The birthday must be a real date, not in the future and not before 1900. */
 export function birthdayProblem(raw: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return 'Pick the birthday from the calendar.';
-  const d = new Date(`${raw}T00:00:00`);
+  // Date-only text is read as UTC, so compare in UTC too; the time zone of the browser must not shift the day.
+  const d = new Date(raw);
   if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== raw) return 'That date does not exist.';
-  if (d > new Date()) return 'The birthday cannot be in the future.';
-  if (d < new Date('1900-01-01T00:00:00')) return 'Enter a birthday from 1900 onward.';
+  const t = new Date();
+  const today = `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+  if (raw > today) return 'The birthday cannot be in the future.';
+  if (raw < '1900-01-01') return 'Enter a birthday from 1900 onward.';
   return '';
 }
 
