@@ -1,22 +1,23 @@
-import { apiEnabled, isSampleMode, listAudit, listFacilities, listRoles, listSessions, listUsers, setSampleMode, signOut as apiSignOut, type WhoAmI } from './api';
-import { auditFromApi, facilityFromApi, meFromApi, roleIdMap, sessionFromApi, userFromApi } from './apiMap';
+import { apiEnabled, isSampleMode, listAudit, listFacilities, listModules, listRoles, listSessions, listUsers, setSampleMode, signOut as apiSignOut, type WhoAmI } from './api';
+import { auditFromApi, facilityFromApi, meFromApi, moduleFromApi, roleIdMap, sessionFromApi, userFromApi } from './apiMap';
 import { replaceFacilities } from './data';
 import type { Me } from './store';
-import type { AuditEvent, Scope, SessionEntry, UserAccount } from './types';
+import type { AuditEvent, ModuleEntry, Scope, SessionEntry, UserAccount } from './types';
 
-export interface PortalSession { me: Me; scope: Scope; users: UserAccount[]; sessions?: SessionEntry[]; audit?: AuditEvent[]; auditCursor?: string | null }
+export interface PortalSession { me: Me; scope: Scope; users: UserAccount[]; sessions?: SessionEntry[]; audit?: AuditEvent[]; auditCursor?: string | null; modules?: ModuleEntry[] }
 
 /** What a read of the sessions and the audit log brought back. A part left out was not asked for; `failed` means a part that was asked for could not be read. */
-export interface Activity { sessions?: SessionEntry[]; audit?: AuditEvent[]; auditCursor?: string | null; failed: boolean }
+export interface Activity { sessions?: SessionEntry[]; audit?: AuditEvent[]; auditCursor?: string | null; modules?: ModuleEntry[]; failed: boolean }
 
 /**
  * Live sessions and/or the newest audit records. The audit read is itself written to the audit log, so it is one page (200 records)
  * and only when asked for; older records come through loadOlderAudit.
  */
-export async function loadActivity(users: UserAccount[], want: { sessions?: boolean; audit?: boolean } = { sessions: true, audit: true }): Promise<Activity> {
+export async function loadActivity(users: UserAccount[], want: { sessions?: boolean; audit?: boolean; modules?: boolean } = { sessions: true, audit: true, modules: true }): Promise<Activity> {
   const byId = new Map(users.map((u) => [u.id, u]));
-  const [s, a] = await Promise.allSettled([want.sessions ? listSessions() : Promise.resolve(null), want.audit ? listAudit() : Promise.resolve(null)]);
-  const out: Activity = { failed: s.status === 'rejected' || a.status === 'rejected' };
+  const [s, a, m] = await Promise.allSettled([want.sessions ? listSessions() : Promise.resolve(null), want.audit ? listAudit() : Promise.resolve(null), want.modules ? listModules() : Promise.resolve(null)]);
+  const out: Activity = { failed: s.status === 'rejected' || a.status === 'rejected' || m.status === 'rejected' };
+  if (m.status === 'fulfilled' && m.value) out.modules = m.value.map(moduleFromApi);
   if (s.status === 'fulfilled' && s.value) out.sessions = s.value.map((x) => sessionFromApi(x, byId));
   if (a.status === 'fulfilled' && a.value) { out.audit = a.value.records.map((x) => auditFromApi(x, byId)); out.auditCursor = a.value.nextCursor; }
   return out;

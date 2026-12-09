@@ -7,8 +7,10 @@ import { Alert } from '../components/ui/Feedback';
 import { Subnav } from '../components/ui/Nav';
 import { FactList, MeterList, PageHeader, SectionCard, StatTile } from '../components/ui/Surface';
 import { FACILITIES, FACILITY_TYPES, matrixFacilities, TYPE_MODULES, facilityModuleIds } from '../lib/data';
+import { apiEnabled } from '../lib/api';
 import { Icon } from '../lib/icons';
 import { useStore } from '../lib/store';
+import { useActivity } from '../lib/useActivity';
 import { useToast } from '../lib/toast';
 import type { ModuleEntry } from '../lib/types';
 
@@ -24,6 +26,7 @@ export const MODULE_TABS = [
  */
 export function Modules() {
   const { modules, requests, dispatch } = useStore();
+  const { reload, loading } = useActivity('modules');
   const hasPending = (id: string) => requests.some((r) => r.category === 'FACILITY_MODULE_CHANGE' && r.moduleId === id && r.status === 'pending');
   const toast = useToast();
   const [asking, setAsking] = useState<ModuleEntry | null>(null);
@@ -37,6 +40,12 @@ export function Modules() {
     <>
       <PageHeader eyebrow="All systems" title="Module governance" description={`Every healthcare service in the WAH ecosystem and whether it is on. ${modules.length} registered modules.`} />
       <Subnav label="Modules" items={MODULE_TABS} current="/modules" />
+      {apiEnabled ? (
+        <>
+          <Alert tone="info" title="Reading from the server">The list and the counts below are the live module registry. Turning a module on or off, and module requests, are not connected to the server yet.</Alert>
+          <div><Button size="compact" icon="refresh" disabled={loading} onClick={() => { void reload(true); }}>{loading ? 'Refreshing...' : 'Refresh'}</Button></div>
+        </>
+      ) : null}
 
       <div className="wah-grid wah-grid--tiles">
         <StatTile icon="modules" value={String(modules.length)} label="Registered modules" />
@@ -59,19 +68,21 @@ export function Modules() {
               <p className="wah-module__meta">Setup failed, so the module stays off. Your other records are not affected.</p>
             ) : m.state === 'not-on' && hasPending(m.id) ? (
               <p className="wah-module__meta">Waiting in Approvals. The module stays off until the request is approved and applied.</p>
+            ) : m.state === 'not-on' && apiEnabled ? (
+              <p className="wah-module__meta">Not on at any facility.</p>
             ) : m.state === 'not-on' ? (
               <p className="wah-module__meta">Not on. Ask for it and a Super Admin reviews the request. Your other records are not affected.</p>
             ) : (
-              <MeterList items={[{ label: `Available at ${m.facilities} of ${clientFacilities} facilities`, value: Math.round((m.facilities / clientFacilities) * 100) }]} />
+              <MeterList items={[{ label: `Available at ${m.facilities} of ${clientFacilities} facilities`, value: clientFacilities === 0 ? 0 : Math.min(100, Math.round((m.facilities / clientFacilities) * 100)) }]} />
             )}
             <div className="wah-module__foot">
               {m.state === 'on' ? <Button size="compact" onClick={() => setDetails(m)}>View details</Button> : null}
-              {m.state === 'on' ? <Button size="compact" onClick={() => setTurningOff(m)}>Turn off</Button> : null}
-              {m.state === 'config-failed' ? (
+              {m.state === 'on' && !apiEnabled ? <Button size="compact" onClick={() => setTurningOff(m)}>Turn off</Button> : null}
+              {m.state === 'config-failed' && !apiEnabled ? (
                 <Button size="compact" variant="primary" onClick={() => { dispatch({ type: 'retryModuleSetup', moduleId: m.id }); toast.show('success', 'Module is on', `${m.name} was set up.`); }}>Retry setup</Button>
               ) : null}
-              {m.state === 'not-on' && !hasPending(m.id) ? <Button size="compact" variant="primary" onClick={() => setAsking(m)}>Ask to turn on</Button> : null}
-              {m.state === 'not-on' && hasPending(m.id) ? (
+              {m.state === 'not-on' && !hasPending(m.id) && !apiEnabled ? <Button size="compact" variant="primary" onClick={() => setAsking(m)}>Ask to turn on</Button> : null}
+              {m.state === 'not-on' && hasPending(m.id) && !apiEnabled ? (
                 <Button size="compact" onClick={() => { dispatch({ type: 'cancelModuleRequest', moduleId: m.id }); toast.show('info', 'Request cancelled', `${m.name} stays off.`); }}>Cancel the request</Button>
               ) : null}
             </div>
@@ -112,7 +123,7 @@ export function Modules() {
             <FactList facts={[
               { label: 'Status', value: 'Currently active' },
               { label: 'Facilities that have it', value: `${details.facilities} of ${clientFacilities}` },
-              { label: 'Facility types', value: FACILITY_TYPES.filter((t) => TYPE_MODULES[t].includes(details.id)).join(', ') },
+              ...(apiEnabled ? [] : [{ label: 'Facility types', value: FACILITY_TYPES.filter((t) => TYPE_MODULES[t].includes(details.id)).join(', ') }]),
             ]} />
           </>
         ) : null}
@@ -130,7 +141,7 @@ export function ModuleAssignment() {
       <PageHeader eyebrow="All systems" title="Module assignment" description="Which module is available at which facility. Yes means it is available there." />
       <Subnav label="Modules" items={MODULE_TABS} current="/modules/assignment" />
       <Alert tone="info" title="Changes go through approval">To change what a facility has, the facility administrator sends a module request. It is reviewed in Approvals, then applied.</Alert>
-      <SectionCard title="Facility by module" description="Every sample facility. The two YAKAP facility types are still to be confirmed with the client." flush headingId="matrix">
+      {apiEnabled ? <Alert tone="info" title="Not connected yet">Which module is on at which facility is not read from the server yet. The Registry page shows the live module list.</Alert> : <SectionCard title="Facility by module" description="Every sample facility. The two YAKAP facility types are still to be confirmed with the client." flush headingId="matrix">
         <div className="wah-scroll">
           <table className="wah-matrix">
             <caption className="wah-sr-only">Modules available at each facility</caption>
@@ -151,7 +162,7 @@ export function ModuleAssignment() {
             </tbody>
           </table>
         </div>
-      </SectionCard>
+      </SectionCard>}
     </>
   );
 }

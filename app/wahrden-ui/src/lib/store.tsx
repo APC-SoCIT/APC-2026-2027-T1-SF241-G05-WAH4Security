@@ -29,8 +29,8 @@ interface State {
 }
 
 type Action =
-  | { type: 'signIn'; scope: Scope; me: Me; users?: UserAccount[]; sessions?: SessionEntry[]; audit?: AuditEvent[]; auditCursor?: string | null }
-  | { type: 'loadActivity'; sessions?: SessionEntry[]; audit?: AuditEvent[]; auditCursor?: string | null }
+  | { type: 'signIn'; scope: Scope; me: Me; users?: UserAccount[]; sessions?: SessionEntry[]; audit?: AuditEvent[]; auditCursor?: string | null; modules?: ModuleEntry[] }
+  | { type: 'loadActivity'; sessions?: SessionEntry[]; audit?: AuditEvent[]; auditCursor?: string | null; modules?: ModuleEntry[] }
   | { type: 'appendAudit'; audit: AuditEvent[]; auditCursor: string | null }
   | { type: 'signInSample'; scope: Scope; me: Me }
   | { type: 'loadUsers'; users: UserAccount[] }
@@ -121,7 +121,7 @@ export const FACILITY_FIELDS: [keyof Facility, string][] = [
 function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'signIn':
-      return { ...state, signedIn: true, me: action.me, scope: action.scope, users: action.users ?? state.users, sessions: action.sessions ?? state.sessions, audit: action.audit ?? state.audit, auditCursor: action.auditCursor ?? null, facilityRev: state.facilityRev + 1, lastUpdated: new Date().toISOString() };
+      return { ...state, signedIn: true, me: action.me, scope: action.scope, users: action.users ?? state.users, sessions: action.sessions ?? state.sessions, audit: action.audit ?? state.audit, auditCursor: action.auditCursor ?? null, modules: action.modules ?? state.modules, facilityRev: state.facilityRev + 1, lastUpdated: new Date().toISOString() };
     case 'signInSample':
       // Sample data: made-up people, requests, sessions and audit entries. Nothing is read from or sent to the server.
       return {
@@ -130,7 +130,7 @@ function reducer(state: State, action: Action): State {
         facilityRev: state.facilityRev + 1, lastUpdated: new Date().toISOString(),
       };
     case 'loadActivity':
-      return { ...state, sessions: action.sessions ?? state.sessions, audit: action.audit ?? state.audit, auditCursor: action.audit ? action.auditCursor ?? null : state.auditCursor, lastUpdated: new Date().toISOString() };
+      return { ...state, modules: action.modules ?? state.modules, sessions: action.sessions ?? state.sessions, audit: action.audit ?? state.audit, auditCursor: action.audit ? action.auditCursor ?? null : state.auditCursor, lastUpdated: new Date().toISOString() };
     case 'appendAudit': {
       const seen = new Set(state.audit.map((a) => a.id));
       return { ...state, audit: [...state.audit, ...action.audit.filter((a) => !seen.has(a.id))], auditCursor: action.auditCursor };

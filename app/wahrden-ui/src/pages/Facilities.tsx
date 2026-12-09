@@ -10,6 +10,7 @@ import { TextInput } from '../components/ui/Form';
 import { Subnav, TabPanel, Tabs } from '../components/ui/Nav';
 import { FactList, ListRow, PageHeader, SectionCard, StatTile } from '../components/ui/Surface';
 import { FacilityFormDialog } from '../components/kit/FacilityFormDialog';
+import { apiEnabled } from '../lib/api';
 import { useCan } from '../lib/access';
 import { hasAccessAt } from '../lib/onboarding';
 import { FACILITIES, ONBOARDING_STEPS, facilityModuleIds, groupName, roleNames } from '../lib/data';
@@ -119,7 +120,7 @@ export function Facilities() {
                   : <div className="wah-list">{peopleAt(open.id).map((u) => <ListRow key={u.id} title={u.name} detail={roleNames(u.roleIds)} status={<AccessStatusBadge status={u.status} />} />)}</div>
               ) : null}
               {tab === 'modules' ? (
-                <div className="wah-list">
+                apiEnabled ? <EmptyState title="Not connected yet">The modules this facility has are not read from the server yet. The Modules page lists the live registry.</EmptyState> : <div className="wah-list">
                   {modules.filter((m) => facilityModuleIds(open).includes(m.id)).map((m) => <ListRow key={m.id} title={m.name} status={<Chip tone="success">Available</Chip>} />)}
                 </div>
               ) : null}

@@ -214,6 +214,19 @@ export interface ApiAuditRecord {
   wah_group?: string | null;
 }
 
+/** A module from GET /modules. `facilityCounts` is given to a Super Admin only; a Facility Admin gets `statusAtFacility` for their own facility. */
+export interface ApiModule {
+  id: string; code: string; name: string; serviceCode: string; active: boolean;
+  facilityCounts: { Enabled: number; Disabled: number; Removed: number; ConfigFailed: number } | null;
+  statusAtFacility: string | null;
+  pendingRequestId: string | null;
+}
+
+export async function listModules(): Promise<ApiModule[]> {
+  const body = await request<{ modules?: ApiModule[] }>('GET', '/modules');
+  return body.modules ?? [];
+}
+
 export async function listSessions(): Promise<ApiSession[]> {
   const body = await request<ApiSession[] | { sessions?: ApiSession[] }>('GET', '/sessions', { query: { limit: 500 } });
   return Array.isArray(body) ? body : body.sessions ?? [];
