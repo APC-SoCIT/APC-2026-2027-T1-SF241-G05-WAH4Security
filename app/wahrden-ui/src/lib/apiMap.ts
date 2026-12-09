@@ -1,7 +1,7 @@
 import { FACILITIES, ROLES } from './data';
 import type { ApiAuditRecord, ApiFacility, ApiModule, ApiRole, ApiSession, ApiUser, WhoAmI } from './api';
 import type { Me } from './store';
-import type { AccountStatus, AuditEvent, EventGroup, Facility, FacilityType, GroupId, ModuleEntry, Scope, ServiceApp, SessionEntry, UserAccount } from './types';
+import type { AccountStatus, AuditEvent, CreateUserInput, EventGroup, Facility, FacilityType, GroupId, ModuleEntry, Scope, ServiceApp, SessionEntry, UserAccount } from './types';
 
 /** The API names groups WAH4C and WAH4H; the portal uses lower-case ids. */
 export const groupOf = (g: string | null | undefined): GroupId => (g === 'WAH4C' ? 'wah4c' : 'wah4h');
@@ -163,5 +163,35 @@ export function auditFromApi(r: ApiAuditRecord, users: Map<string, UserAccount>)
     at: r.occurred_at,
     outcome: r.outcome === 'Success' ? 'success' : r.outcome === 'Denied' ? 'denied' : 'failure',
     detail: r.reason ? `Reason: ${words(r.reason)}` : undefined,
+  };
+}
+
+/** The server's id for a portal role (matched by name, as when reading), or null when the server has no role of that name. */
+export function backendRoleId(portalId: string, roles: ApiRole[]): string | null {
+  return roles.find((r) => portalRoleId(r.name) === portalId)?.id ?? null;
+}
+
+const blank = (v: string): string | null => (v.trim() === '' ? null : v.trim());
+
+/** A facility as the server wants it for onboarding (with `code`) or an update (without `code` and the fixed type and system). */
+export function facilityBody(f: Facility, mode: 'create' | 'update'): Record<string, unknown> {
+  const code = f.dohCode.trim().toUpperCase().replace(/[^A-Z0-9-]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 32);
+  return {
+    ...(mode === 'create' ? { code, wahGroup: f.group === 'wah4c' ? 'WAH4C' : 'WAH4H', facilityType: f.type } : {}),
+    name: f.name.trim(),
+    dohCode: f.dohCode.trim(),
+    philhealthAccreditation: blank(f.philhealthAccreditation),
+    address: { addressLine: blank(f.street), barangay: blank(f.barangay), cityMunicipality: blank(f.city), province: blank(f.province), region: blank(f.region), postalCode: blank(f.postalCode) },
+    contactEmail: blank(f.email), contactPhone: blank(f.phone), contactPerson: blank(f.contactPerson),
+    documents: { cipherkey: f.documents.cipherkey, moa: f.documents.moa, moaAnnexes: f.documents.moaAnnexes, nda: f.documents.nda },
+  };
+}
+
+/** The user creation form as the server wants it. */
+export function userBody(i: CreateUserInput, roleId: string): Record<string, unknown> {
+  return {
+    lastName: i.lastName.trim(), firstName: i.firstName.trim(), middleName: i.middleName.trim(), sex: i.sex, birthday: i.birthday,
+    email: i.email.trim(), phone: i.phone.trim(), designation: i.designation.trim(), employer: i.employer.trim(),
+    facilityId: i.facilityId, roleId, dps: true, tac: true,
   };
 }

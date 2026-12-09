@@ -229,6 +229,33 @@ export interface ApiModule {
 export const setModuleAvailability = (moduleId: string, status: 'Enabled' | 'Disabled', reason?: string) =>
   request<{ changedFacilityIds: string[] }>('PUT', `/modules/${encodeURIComponent(moduleId)}/availability`, { body: { allFacilities: true, status, ...(reason ? { reason } : {}) } });
 
+/** Facility writes (Super Admin): onboard (UC-FMG-01) and update information (UC-FMG-02). */
+export const createFacilityApi = (body: Record<string, unknown>) => request<{ facilityId: string; code: string }>('POST', '/facilities', { body });
+export const updateFacilityApi = (facilityId: string, body: Record<string, unknown>) => request<{ facilityId: string }>('PATCH', `/facilities/${encodeURIComponent(facilityId)}`, { body });
+/** Account status (UC-IAL-02): Active, Inactive or Deactivated, always with a reason. Deactivating ends the person's sessions. */
+export const setUserStatusApi = (userId: string, status: 'Active' | 'Inactive' | 'Deactivated', reason: string) =>
+  request<unknown>('PATCH', `/users/${encodeURIComponent(userId)}/status`, { body: { status, reason } });
+/** Sends the activation link again to a Pending Activation account (UC-IAL-01). */
+export const resendActivationApi = (userId: string) => request<unknown>('POST', `/users/${encodeURIComponent(userId)}/activation-link`, { body: {} });
+/** Onboards one person at a facility with a role (UC-AGA-09); creates the account or reuses an existing one. */
+export const onboardUserApi = (body: Record<string, unknown>) => request<unknown>('POST', '/users', { body });
+
+/** What a refused write says, in plain words. Falls back to describeError. */
+export function describeWriteError(e: unknown): string {
+  if (!(e instanceof ApiError)) return describeError(e);
+  switch (e.reason ?? e.code) {
+    case 'DohCodeTaken': return 'Another facility already has this DOH code.';
+    case 'FacilityCodeTaken': return 'A facility with this code already exists.';
+    case 'PhilhealthAccreditationRequired': return 'This facility type needs a PhilHealth accreditation.';
+    case 'NothingChanged': case 'NothingToChange': return 'You have not changed any information, so there is nothing to save.';
+    case 'RequiredFieldCannotBeCleared': return 'A required field cannot be left empty.';
+    case 'StatusUnchanged': return 'The account is already in that status.';
+    case 'WrongFacility': case 'Forbidden': return 'Your role cannot do that at this facility.';
+    case 'InvalidRequest': return e.fields?.length ? `The server did not accept these fields: ${e.fields.join(', ')}. Go back, check them and try again.` : 'The server did not accept what you entered. Go back, check it and try again.';
+    default: return describeError(e);
+  }
+}
+
 export async function listModules(): Promise<ApiModule[]> {
   const body = await request<{ modules?: ApiModule[] }>('GET', '/modules');
   return body.modules ?? [];

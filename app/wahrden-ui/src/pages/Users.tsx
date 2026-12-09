@@ -15,7 +15,10 @@ import { formatDate, plural } from '../lib/format';
 import { currentQuery } from '../lib/router';
 import { inScope, useStore } from '../lib/store';
 import { useToast } from '../lib/toast';
-import type { UserAccount } from '../lib/types';
+import { apiEnabled, describeWriteError, onboardUserApi, resendActivationApi, setUserStatusApi } from '../lib/api';
+import { userBody } from '../lib/apiMap';
+import { reloadDirectory, serverRoleId } from '../lib/apiSession';
+import type { CreateUserInput, UserAccount } from '../lib/types';
 
 export const ACCESS_TABS = [
   { href: '/access/users', label: 'Users' },
@@ -47,6 +50,42 @@ export function Users() {
   const [creating, setCreating] = useState(false);
   const [batching, setBatching] = useState(false);
   const can = useCan();
+
+  /** With the server connected: change a person's account status there, then read the people again. */
+  const saveStatus = async (u: UserAccount, status: 'active' | 'deactivated', reason: string) => {
+    try {
+      await setUserStatusApi(u.id, status === 'deactivated' ? 'Deactivated' : 'Active', reason);
+      dispatch({ type: 'loadUsers', users: await reloadDirectory() });
+      toast.show(status === 'deactivated' ? 'info' : 'success', status === 'deactivated' ? 'Account deactivated' : 'Account reactivated',
+        `${u.name}. ${status === 'deactivated' ? 'Active sessions were signed out. ' : ''}It is in the audit log.`);
+    } catch (e) {
+      toast.show('danger', 'Could not change the account', describeWriteError(e));
+    }
+  };
+
+  /** With the server connected: send the activation link again from the server. */
+  const resendLink = async (u: UserAccount) => {
+    try {
+      await resendActivationApi(u.id);
+      dispatch({ type: 'loadUsers', users: await reloadDirectory() });
+      toast.show('success', 'Activation link sent', `${u.name} can now activate their account from their email.`);
+    } catch (e) {
+      toast.show('danger', 'Link not sent', describeWriteError(e));
+    }
+  };
+
+  /** With the server connected: onboard the person there (it creates the account or adds access to an existing one), then read the people again. */
+  const saveNewUser = async (input: CreateUserInput) => {
+    try {
+      const roleId = await serverRoleId(input.roleId);
+      if (!roleId) { toast.show('danger', 'Could not onboard', 'The server has no role with that name yet, so the person cannot be given it.'); return; }
+      await onboardUserApi(userBody(input, roleId));
+      dispatch({ type: 'loadUsers', users: await reloadDirectory() });
+      toast.show('success', 'User onboarded', `${input.firstName} ${input.lastName} is onboarded. A new account stays Pending Activation until the person uses the activation link. It is in the audit log.`);
+    } catch (e) {
+      toast.show('danger', 'Could not onboard', describeWriteError(e));
+    }
+  };
 
   const scoped = inScope(users, scope);
   const noRecovery = scoped.filter((u) => u.recoveryEmail === null && u.status !== 'deactivated' && u.status !== 'pending').length;
@@ -138,25 +177,30 @@ export function Users() {
       <UserAccessDialog
         user={open} onClose={() => setOpen(null)}
         onSave={(u, roleIds, facilityId, reason) => {
+          if (apiEnabled) { toast.show('danger', 'Not connected yet', 'Changing access is not connected to the server yet, so nothing was saved.'); return; }
           dispatch({ type: 'updateUser', userId: u.id, roleIds, facilityId, reason });
           const major = facilityId !== u.facilityId || roleIds.includes('supervisory') !== u.roleIds.includes('supervisory') || roleIds.includes('administrator') !== u.roleIds.includes('administrator');
           toast.show('success', 'Access saved', `${u.name} is now ${roleNames(roleIds)} at ${facilityName(facilityId)}. It is in the audit log, and ${major ? NOTIFY_MAJOR : NOTIFY_FACILITY} was notified.`);
         }}
         onResend={(u) => {
+          if (apiEnabled) { void resendLink(u); return; }
           dispatch({ type: 'resendActivation', userId: u.id });
           const failed = /\.invalid$|bounce/i.test(u.email);
           toast.show(failed ? 'danger' : 'success', failed ? 'Link not delivered' : 'Activation link sent', failed ? `${u.name}'s email could not be reached. The account stays Pending Activation.` : `${u.name} can now activate their account from their email.`);
         }}
         onSetStatus={(u, status, reason) => {
+          if (apiEnabled) { void saveStatus(u, status, reason); return; }
           dispatch({ type: 'setUserStatus', userId: u.id, status, reason });
           toast.show(status === 'deactivated' ? 'info' : 'success', status === 'deactivated' ? 'Account deactivated' : 'Account reactivated', `${u.name}. ${status === 'deactivated' ? 'Active sessions were signed out. ' : ''}It is in the audit log, and ${NOTIFY_MAJOR} was notified.`);
         }}
       />
       <BatchOnboardDialog open={batching} onClose={() => setBatching(false)} onConfirm={(facilityId, rows) => {
+        if (apiEnabled) { toast.show('danger', 'Not connected yet', 'Batch onboarding is not connected to the server yet, so nobody was onboarded. Onboard people one at a time instead.'); return; }
         dispatch({ type: 'batchOnboard', facilityId, rows });
         toast.show('success', 'Batch applied', `${rows.length} ${rows.length === 1 ? 'person' : 'people'} onboarded at ${facilityName(facilityId)}. It is in the audit log.`);
       }} />
       <CreateUserDialog open={creating} onClose={() => setCreating(false)} onCreate={(input) => {
+        if (apiEnabled) { void saveNewUser(input); return; }
         dispatch({ type: 'createUser', input });
         const reused = users.some((u) => u.email.toLowerCase() === input.email.trim().toLowerCase());
         const failed = !reused && /\.invalid$|bounce/i.test(input.email.trim());

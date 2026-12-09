@@ -1,5 +1,8 @@
 import { useState } from 'react';
 import { FACILITIES, FACILITY_TYPES, GROUPS, MODULE_LIST, TYPE_MODULES, groupName } from '../../lib/data';
+import { apiEnabled, createFacilityApi, describeWriteError, updateFacilityApi } from '../../lib/api';
+import { facilityBody } from '../../lib/apiMap';
+import { reloadDirectory } from '../../lib/apiSession';
 import { municipalityOptions, provinceOptions, regionOptions } from '../../lib/places';
 import { FACILITY_FIELDS, useStore } from '../../lib/store';
 import type { Facility, FacilityType, GroupId } from '../../lib/types';
@@ -64,6 +67,8 @@ function FacilityForm({ onClose, facility, onSaved }: { onClose: () => void; fac
   const [d, setD] = useState<Draft>(facility ? fromFacility(facility) : BLANK);
   const [errors, setErrors] = useState<Errors>({});
   const [saved, setSaved] = useState<Facility | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [serverError, setServerError] = useState('');
   const set = <K extends keyof Draft>(k: K, v: Draft[K]) => { setD((p) => ({ ...p, [k]: v })); setErrors((e) => ({ ...e, [k]: undefined })); };
 
   const setDoc = (k: 'cipherkey' | 'moa' | 'moaAnnexes' | 'nda', v: boolean) => { set(k, v); setErrors((e) => ({ ...e, documents: undefined })); };
@@ -97,8 +102,24 @@ function FacilityForm({ onClose, facility, onSaved }: { onClose: () => void; fac
     documents: { cipherkey: d.cipherkey, moa: d.moa, moaAnnexes: d.moaAnnexes, nda: d.nda }, active: facility?.active ?? true,
   });
 
-  const confirm = () => {
+  const confirm = async () => {
     const f = build();
+    if (apiEnabled) {
+      // With the server connected the change is saved there first, then the lists are read again.
+      setBusy(true); setServerError('');
+      try {
+        let saved = f;
+        if (editing) await updateFacilityApi(f.id, facilityBody(f, 'update'));
+        else { const r = await createFacilityApi(facilityBody(f, 'create')); saved = { ...f, id: r.facilityId }; }
+        dispatch({ type: 'loadUsers', users: await reloadDirectory() });
+        setSaved(saved); setStep('done');
+        onSaved(saved, editing ? 'updated' : 'created');
+      } catch (e) {
+        setServerError(describeWriteError(e));
+      }
+      setBusy(false);
+      return;
+    }
     dispatch({ type: editing ? 'updateFacility' : 'createFacility', facility: f });
     setSaved(f); setStep('done');
     onSaved(f, editing ? 'updated' : 'created');
@@ -125,6 +146,7 @@ function FacilityForm({ onClose, facility, onSaved }: { onClose: () => void; fac
     return (
       <>
         <p className="wah-caption">Step 2 of 2: review</p>
+        {serverError ? <Alert tone="danger" title="Not saved">{serverError}</Alert> : null}
         {editing && changes.length === 0 ? <Alert tone="info" title="Nothing has changed">You have not changed any information, so there is nothing to save.</Alert> : null}
         {editing && changes.length > 0 ? <p>You are about to change: <strong>{changes.join(', ')}</strong>.</p> : null}
         <FactList facts={[
@@ -135,9 +157,9 @@ function FacilityForm({ onClose, facility, onSaved }: { onClose: () => void; fac
             ...(!editing && d.type !== '' ? [['Modules from the start', moduleNames(d.type).join(', ')]] : []),
           ].map(([label, value]) => ({ label, value }))} />
         <div className="wah-dialog__actions">
-          <Button variant="primary" onClick={confirm} disabled={editing && changes.length === 0}>{editing ? 'Save changes' : 'Register facility'}</Button>
-          <Button onClick={() => setStep('form')}>Back and edit</Button>
-          <Button onClick={onClose}>Cancel</Button>
+          <Button variant="primary" onClick={() => { void confirm(); }} disabled={busy || (editing && changes.length === 0)}>{busy ? 'Saving...' : editing ? 'Save changes' : 'Register facility'}</Button>
+          <Button disabled={busy} onClick={() => setStep('form')}>Back and edit</Button>
+          <Button disabled={busy} onClick={onClose}>Cancel</Button>
         </div>
       </>
     );

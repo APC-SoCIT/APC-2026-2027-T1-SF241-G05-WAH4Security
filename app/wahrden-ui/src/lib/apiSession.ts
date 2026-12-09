@@ -1,5 +1,5 @@
 import { apiEnabled, isSampleMode, listAudit, listFacilities, listModules, listRoles, listSessions, listUsers, setSampleMode, signOut as apiSignOut, type WhoAmI } from './api';
-import { auditFromApi, facilityFromApi, meFromApi, moduleFromApi, roleIdMap, sessionFromApi, userFromApi } from './apiMap';
+import { auditFromApi, backendRoleId, facilityFromApi, meFromApi, moduleFromApi, roleIdMap, sessionFromApi, userFromApi } from './apiMap';
 import { replaceFacilities } from './data';
 import { atFacility, ownFacility, setOwnFacility } from './ownFacility';
 import type { Me } from './store';
@@ -62,4 +62,20 @@ export async function endPortalSession(): Promise<void> {
   if (!apiEnabled) return;
   await apiSignOut();
   replaceFacilities([]);
+}
+
+/** Reads the facilities and people again after a change (the server is the source of truth), and returns the people for the store. */
+export async function reloadDirectory(): Promise<UserAccount[]> {
+  const mine = ownFacility();
+  const [facilities, roles, users] = await Promise.all([listFacilities(), listRoles(), listUsers()]);
+  const mapped = facilities.map(facilityFromApi).filter((f) => mine === null || f.id === mine);
+  replaceFacilities(mapped);
+  const byId = new Map(mapped.map((f) => [f.id, f]));
+  const roleIds = roleIdMap(roles);
+  return users.map((u) => userFromApi(u, byId, roleIds)).filter((u) => mine === null || atFacility(u, mine));
+}
+
+/** The server's id for a portal role, or null when the server has no role by that name. */
+export async function serverRoleId(portalId: string): Promise<string | null> {
+  return backendRoleId(portalId, await listRoles());
 }
