@@ -2,6 +2,7 @@ import { createContext, useContext, useMemo, useReducer, type ReactNode } from '
 import { apiConfigured } from './api';
 import { AUDIT, FACILITIES, MODULES, TYPE_MODULES, upsertFacility, REQUESTS, SESSIONS, USERS, ago, facilityName, roleNames } from './data';
 import { activationResult, hasAccessAt } from './onboarding';
+import { atFacility } from './ownFacility';
 import type {
   AuditActorType, AuditEvent, AuditSeverity, ChangeRequest, CreateUserInput, EventGroup, Facility, ModuleEntry, Scope, SessionEntry, UserAccount,
 } from './types';
@@ -122,13 +123,20 @@ function reducer(state: State, action: Action): State {
   switch (action.type) {
     case 'signIn':
       return { ...state, signedIn: true, me: action.me, scope: action.scope, users: action.users ?? state.users, sessions: action.sessions ?? state.sessions, audit: action.audit ?? state.audit, auditCursor: action.auditCursor ?? null, modules: action.modules ?? state.modules, facilityRev: state.facilityRev + 1, lastUpdated: new Date().toISOString() };
-    case 'signInSample':
+    case 'signInSample': {
       // Sample data: made-up people, requests, sessions and audit entries. Nothing is read from or sent to the server.
+      // A Facility Admin sees their own facility only.
+      const mine = action.me.roleIds.includes('supervisory') ? undefined : USERS.find((u) => u.email === action.me.email)?.facilityId;
+      const name = mine ? facilityName(mine) : '';
       return {
         ...state, signedIn: true, me: action.me, scope: action.scope, sample: true,
-        users: USERS, modules: MODULES, requests: REQUESTS, sessions: SESSIONS, audit: AUDIT,
+        users: mine ? USERS.filter((u) => atFacility(u, mine)) : USERS, modules: MODULES,
+        requests: mine ? REQUESTS.filter((r) => r.facility === name) : REQUESTS,
+        sessions: mine ? SESSIONS.filter((x) => x.facility === name) : SESSIONS,
+        audit: mine ? AUDIT.filter((a) => a.facility === name) : AUDIT,
         facilityRev: state.facilityRev + 1, lastUpdated: new Date().toISOString(),
       };
+    }
     case 'loadActivity':
       return { ...state, modules: action.modules ?? state.modules, sessions: action.sessions ?? state.sessions, audit: action.audit ?? state.audit, auditCursor: action.audit ? action.auditCursor ?? null : state.auditCursor, lastUpdated: new Date().toISOString() };
     case 'appendAudit': {

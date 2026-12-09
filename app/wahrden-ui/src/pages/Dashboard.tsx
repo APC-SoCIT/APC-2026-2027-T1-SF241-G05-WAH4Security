@@ -9,6 +9,7 @@ import { useCan } from '../lib/access';
 import { FACILITIES, GROUPS } from '../lib/data';
 import { formatDate, plural } from '../lib/format';
 import { inScope, useStore } from '../lib/store';
+import { ownFacility } from '../lib/ownFacility';
 
 const HEALTH = [
   { name: 'Authentication service', uptime: '99.98%', latency: '12 ms', ok: true },
@@ -40,7 +41,7 @@ export function Dashboard() {
   const activeFacilities = registered.filter((f) => f.active).length;
   const myUsers = users.filter((u) => scope === 'all' || u.group === scope);
   const withRecovery = myUsers.filter((u) => u.recoveryEmail !== null).length;
-  const where = scope === 'all' ? 'across WAH' : 'in your system';
+  const where = scope === 'all' ? 'across WAH' : ownFacility() !== null ? 'at your facility' : 'in your system';
   const usage = modules.map((m) => ({ label: m.name, value: Math.round((m.facilities / Math.max(1, registered.length)) * 100) }));
 
   return (

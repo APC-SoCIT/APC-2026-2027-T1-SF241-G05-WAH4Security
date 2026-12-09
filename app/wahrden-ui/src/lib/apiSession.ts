@@ -1,6 +1,7 @@
 import { apiEnabled, isSampleMode, listAudit, listFacilities, listModules, listRoles, listSessions, listUsers, setSampleMode, signOut as apiSignOut, type WhoAmI } from './api';
 import { auditFromApi, facilityFromApi, meFromApi, moduleFromApi, roleIdMap, sessionFromApi, userFromApi } from './apiMap';
 import { replaceFacilities } from './data';
+import { atFacility, ownFacility, setOwnFacility } from './ownFacility';
 import type { Me } from './store';
 import type { AuditEvent, ModuleEntry, Scope, SessionEntry, UserAccount } from './types';
 
@@ -18,7 +19,8 @@ export async function loadActivity(users: UserAccount[], want: { sessions?: bool
   const [s, a, m] = await Promise.allSettled([want.sessions ? listSessions() : Promise.resolve(null), want.audit ? listAudit() : Promise.resolve(null), want.modules ? listModules() : Promise.resolve(null)]);
   const out: Activity = { failed: s.status === 'rejected' || a.status === 'rejected' || m.status === 'rejected' };
   if (m.status === 'fulfilled' && m.value) out.modules = m.value.map(moduleFromApi);
-  if (s.status === 'fulfilled' && s.value) out.sessions = s.value.map((x) => sessionFromApi(x, byId));
+  // For a Facility Admin only the sessions of people at their own facility (the users list is already limited to them).
+  if (s.status === 'fulfilled' && s.value) out.sessions = s.value.filter((x) => ownFacility() === null || byId.has(x.userId)).map((x) => sessionFromApi(x, byId));
   if (a.status === 'fulfilled' && a.value) { out.audit = a.value.records.map((x) => auditFromApi(x, byId)); out.auditCursor = a.value.nextCursor; }
   return out;
 }
@@ -37,13 +39,16 @@ export async function loadOlderAudit(users: UserAccount[], cursor: string): Prom
  */
 export async function loadPortal(who: WhoAmI): Promise<PortalSession> {
   const { me, scope } = meFromApi(who);
+  setOwnFacility(who.role === 'Facility Admin' ? who.adminFacilityId : null);
   if (who.role === 'Personnel') { replaceFacilities([]); return { me, scope, users: [], sessions: [], audit: [], auditCursor: null }; }
   const [facilities, roles, users] = await Promise.all([listFacilities(), listRoles(), listUsers()]);
-  const mapped = facilities.map(facilityFromApi);
+  const mine = ownFacility();
+  // A Facility Admin sees their own facility and its people only, even if the server sends more.
+  const mapped = facilities.map(facilityFromApi).filter((f) => mine === null || f.id === mine);
   replaceFacilities(mapped);
   const byId = new Map(mapped.map((f) => [f.id, f]));
   const roleIds = roleIdMap(roles);
-  const mappedUsers = users.map((u) => userFromApi(u, byId, roleIds));
+  const mappedUsers = users.map((u) => userFromApi(u, byId, roleIds)).filter((u) => mine === null || atFacility(u, mine));
   const activity = await loadActivity(mappedUsers);
   const { failed: _failed, ...rest } = activity;
   return { me, scope, users: mappedUsers, ...rest };
@@ -52,6 +57,7 @@ export async function loadPortal(who: WhoAmI): Promise<PortalSession> {
 /** Ends the session on the server and clears the facility list. */
 export async function endPortalSession(): Promise<void> {
   // Sample data mode never signed in to the server, so leaving it only switches the portal back to the real sign-in.
+  setOwnFacility(null);
   if (isSampleMode()) { setSampleMode(false); replaceFacilities([]); return; }
   if (!apiEnabled) return;
   await apiSignOut();

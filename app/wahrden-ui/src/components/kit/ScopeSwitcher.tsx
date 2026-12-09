@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { GROUPS } from '../../lib/data';
+import { FACILITIES, GROUPS } from '../../lib/data';
 import { useStore } from '../../lib/store';
 import type { Scope } from '../../lib/types';
 import { Button } from '../ui/Button';
@@ -17,6 +17,9 @@ export function scopeLabel(scope: Scope): string {
  */
 export function ScopeSwitcher({ hasUnsavedWork = false }: { hasUnsavedWork?: boolean }) {
   const { scope, dispatch, me } = useStore();
+  /** A Facility Admin is limited to one facility (see lib/ownFacility.ts), so the banner names it. */
+  const mine = FACILITIES.filter((f) => f.id !== 'f-central');
+  const mineName = !me.canSwitchScope && mine.length === 1 ? mine[0]!.name : '';
   const [open, setOpen] = useState(false);
   const [choice, setChoice] = useState<Scope>(scope);
   const [confirming, setConfirming] = useState(false);
@@ -38,7 +41,7 @@ export function ScopeSwitcher({ hasUnsavedWork = false }: { hasUnsavedWork?: boo
       <div className="wah-scope">
         <div className="wah-scope__text">
           <span className="wah-scope__name">WAHrden · {scopeLabel(scope)}</span>
-          <span className="wah-caption">Signed in as {me.name}, {me.role}{me.canSwitchScope ? '' : '. You manage this system only.'}</span>
+          <span className="wah-caption">Signed in as {me.name}, {me.role}{me.canSwitchScope ? '' : mineName ? `. You manage ${mineName} only.` : '. You manage this system only.'}</span>
         </div>
         {me.canSwitchScope ? <Button size="compact" onClick={openDialog}>Switch</Button> : null}
       </div>

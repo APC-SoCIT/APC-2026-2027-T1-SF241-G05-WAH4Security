@@ -9,6 +9,7 @@ import { isAdminRole, isCentral } from '../lib/access';
 import { ApiError, apiEnabled, describeError, setSampleMode, setToken, signIn, whoAmI } from '../lib/api';
 import { endPortalSession, loadPortal } from '../lib/apiSession';
 import { USERS, replaceFacilities, roleNames, sampleFacilities } from '../lib/data';
+import { setOwnFacility } from '../lib/ownFacility';
 import { navigate } from '../lib/router';
 import { useStore, type Me } from '../lib/store';
 import { useToast } from '../lib/toast';
@@ -128,7 +129,14 @@ export function Login() {
   /** Sample accounts: made-up people. With the server connected this switches the portal to sample mode, so nothing is read from or sent to the server. */
   const demo = (id: string) => later(id, () => {
     const sample = apiEnabled;
-    if (sample) { setSampleMode(true); replaceFacilities(sampleFacilities()); }
+    if (sample) {
+      setSampleMode(true);
+      // A Facility Admin sees their own facility only.
+      const who = USERS.find((u) => u.id === id);
+      const mine = who && !who.roleIds.includes('supervisory') ? who.facilityId : null;
+      setOwnFacility(mine);
+      replaceFacilities(sampleFacilities().filter((f) => mine === null || f.id === mine));
+    }
     finish(USERS.find((u) => u.id === id) ?? null, sample);
   });
 
