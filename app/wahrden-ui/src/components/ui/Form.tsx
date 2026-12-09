@@ -43,8 +43,11 @@ interface TextInputProps {
   requirement?: 'required' | 'optional';
   hint?: string;
   error?: string;
-  type?: 'text' | 'email' | 'password' | 'search';
+  type?: 'text' | 'email' | 'password' | 'search' | 'date' | 'tel';
   autoComplete?: string;
+  /** For a date field: the earliest and latest date allowed, as YYYY-MM-DD. */
+  min?: string;
+  max?: string;
   placeholder?: string;
   disabled?: boolean;
   icon?: 'search';
@@ -55,7 +58,7 @@ interface TextInputProps {
 }
 
 export function TextInput({
-  label, value, onChange, requirement, hint, error, type = 'text', autoComplete, placeholder, disabled, icon, revealable, revealed, onToggleReveal,
+  label, value, onChange, requirement, hint, error, type = 'text', autoComplete, placeholder, disabled, icon, revealable, revealed, onToggleReveal, min, max,
 }: TextInputProps) {
   const id = useId();
   const effectiveType = revealable && revealed ? 'text' : type;
@@ -64,7 +67,7 @@ export function TextInput({
       <div className={`wah-input-wrap${icon ? ' wah-input-wrap--icon' : ''}${revealable ? ' wah-input-wrap--trailing' : ''}`}>
         {icon ? <Icon name={icon} /> : null}
         <input
-          id={id} className="wah-input" type={effectiveType} value={value} placeholder={placeholder} disabled={disabled}
+          id={id} className="wah-input" type={effectiveType} value={value} placeholder={placeholder} disabled={disabled} min={min} max={max}
           autoComplete={autoComplete} aria-invalid={error ? true : undefined} aria-describedby={describedBy(id, error, hint)}
           onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
         />

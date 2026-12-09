@@ -17,14 +17,40 @@ export function activationResult(email: string): 'sent' | 'failed' {
   return e.endsWith('.invalid') || e.includes('bounce') ? 'failed' : 'sent';
 }
 
-/** Suffix is required (write None when there is none). Employee ID, Preferred name and Employment status are optional (the client has not given the employment status values). */
+/** Suffix is required (write None when there is none). Middle name, Preferred name and Employment status are optional; Employee ID is required (the client has not given the employment status values). */
 export const TEMPLATE_HEADERS = ['Last name', 'First name', 'Middle name', 'Suffix', 'Sex', 'Birthday', 'Personal email', 'Number', 'Designation', 'Employer', 'Employee ID', 'Preferred name', 'Employment status', 'Role'];
 export const SUFFIXES = ['None', 'Jr.', 'Sr.', 'II', 'III', 'IV', 'V'];
+export const SEX_CHOICES = ['Female', 'Male', 'Prefer not to say'];
+/** DUMMY list for now: the client has not given the official list of designations. */
+export const DESIGNATIONS = ['Physician', 'Nurse', 'Midwife', 'Dentist', 'Medical Technologist', 'Pharmacist', 'Medical Health Officer', 'Encoder', 'Administrative Staff'];
+
+/**
+ * Checks a Philippine phone number: a mobile (09XX XXX XXXX or +63 9XX XXX XXXX) or a landline (area code then 7 or 8 digits, 10 digits with the leading 0).
+ * Spaces, dashes, dots and brackets are ignored. Returns a message, or '' when it is fine.
+ */
+export function phoneProblem(raw: string): string {
+  const x = raw.trim();
+  if (x === '') return 'Enter a phone number.';
+  if (/[^\d\s\-().+]/.test(x)) return 'Use digits only. Spaces, dashes and a leading + are fine.';
+  const d = x.replace(/[\s\-().]/g, '');
+  if (/^(09|\+639)\d{9}$/.test(d) || /^(0|\+63)[2-8]\d{8}$/.test(d)) return '';
+  return 'Enter a valid Philippine number: a mobile like 0917 123 4567 or +63 917 123 4567, or a landline like (02) 8123 4567.';
+}
+
+/** The birthday must be a real date, not in the future and not before 1900. */
+export function birthdayProblem(raw: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(raw)) return 'Pick the birthday from the calendar.';
+  const d = new Date(`${raw}T00:00:00`);
+  if (Number.isNaN(d.getTime()) || d.toISOString().slice(0, 10) !== raw) return 'That date does not exist.';
+  if (d > new Date()) return 'The birthday cannot be in the future.';
+  if (d < new Date('1900-01-01T00:00:00')) return 'Enter a birthday from 1900 onward.';
+  return '';
+}
 
 /** Roles a Facility Admin can give when onboarding ordinary facility users. */
 export const batchRoles = (group: string) => ROLES.filter((r) => r.id !== 'supervisory' && r.id !== 'administrator' && r.groups.includes(group as 'wah4c'));
 
-export const templateCsv = (): string => `${TEMPLATE_HEADERS.join(',')}\nDela Cruz,Juan,Santos,None,Male,1990-01-31,juan.delacruz@personal.example,09171234567,Nurse II,Example Employer,,Johnny,,Nurse\n`;
+export const templateCsv = (): string => `${TEMPLATE_HEADERS.join(',')}\nDela Cruz,Juan,Santos,None,Male,1990-01-31,juan.delacruz@personal.example,09171234567,Nurse II,Example Employer,EMP-0001,Johnny,,Nurse\n`;
 
 const SAMPLE_VALID = [
   ['Lim', 'Ana', 'Cruz', 'Female', '1990-02-03', 'ana.lim@personal.example', '09171112222', 'Nurse II', 'Example Employer', 'Nurse'],
@@ -33,12 +59,12 @@ const SAMPLE_VALID = [
 ];
 const SAMPLE_ERRORS = [
   ['Torres', 'Beth', 'Go', 'Female', '1991-04-05', 'beth.torres@personal.example', '09170001111', 'Pharmacist', 'Example Employer', 'Pharmacy'],
-  ['Uy', 'Carlo', '', 'Male', '1989-09-09', 'carlo.uy@personal.example', '09170002222', 'Nurse', 'Example Employer', 'Nurse'],
+  ['Uy', 'Carlo', '', 'Male', '1989-09-09', 'carlo.uy@personal.example', '12345', 'Nurse', 'Example Employer', 'Nurse'],
   ['Ong', 'Dina', 'Chua', 'Female', '1993-12-12', 'dina.ong@personal', '09170003333', 'Nurse', 'Example Employer', 'Nurse'],
   ['Ong', 'Dina', 'Chua', 'Female', '1993-12-12', 'beth.torres@personal.example', '09170003333', 'Nurse', 'Example Employer', 'Wizard'],
 ];
-/** The sample rows above hold the original ten columns; this adds Suffix and the three optional columns. */
-const widen = (r: string[]): string[] => [...r.slice(0, 3), 'None', ...r.slice(3, 9), '', '', '', r[9] ?? ''];
+/** The sample rows above hold the original ten columns; this adds Suffix, an Employee ID and the two optional columns. */
+const widen = (r: string[], i: number): string[] => [...r.slice(0, 3), 'None', ...r.slice(3, 9), `EMP-${String(i + 1).padStart(4, '0')}`, '', '', r[9] ?? ''];
 const toCsv = (rows: string[][]) => [TEMPLATE_HEADERS, ...rows.map(widen)].map((r) => r.join(',')).join('\n') + '\n';
 export const SAMPLE_VALID_CSV = toCsv(SAMPLE_VALID);
 export const SAMPLE_ERROR_CSV = toCsv(SAMPLE_ERRORS);
@@ -101,11 +127,13 @@ export function validateBatch(csv: string, facilityId: string, users: UserAccoun
   const rows: BatchRowResult[] = table.slice(1).map((cells, i) => {
     const issues: string[] = [];
     const get = (n: string) => col(cells, n);
-    const required = ['Last name', 'First name', 'Middle name', 'Suffix', 'Sex', 'Birthday', 'Personal email', 'Number', 'Designation', 'Employer', 'Role'];
+    const required = ['Last name', 'First name', 'Suffix', 'Sex', 'Birthday', 'Personal email', 'Number', 'Designation', 'Employer', 'Employee ID', 'Role'];
     for (const r of required) if (get(r) === '') issues.push(`${r} is missing.`);
     const email = get('Personal email');
     if (email !== '' && !/^\S+@\S+\.\S+$/.test(email)) issues.push('The personal email is not a complete address.');
-    if (get('Sex') !== '' && !['female', 'male'].includes(get('Sex').toLowerCase())) issues.push('Sex must be Female or Male.');
+    if (get('Sex') !== '' && !SEX_CHOICES.some((c) => c.toLowerCase() === get('Sex').toLowerCase())) issues.push('Sex must be Female, Male or Prefer not to say.');
+    if (get('Number') !== '') { const pp = phoneProblem(get('Number')); if (pp !== '') issues.push(pp); }
+    if (get('Birthday') !== '') { const bp = birthdayProblem(get('Birthday')); if (bp !== '') issues.push(bp.replace('Pick the birthday from the calendar.', 'Write the birthday as YYYY-MM-DD.')); }
     const role = roles.find((r) => r.id === get('Role').toLowerCase() || r.name.toLowerCase() === get('Role').toLowerCase());
     if (get('Role') !== '' && !role) issues.push(`"${get('Role')}" is not a role this facility can give.`);
     const key = email.toLowerCase();

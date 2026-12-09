@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { useCan } from '../../lib/access';
-import { SUFFIXES, hasAccessAt } from '../../lib/onboarding';
+import { DESIGNATIONS, SEX_CHOICES, SUFFIXES, birthdayProblem, hasAccessAt, phoneProblem } from '../../lib/onboarding';
 import { useStore } from '../../lib/store';
 import { FACILITIES, ROLES, facilityName } from '../../lib/data';
 import type { CreateUserInput } from '../../lib/types';
@@ -55,12 +55,14 @@ function CreateUserForm({ onClose, onCreate }: Omit<Props, 'open'>) {
   const submit = () => {
     const next: Errors = {};
     const need: [keyof CreateUserInput, string][] = [
-      ['lastName', 'Enter the last name.'], ['firstName', 'Enter the first name.'], ['middleName', 'Enter the middle name.'], ['suffix', 'Choose a suffix, or None.'], ['sex', 'Choose one.'],
-      ['birthday', 'Enter the birthday.'], ['email', 'Enter an email address.'], ['phone', 'Enter a contact number.'], ['designation', 'Enter the designation.'],
+      ['lastName', 'Enter the last name.'], ['firstName', 'Enter the first name.'], ['suffix', 'Choose a suffix, or None.'], ['sex', 'Choose one.'],
+      ['birthday', 'Pick the birthday from the calendar.'], ['email', 'Enter an email address.'], ['phone', 'Enter a phone number.'], ['designation', 'Choose the designation.'], ['employeeId', 'Enter the employee or personnel ID.'],
       ['employer', 'Enter the employer.'], ['region', 'Choose a region.'], ['province', 'Choose a province.'], ['municipality', 'Choose a municipality.'],
       ['facilityId', 'Choose a facility.'], ['roleId', 'Choose a role.'],
     ];
     for (const [k, msg] of need) if (String(v[k]).trim() === '') next[k] = msg;
+    if (!next.phone) { const pp = phoneProblem(v.phone); if (pp !== '') next.phone = pp; }
+    if (!next.birthday) { const bp = birthdayProblem(v.birthday); if (bp !== '') next.birthday = bp; }
     if (!next.email && !/^\S+@\S+\.\S+$/.test(v.email.trim())) next.email = 'Enter a complete email address.';
     else if (!next.email && existing && v.facilityId !== '' && hasAccessAt(existing, v.facilityId)) next.email = `${existing.name} already has access at this facility. Change it from their access page instead.`;
     if (!v.dps) next.dps = 'The person must accept the Data Privacy Statement.';
@@ -71,7 +73,7 @@ function CreateUserForm({ onClose, onCreate }: Omit<Props, 'open'>) {
 
   return (
     <>
-      <p className="wah-caption">All fields are required except employee ID, preferred name and employment status. {locked && mine ? `You can add people to ${mine.name} only.` : 'Pick the place first, then the facility.'} The person gets a one-time activation link by email and sets their own password, so you do not enter one.</p>
+      <p className="wah-caption">All fields are required except middle name, preferred name and employment status. {locked && mine ? `You can add people to ${mine.name} only.` : 'Pick the place first, then the facility.'} The person gets a one-time activation link by email and sets their own password, so you do not enter one.</p>
       {existing && /^\S+@\S+\.\S+$/.test(v.email.trim()) ? (
         <Alert tone="info" title="This email already has a WAHrden account">
           {existing.name}'s account will be reused and given access at the facility you choose. No second account and no new activation link.
@@ -80,15 +82,15 @@ function CreateUserForm({ onClose, onCreate }: Omit<Props, 'open'>) {
       <div className="wah-grid wah-grid--two">
         <TextInput label="Last name" requirement="required" value={v.lastName} error={errors.lastName} autoComplete="family-name" onChange={(x) => set('lastName', x)} />
         <TextInput label="First name" requirement="required" value={v.firstName} error={errors.firstName} autoComplete="given-name" onChange={(x) => set('firstName', x)} />
-        <TextInput label="Middle name" requirement="required" value={v.middleName} error={errors.middleName} autoComplete="additional-name" onChange={(x) => set('middleName', x)} />
+        <TextInput label="Middle name" requirement="optional" hint="Leave blank if the person has none." value={v.middleName} error={errors.middleName} autoComplete="additional-name" onChange={(x) => set('middleName', x)} />
         <Select label="Suffix" requirement="required" value={v.suffix} placeholder="Choose" options={SUFFIXES.map((x) => ({ value: x, label: x }))} onChange={(x) => set('suffix', x)} />
-        <Select label="Sex" requirement="required" value={v.sex} placeholder="Choose" options={[{ value: 'Female', label: 'Female' }, { value: 'Male', label: 'Male' }]} onChange={(x) => set('sex', x)} />
-        <TextInput label="Birthday" requirement="required" value={v.birthday} error={errors.birthday} placeholder="YYYY-MM-DD" autoComplete="bday" onChange={(x) => set('birthday', x)} />
+        <Select label="Sex" requirement="required" value={v.sex} placeholder="Choose" options={SEX_CHOICES.map((x) => ({ value: x, label: x }))} onChange={(x) => set('sex', x)} />
+        <TextInput label="Birthday" requirement="required" type="date" min="1900-01-01" max={new Date().toISOString().slice(0, 10)} value={v.birthday} error={errors.birthday} hint="Pick the date from the calendar." autoComplete="bday" onChange={(x) => set('birthday', x)} />
         <TextInput label="Personal email" requirement="required" type="email" hint="The activation link goes here, and it is how WAHrden knows this person." value={v.email} error={errors.email} autoComplete="email" onChange={(x) => set('email', x)} />
-        <TextInput label="Number" requirement="required" value={v.phone} error={errors.phone} hint="Mobile or landline." autoComplete="tel" onChange={(x) => set('phone', x)} />
-        <TextInput label="Designation" requirement="required" value={v.designation} error={errors.designation} hint="Their position, for example Nurse II." onChange={(x) => set('designation', x)} />
+        <TextInput label="Phone number" requirement="required" type="tel" value={v.phone} error={errors.phone} hint="Mobile like 0917 123 4567 or +63 917 123 4567, or a landline like (02) 8123 4567." autoComplete="tel" onChange={(x) => set('phone', x)} />
+        <Select label="Designation" requirement="required" value={v.designation} error={errors.designation} placeholder="Choose a designation" options={DESIGNATIONS.map((x) => ({ value: x, label: x }))} onChange={(x) => set('designation', x)} />
         <TextInput label="Employer" requirement="required" value={v.employer} error={errors.employer} onChange={(x) => set('employer', x)} />
-        <TextInput label="Employee or personnel ID" requirement="optional" value={v.employeeId} onChange={(x) => set('employeeId', x)} />
+        <TextInput label="Employee or personnel ID" requirement="required" value={v.employeeId} error={errors.employeeId} onChange={(x) => set('employeeId', x)} />
         <TextInput label="Preferred name" requirement="optional" value={v.preferredName} onChange={(x) => set('preferredName', x)} />
         <TextInput label="Employment status" requirement="optional" value={v.employmentStatus} hint="The client has not given the list of statuses yet." onChange={(x) => set('employmentStatus', x)} />
         <Select label="Role" requirement="required" value={v.roleId} placeholder="Choose a role" options={roles.map((r) => ({ value: r.id, label: r.name }))} onChange={(x) => set('roleId', x)} />
