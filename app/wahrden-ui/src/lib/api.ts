@@ -243,6 +243,11 @@ export const resendActivationApi = (userId: string) => request<unknown>('POST', 
 /** Onboards one person at a facility with a role (UC-AGA-09); creates the account or reuses an existing one. */
 export const onboardUserApi = (body: Record<string, unknown>) => request<unknown>('POST', '/users', { body });
 
+const FIELD_NAMES: Record<string, string> = {
+  middleName: 'middle name (the server still requires one)', sex: 'sex (the server accepts only the values it lists, so "Prefer not to say" may not be allowed yet)',
+  lastName: 'last name', firstName: 'first name', birthday: 'birthday', email: 'email', phone: 'phone number', designation: 'designation', employer: 'employer', facilityId: 'facility', roleId: 'role',
+};
+
 /** What a refused write says, in plain words. Falls back to describeError. */
 export function describeWriteError(e: unknown): string {
   if (!(e instanceof ApiError)) return describeError(e);
@@ -254,7 +259,7 @@ export function describeWriteError(e: unknown): string {
     case 'RequiredFieldCannotBeCleared': return 'A required field cannot be left empty.';
     case 'StatusUnchanged': return 'The account is already in that status.';
     case 'WrongFacility': case 'Forbidden': return 'Your role cannot do that at this facility.';
-    case 'InvalidRequest': return e.fields?.length ? `The server did not accept these fields: ${e.fields.join(', ')}. Go back, check them and try again.` : 'The server did not accept what you entered. Go back, check it and try again.';
+    case 'InvalidInput': case 'InvalidRequest': return e.fields?.length ? `The server did not accept: ${e.fields.map((f) => FIELD_NAMES[f] ?? f).join(', ')}. Go back, check ${e.fields.length === 1 ? 'it' : 'them'} and try again.` : 'The server did not accept what you entered. Go back, check it and try again.';
     default: {
       const plain = describeError(e, '');
       if (plain !== '') return plain;
