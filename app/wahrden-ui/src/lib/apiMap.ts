@@ -1,7 +1,7 @@
 import { FACILITIES, ROLES } from './data';
-import type { ApiAuditRecord, ApiFacility, ApiRole, ApiSession, ApiUser, WhoAmI } from './api';
+import type { ApiAuditRecord, ApiFacility, ApiModule, ApiRole, ApiSession, ApiUser, WhoAmI } from './api';
 import type { Me } from './store';
-import type { AccountStatus, AuditEvent, EventGroup, Facility, FacilityType, GroupId, Scope, ServiceApp, SessionEntry, UserAccount } from './types';
+import type { AccountStatus, AuditEvent, EventGroup, Facility, FacilityType, GroupId, ModuleEntry, Scope, ServiceApp, SessionEntry, UserAccount } from './types';
 
 /** The API names groups WAH4C and WAH4H; the portal uses lower-case ids. */
 export const groupOf = (g: string | null | undefined): GroupId => (g === 'WAH4C' ? 'wah4c' : 'wah4h');
@@ -109,6 +109,18 @@ function browserOf(ua: string | null | undefined): string {
 const facilityLabel = (id: string | null): string => (id ? FACILITIES.find((f) => f.id === id)?.name ?? 'Another facility' : 'No facility');
 
 const SERVICE_APPS: ServiceApp[] = ['WAH4C', 'WAH4H', 'WAH4PCE'];
+
+/**
+ * A module from GET /modules. A Super Admin gets counts per state: it is on when any facility has it Enabled, "setup failed" when none does but some
+ * facility's setup failed, and off otherwise. A Facility Admin gets the state at their own facility instead (counts are not given to them).
+ */
+export function moduleFromApi(m: ApiModule): ModuleEntry {
+  const c = m.facilityCounts;
+  const state: ModuleEntry['state'] = !m.active ? 'not-on'
+    : c ? (c.Enabled > 0 ? 'on' : c.ConfigFailed > 0 ? 'config-failed' : 'not-on')
+    : m.statusAtFacility === 'Enabled' ? 'on' : m.statusAtFacility === 'ConfigFailed' ? 'config-failed' : 'not-on';
+  return { id: m.id, name: m.name, summary: `${m.serviceCode === 'WAH4C' ? 'WAH4Clinic' : m.serviceCode === 'WAH4H' ? 'WAH4Hospital' : m.serviceCode} module.`, state, facilities: c?.Enabled ?? (state === 'on' ? 1 : 0) };
+}
 
 /** A live session from GET /sessions. The person's name, facility and group come from the Users list already loaded. */
 export function sessionFromApi(s: ApiSession, users: Map<string, UserAccount>, now = Date.now()): SessionEntry {
