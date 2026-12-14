@@ -50,6 +50,9 @@ interface TextInputProps {
   max?: string;
   placeholder?: string;
   disabled?: boolean;
+  /** Brings up the number keypad on a phone (for example for a one-time code). */
+  inputMode?: 'numeric' | 'tel' | 'email' | 'text';
+  maxLength?: number;
   icon?: 'search';
   /** Shows a labelled "Show password" control inside the field. */
   revealable?: boolean;
@@ -58,7 +61,7 @@ interface TextInputProps {
 }
 
 export function TextInput({
-  label, value, onChange, requirement, hint, error, type = 'text', autoComplete, placeholder, disabled, icon, revealable, revealed, onToggleReveal, min, max,
+  label, value, onChange, requirement, hint, error, type = 'text', autoComplete, placeholder, disabled, icon, revealable, revealed, onToggleReveal, min, max, inputMode, maxLength,
 }: TextInputProps) {
   const id = useId();
   const effectiveType = revealable && revealed ? 'text' : type;
@@ -67,7 +70,7 @@ export function TextInput({
       <div className={`wah-input-wrap${icon ? ' wah-input-wrap--icon' : ''}${revealable ? ' wah-input-wrap--trailing' : ''}`}>
         {icon ? <Icon name={icon} /> : null}
         <input
-          id={id} className="wah-input" type={effectiveType} value={value} placeholder={placeholder} disabled={disabled} min={min} max={max}
+          id={id} className="wah-input" type={effectiveType} value={value} placeholder={placeholder} disabled={disabled} min={min} max={max} inputMode={inputMode} maxLength={maxLength}
           autoComplete={autoComplete} aria-invalid={error ? true : undefined} aria-describedby={describedBy(id, error, hint)}
           onChange={(e: ChangeEvent<HTMLInputElement>) => onChange(e.target.value)}
         />
