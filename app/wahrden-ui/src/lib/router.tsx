@@ -1,27 +1,19 @@
-import { useEffect, useState } from 'react';
+'use client';
 
-/** Tiny hash router: no dependency, works on any static host. Routes look like #/access/roles. */
-export function currentPath(): string {
-  const raw = window.location.hash.replace(/^#/, '');
-  const path = raw.split('?')[0] ?? '';
-  return path === '' ? '/' : path;
-}
+import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 
-export function currentQuery(): URLSearchParams {
-  const raw = window.location.hash.replace(/^#/, '');
-  return new URLSearchParams(raw.split('?')[1] ?? '');
-}
-
-export function navigate(path: string): void {
-  window.location.hash = path;
-}
-
+/** The current page path, for example /access/users. */
 export function usePath(): string {
-  const [path, setPath] = useState(currentPath());
-  useEffect(() => {
-    const onChange = () => setPath(currentPath());
-    window.addEventListener('hashchange', onChange);
-    return () => window.removeEventListener('hashchange', onChange);
-  }, []);
-  return path;
+  return usePathname() ?? '/';
+}
+
+/** Goes to another page without a full reload. */
+export function useNavigate(): (path: string) => void {
+  const router = useRouter();
+  return (path: string) => router.push(path);
+}
+
+/** The query string of the current page, for example ?filter=no-recovery. Needs a Suspense boundary around the page that calls it. */
+export function useQuery(): URLSearchParams {
+  return useSearchParams();
 }

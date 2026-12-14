@@ -1,7 +1,8 @@
+import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { canOpen } from '../../lib/access';
 import { Icon, type IconName } from '../../lib/icons';
-import { navigate } from '../../lib/router';
+import { useNavigate } from '../../lib/router';
 import { useStore } from '../../lib/store';
 import { Alert } from '../ui/Feedback';
 import { Chip } from '../ui/Chip';
@@ -31,6 +32,7 @@ function isActive(path: string, item: NavDef): boolean {
 
 export function AppShell({ path, children }: { path: string; children: ReactNode }) {
   const { scope, requests, dispatch, me, sample } = useStore();
+  const navigate = useNavigate();
   const [comfortOpen, setComfortOpen] = useState(false);
   const waiting = requests.filter((r) => r.status === 'pending').length;
   const items = NAV.filter((i) => canOpen(i.href, me.roleIds));
@@ -63,11 +65,11 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
         <p className="wah-caption">{scopeLabel(scope)}</p>
         <nav className="wah-sidebar__nav" aria-label="Main">
           {items.map((item) => (
-            <a key={item.href} className="wah-sidenav" href={`#${item.href}`} aria-current={isActive(path, item) ? 'page' : undefined}>
+            <Link key={item.href} className="wah-sidenav" href={item.href} aria-current={isActive(path, item) ? 'page' : undefined}>
               <Icon name={item.icon} />
               <span className="wah-sidenav__label">{item.label}</span>
               {item.countKey === 'approvals' && waiting > 0 ? <Chip tone="warning" icon="time">{`${waiting} waiting`}</Chip> : null}
-            </a>
+            </Link>
           ))}
         </nav>
         <div className="wah-sidebar__foot">
@@ -92,13 +94,13 @@ export function AppShell({ path, children }: { path: string; children: ReactNode
 
       <nav className="wah-bottomnav" aria-label="Main">
         {items.map((item) => (
-          <a key={item.href} className="wah-navitem" href={`#${item.href}`} aria-current={isActive(path, item) ? 'page' : undefined}>
+          <Link key={item.href} className="wah-navitem" href={item.href} aria-current={isActive(path, item) ? 'page' : undefined}>
             <Icon name={item.icon} />
             {item.label}
             {item.countKey === 'approvals' && waiting > 0 ? (
               <span className="wah-navitem__count"><Chip tone="warning">{String(waiting)}<span className="wah-sr-only"> waiting</span></Chip></span>
             ) : null}
-          </a>
+          </Link>
         ))}
       </nav>
 

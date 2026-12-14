@@ -1,3 +1,5 @@
+'use client';
+
 import { PageHeader, SectionCard, ChartCard, StatTile, ListRow, MeterList } from '../components/ui/Surface';
 import { Alert, EmptyState } from '../components/ui/Feedback';
 import { Chip } from '../components/ui/Chip';
@@ -57,7 +59,7 @@ export function Dashboard() {
       {failedModules.length > 0 && can.open('/modules') ? (
         <Alert
           tone="danger" title={`${plural(failedModules.length, 'module', 'modules')} could not be set up`}
-          action={<LinkButton href="#/modules">Review modules</LinkButton>}
+          action={<LinkButton href="/modules">Review modules</LinkButton>}
         >
           {failedModules.map((m) => m.name).join(', ')} stays off until setup is retried. Your other records are not affected.
         </Alert>
@@ -65,7 +67,7 @@ export function Dashboard() {
       {noRecovery.length > 0 ? (
         <Alert
           tone="warning" title={`${plural(noRecovery.length, 'account has', 'accounts have')} no recovery email`}
-          action={<LinkButton href="#/access/users?filter=no-recovery">Show these accounts</LinkButton>}
+          action={<LinkButton href="/access/users?filter=no-recovery">Show these accounts</LinkButton>}
         >
           They can keep working, but they cannot recover access to a forgotten password until a recovery email is registered.
         </Alert>

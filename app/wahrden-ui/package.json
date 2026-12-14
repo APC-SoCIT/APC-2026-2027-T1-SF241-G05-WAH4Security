@@ -5,20 +5,23 @@
   "description": "WAHrden (WAH4Security): centralized identity, SSO, RBAC and module governance UI for all WAH groups",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/build.mjs --serve",
-    "build": "node scripts/build.mjs",
-    "typecheck": "tsc --noEmit",
+    "dev": "next dev -p 5173",
+    "build": "next build",
+    "start": "next start -p 5173",
+    "typegen": "next typegen",
+    "typecheck": "next typegen && tsc --noEmit",
     "check": "npm run typecheck && npm run build"
   },
   "dependencies": {
+    "next": "^16.5.1",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
     "react-icons": "^5.5.0"
   },
   "devDependencies": {
+    "@types/node": "^22.0.0",
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
-    "esbuild": "^0.25.0",
     "typescript": "^5.9.0"
   }
 }

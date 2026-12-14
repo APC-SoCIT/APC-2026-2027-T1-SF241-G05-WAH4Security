@@ -1,3 +1,5 @@
+'use client';
+
 import { useState } from 'react';
 import { Alert } from '../components/ui/Feedback';
 import { Subnav } from '../components/ui/Nav';

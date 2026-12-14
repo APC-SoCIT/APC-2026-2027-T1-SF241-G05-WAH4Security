@@ -1,3 +1,5 @@
+'use client';
+
 import { useState } from 'react';
 import { ChangeRequestCard } from '../components/kit/Cards';
 import { ScopeSwitcher, scopeLabel } from '../components/kit/ScopeSwitcher';

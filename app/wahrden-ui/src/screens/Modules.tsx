@@ -1,3 +1,5 @@
+'use client';
+
 import { useState } from 'react';
 import { ReasonDialog } from '../components/kit/ReasonDialog';
 import { Button } from '../components/ui/Button';

@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { useId, type ReactNode } from 'react';
 import { Icon, type IconName } from '../../lib/icons';
 
@@ -49,10 +50,10 @@ interface LinkButtonProps {
 export function LinkButton({ href, children, variant = 'secondary', icon, block = false }: LinkButtonProps) {
   const cls = ['wah-btn', `wah-btn--${variant}`, block ? 'wah-btn--block' : ''].filter(Boolean).join(' ');
   return (
-    <a className={cls} href={href}>
+    <Link className={cls} href={href}>
       {icon ? <Icon name={icon} /> : null}
       {children}
-    </a>
+    </Link>
   );
 }
 
