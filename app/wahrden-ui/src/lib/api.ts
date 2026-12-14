@@ -42,10 +42,12 @@ export class ApiError extends Error {
   readonly code: string;
   readonly reason?: string;
   readonly fields?: string[];
+  /** For a wrong one-time code: how many tries are left before the sign-in is cancelled. */
+  readonly attemptsLeft?: number;
   /** The server's own words for what it refused, when it gives any. */
   readonly detail?: string;
   readonly retryAfterSeconds?: number;
-  constructor(status: number, code: string, extra: { reason?: string; fields?: string[]; retryAfterSeconds?: number; detail?: string } = {}) {
+  constructor(status: number, code: string, extra: { reason?: string; fields?: string[]; retryAfterSeconds?: number; detail?: string; attemptsLeft?: number } = {}) {
     super(code);
     this.name = 'ApiError';
     this.status = status;
@@ -53,6 +55,7 @@ export class ApiError extends Error {
     this.reason = extra.reason;
     this.fields = extra.fields;
     this.detail = extra.detail;
+    this.attemptsLeft = extra.attemptsLeft;
     this.retryAfterSeconds = extra.retryAfterSeconds;
   }
 }
@@ -86,9 +89,9 @@ export async function request<T>(method: string, path: string, opts: { body?: un
   let data: unknown = null;
   if (text) { try { data = JSON.parse(text); } catch { data = null; } }
   if (!res.ok) {
-    const d = (data ?? {}) as { error?: string; message?: string | string[]; reason?: string; fields?: string[]; retryAfterSeconds?: number };
+    const d = (data ?? {}) as { error?: string; message?: string | string[]; reason?: string; fields?: string[]; retryAfterSeconds?: number; attemptsLeft?: number };
     const retry = d.retryAfterSeconds ?? (Number(res.headers.get('Retry-After')) || undefined);
-    const err = new ApiError(res.status, typeof d.error === 'string' ? d.error : res.status === 429 ? 'RateLimited' : 'RequestFailed', { reason: d.reason, fields: d.fields, retryAfterSeconds: retry, detail: ((Array.isArray(d.message) ? d.message.join('; ') : d.message) ?? (data ? JSON.stringify(data) : ''))?.toString().slice(0, 400) });
+    const err = new ApiError(res.status, typeof d.error === 'string' ? d.error : res.status === 429 ? 'RateLimited' : 'RequestFailed', { reason: d.reason, fields: d.fields, retryAfterSeconds: retry, attemptsLeft: typeof d.attemptsLeft === 'number' ? d.attemptsLeft : undefined, detail: ((Array.isArray(d.message) ? d.message.join('; ') : d.message) ?? (data ? JSON.stringify(data) : ''))?.toString().slice(0, 400) });
     // A 401 on a signed-in call means the session ran out: forget it and let the app go back to sign-in.
     if (res.status === 401 && opts.auth !== false && token) { setToken(null); onSessionLost?.(); }
     throw err;
@@ -116,11 +119,43 @@ export interface WhoAmI {
   facilities: { facilityId: string; facilityName: string; wahGroup: string | null; roles: { id: string; code: string; name: string }[]; permissions: string[] }[];
 }
 
-export async function signIn(email: string, password: string): Promise<SignInResult> {
-  const r = await request<SignInResult>('POST', '/auth/sessions', { body: { email: email.trim(), password }, auth: false });
-  setToken(r.token);
+/** Sent instead of a session when the server wants a one-time code by email first (see docs/SIGNIN-OTP-API.md). */
+export interface SignInChallenge { challengeRequired: true; challengeId: string; maskedEmail: string; expiresAt: string; resendAvailableAt?: string }
+export type SignInOutcome = SignInResult | SignInChallenge;
+export const isChallenge = (r: SignInOutcome): r is SignInChallenge => 'challengeRequired' in r && r.challengeRequired === true;
+
+// A device the person chose to trust gets a token from the server, so the code is not asked for again on it. Kept per email in localStorage.
+const DEVICE_KEY = 'wahrden.trusted-device.v1';
+function readDevices(): Record<string, string> {
+  try { return JSON.parse(window.localStorage.getItem(DEVICE_KEY) ?? '{}') as Record<string, string>; } catch { return {}; }
+}
+export const getDeviceToken = (email: string): string | null => readDevices()[email.trim().toLowerCase()] ?? null;
+export function setDeviceToken(email: string, token: string | null): void {
+  try {
+    const all = readDevices();
+    if (token) all[email.trim().toLowerCase()] = token; else delete all[email.trim().toLowerCase()];
+    window.localStorage.setItem(DEVICE_KEY, JSON.stringify(all));
+  } catch { /* storage blocked: the code is simply asked again next time */ }
+}
+
+export async function signIn(email: string, password: string): Promise<SignInOutcome> {
+  const deviceToken = getDeviceToken(email);
+  const r = await request<SignInOutcome>('POST', '/auth/sessions', { body: { email: email.trim(), password, ...(deviceToken ? { deviceToken } : {}) }, auth: false });
+  if (!isChallenge(r)) setToken(r.token);
   return r;
 }
+
+/** Second step: the one-time code from the email. On success this is the session, like a normal sign-in. */
+export async function verifySignInCode(challengeId: string, code: string, trustDevice: boolean, email: string): Promise<SignInResult> {
+  const r = await request<SignInResult & { deviceToken?: string }>('POST', '/auth/sessions/verify', { body: { challengeId, code, trustDevice }, auth: false });
+  setToken(r.token);
+  if (trustDevice && r.deviceToken) setDeviceToken(email, r.deviceToken);
+  return r;
+}
+
+/** Sends a new code for the same sign-in. The old code stops working. */
+export const resendSignInCode = (challengeId: string) =>
+  request<{ expiresAt: string; resendAvailableAt?: string }>('POST', `/auth/sessions/challenges/${encodeURIComponent(challengeId)}/resend`, { body: {}, auth: false });
 
 export const whoAmI = () => request<WhoAmI>('GET', '/auth/me');
 
@@ -298,6 +333,9 @@ export function describeError(e: unknown, fallback = 'Something went wrong. Try 
     case 'RateLimited': return 'Too many attempts. Wait a moment and try again.';
     case 'Unauthenticated': return 'Your session ended. Sign in again.';
     case 'Forbidden': return 'Your role cannot do that.';
+    case 'InvalidCode': return e.attemptsLeft !== undefined ? `That code is not right. ${e.attemptsLeft} ${e.attemptsLeft === 1 ? 'try' : 'tries'} left.` : 'That code is not right.';
+    case 'CodeExpired': return 'That code has expired. Send a new code.';
+    case 'ChallengeNotFound': case 'TooManyCodeAttempts': return 'This sign-in was cancelled. Enter your email and password again.';
     case 'NoPortalAccess': return 'WAHrden is for WAH administrators. Sign in through your WAH app instead.';
     case 'InvalidRequest': return e.fields?.length ? `Check these fields: ${e.fields.join(', ')}.` : 'Check what you entered and try again.';
     default: return fallback;
