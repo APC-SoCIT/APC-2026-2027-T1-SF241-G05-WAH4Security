@@ -1,3 +1,5 @@
+'use client';
+
 import { useMemo, useState } from 'react';
 import { ScopeSwitcher, scopeLabel } from '../components/kit/ScopeSwitcher';
 import { AuditEventRow } from '../components/kit/Cards';

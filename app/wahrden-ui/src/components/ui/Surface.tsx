@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { useState, type ReactNode } from 'react';
 import { Icon, type IconName } from '../../lib/icons';
 import { initials } from '../../lib/format';
@@ -47,7 +48,7 @@ export function StatTile({ icon, value, label, href }: { icon: IconName; value: 
       </span>
     </>
   );
-  return href ? <a className="wah-stat" href={`#${href}`}>{body}</a> : <div className="wah-stat">{body}</div>;
+  return href ? <Link className="wah-stat" href={href}>{body}</Link> : <div className="wah-stat">{body}</div>;
 }
 
 interface ListRowProps {
@@ -71,7 +72,7 @@ export function ListRow({ title, detail, status, onClick, href }: ListRowProps) 
     </>
   );
   return href
-    ? <a className="wah-listrow" href={`#${href}`}>{inner}</a>
+    ? <Link className="wah-listrow" href={href}>{inner}</Link>
     : <button type="button" className="wah-listrow" onClick={onClick}>{inner}</button>;
 }
 

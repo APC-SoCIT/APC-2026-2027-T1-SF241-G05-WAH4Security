@@ -13,20 +13,27 @@ It is a front-end prototype: all data is demo data in `src/lib/data.ts` and no r
 ```bash
 npm install
 npm run dev        # http://localhost:5173
-npm run build      # production bundle in dist/
-npm run typecheck  # tsc --noEmit (strict, no unused code)
+npm run build      # production build in .next/
+npm run start      # serve the production build on http://localhost:5173
+npm run typecheck  # next typegen, then tsc --noEmit (strict, no unused code)
 ```
 
-Stack: React 19, TypeScript (strict), esbuild, plain CSS driven by design tokens. No router or UI library: a small hash
-router (`src/lib/router.tsx`) keeps it deployable on any static host.
+Stack: **Next.js 16 (App Router), React 19, TypeScript (strict)**, plain CSS driven by design tokens. This is the stack the team agreed
+on and the paper states. Each screen is a route under `src/app/`; the screens themselves live in `src/screens/`.
+
+- `src/app/layout.tsx` is the root layout: page title template, icons and the shared providers (`src/components/layout/Providers.tsx`).
+- `src/components/layout/Guard.tsx` wraps every page: it keeps a signed-in person signed in across a reload, sends signed-out visitors to `/login`, keeps people without an administrator role out, and draws the navigation around private pages.
+- `src/proxy.ts` sets the Content-Security-Policy on every request with a fresh nonce, so only Next.js's own scripts and this site's scripts run. It also allows calls to the WAHrden API on Render only.
+- `src/lib/router.tsx` is a thin wrapper over `next/navigation` (`usePath`, `useNavigate`, `useQuery`).
+- Pages are rendered per request (needed for the nonce), so the site runs on Vercel or any Node host (`npm run build`, then `npm run start`). It is no longer a static export.
 
 ## Connecting to the WAHrden API
 
-The portal runs on built-in prototype data by default. To use the real backend, set `WAHRDEN_API_URL` when building, for example
+The portal runs on built-in prototype data by default. To use the real backend, set `NEXT_PUBLIC_WAHRDEN_API_URL` (or the older name `WAHRDEN_API_URL`, which still works) when building, for example
 `https://wahrden-api.onrender.com/api/v1` (on Vercel: Project, Settings, Environment Variables, then redeploy). Nothing else changes.
 
 ```bash
-WAHRDEN_API_URL=http://localhost:3000/api/v1 npm run dev
+NEXT_PUBLIC_WAHRDEN_API_URL=http://localhost:3000/api/v1 npm run dev
 ```
 
 With the URL set:
@@ -48,16 +55,16 @@ When the site is connected to the API, the sign-in page also shows two **sample 
 
 | Route | View |
 |---|---|
-| `#/login` | SSO entry. Email and password only (the client confirmed WAH has no multi-factor authentication). Three wrong passwords in a row pause sign-in for 1 minute, longer after each further failure. After a failed sign-in the page offers "Forgot your password? Reset it now", and a support ticket is available. Scope follows the account role: Super Admin (Supervisory in the client's questionnaire) sees every system, Facility Admins see their own. Healthcare personnel cannot use WAHrden: after a correct password they see "No access to WAHrden" and are signed out again |
-| `#/` | Command center: stat tiles, needs-attention queue, system health, module use, facility growth, recent events |
-| `#/modules`, `#/modules/assignment` | Module governance (health, version, use, turn off with a reason, ask to turn on) and the facility by module grid |
-| `#/access/users` | Identity governance: search, filter, change role or facility with a reason, deactivate or reactivate |
-| `#/access/roles` | Roles and permissions: 6 roles, 8 actions, all-roles grid, inheritance; save with a reason |
-| `#/access/facilities` | Facility governance: registry with detail tabs (read-only) |
-| `#/approvals` | Approval queue ("Access review"): approve or reject, reason needed to reject |
-| `#/sessions`, `#/audit` | Session monitoring with risk (end one or all high-risk) and the audit log explorer with severity |
-| `#/analytics`, `#/reports`, `#/settings` | Analytics, reports and system settings (sample data; settings are preview only) |
-| `#/signed-out` | Session timeout pattern |
+| `/login` | SSO entry. Email and password only (the client confirmed WAH has no multi-factor authentication). Three wrong passwords in a row pause sign-in for 1 minute, longer after each further failure. After a failed sign-in the page offers "Forgot your password? Reset it now", and a support ticket is available. Scope follows the account role: Super Admin (Supervisory in the client's questionnaire) sees every system, Facility Admins see their own. Healthcare personnel cannot use WAHrden: after a correct password they see "No access to WAHrden" and are signed out again |
+| `/` | Command center: stat tiles, needs-attention queue, system health, module use, facility growth, recent events |
+| `/modules`, `/modules/assignment` | Module governance (health, version, use, turn off with a reason, ask to turn on) and the facility by module grid |
+| `/access/users` | Identity governance: search, filter, change role or facility with a reason, deactivate or reactivate |
+| `/access/roles` | Roles and permissions: 6 roles, 8 actions, all-roles grid, inheritance; save with a reason |
+| `/access/facilities` | Facility governance: registry with detail tabs (read-only) |
+| `/approvals` | Approval queue ("Access review"): approve or reject, reason needed to reject |
+| `/sessions`, `/audit` | Session monitoring with risk (end one or all high-risk) and the audit log explorer with severity |
+| `/analytics`, `/reports`, `/settings` | Analytics, reports and system settings (sample data; settings are preview only) |
+| `/signed-out` | Session timeout pattern |
 
 The group switcher sits at the top of every page and scopes lists, counts and approvals to All groups or one group.
 "Display and comfort" (text size, typeface, contrast, spacing, scrollbars) is reachable from every screen.

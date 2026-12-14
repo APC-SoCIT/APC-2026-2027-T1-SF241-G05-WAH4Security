@@ -1,3 +1,5 @@
+'use client';
+
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../components/ui/Button';
 import { Chip } from '../components/ui/Chip';

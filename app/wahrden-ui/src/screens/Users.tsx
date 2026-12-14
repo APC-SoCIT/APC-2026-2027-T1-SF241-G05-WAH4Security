@@ -1,3 +1,5 @@
+'use client';
+
 import { useMemo, useState } from 'react';
 import { BatchOnboardDialog } from '../components/kit/BatchOnboardDialog';
 import { CreateUserDialog } from '../components/kit/CreateUserDialog';
@@ -12,7 +14,7 @@ import { ListRow, PageHeader, SectionCard } from '../components/ui/Surface';
 import { useCan } from '../lib/access';
 import { NOTIFY_FACILITY, NOTIFY_MAJOR, facilityName, groupName, roleNames } from '../lib/data';
 import { formatDate, plural } from '../lib/format';
-import { currentQuery } from '../lib/router';
+import { useQuery } from '../lib/router';
 import { inScope, useStore } from '../lib/store';
 import { useToast } from '../lib/toast';
 import { apiEnabled, describeWriteError, onboardUserApi, resendActivationApi, setUserStatusApi } from '../lib/api';
@@ -33,17 +35,18 @@ const FILTERS: { id: Filter; label: string }[] = [
 ];
 const PAGE_SIZE = 5;
 
-function initialFilter(): Filter {
-  const f = currentQuery().get('filter');
+function initialFilter(params: URLSearchParams): Filter {
+  const f = params.get('filter');
   return FILTERS.some((x) => x.id === f) ? (f as Filter) : 'all';
 }
 
 /** User access: search, filter, sort, and change role or facility access with a reason. */
 export function Users() {
+  const params = useQuery();
   const { scope, users, dispatch } = useStore();
   const toast = useToast();
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<Filter>(initialFilter);
+  const [filter, setFilter] = useState<Filter>(() => initialFilter(params));
   const [sort, setSort] = useState('name-asc');
   const [page, setPage] = useState(0);
   const [open, setOpen] = useState<UserAccount | null>(null);

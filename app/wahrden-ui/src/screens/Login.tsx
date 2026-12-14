@@ -1,3 +1,5 @@
+'use client';
+
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { BrandMark } from '../components/layout/BrandMark';
 import { Alert } from '../components/ui/Feedback';
@@ -10,7 +12,7 @@ import { ApiError, apiEnabled, describeError, setSampleMode, setToken, signIn, w
 import { endPortalSession, loadPortal } from '../lib/apiSession';
 import { USERS, replaceFacilities, roleNames, sampleFacilities } from '../lib/data';
 import { setOwnFacility } from '../lib/ownFacility';
-import { navigate } from '../lib/router';
+import { useNavigate } from '../lib/router';
 import { useStore, type Me } from '../lib/store';
 import { useToast } from '../lib/toast';
 import type { Scope, UserAccount } from '../lib/types';
@@ -46,6 +48,7 @@ function accountFor(email: string): UserAccount | null {
 }
 
 export function Login() {
+  const navigate = useNavigate();
   const { dispatch } = useStore();
   const toast = useToast();
   const [email, setEmail] = useState('');
@@ -237,6 +240,7 @@ export function Login() {
 
 /** Core pattern 5: session timeout. Say what happened and how to continue; unsaved work is kept. */
 export function SignedOut() {
+  const navigate = useNavigate();
   return (
     <div className="wah-login">
       <main className="wah-login__main" id="main">

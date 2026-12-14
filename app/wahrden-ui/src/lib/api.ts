@@ -8,10 +8,7 @@
  * The token lives in sessionStorage (it goes when the tab closes) and in memory as a fallback when storage is blocked.
  * Errors from the API always look like { error: "<Code>" } with optional reason, fields and retryAfterSeconds.
  */
-
-declare const __API_URL__: string;
-
-export const API_URL: string = (typeof __API_URL__ === 'string' ? __API_URL__ : '').trim().replace(/\/+$/, '');
+export const API_URL: string = (process.env.NEXT_PUBLIC_WAHRDEN_API_URL ?? '').trim().replace(/\/+$/, '');
 /** True when the site was built with an API address. */
 export const apiConfigured: boolean = API_URL !== '';
 /**

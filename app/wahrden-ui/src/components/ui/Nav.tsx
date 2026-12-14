@@ -1,3 +1,4 @@
+import Link from 'next/link';
 import { useCan } from '../../lib/access';
 import { type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react';
 import { Icon } from '../../lib/icons';
@@ -68,11 +69,11 @@ export function Subnav({ label, items, current }: { label: string; items: { href
   return (
     <nav aria-label={label} className="wah-tabs">
       {shown.map((i) => (
-        <a
-          key={i.href} href={`#${i.href}`} className="wah-tab" aria-current={i.href === current ? 'page' : undefined}
+        <Link
+          key={i.href} href={i.href} className="wah-tab" aria-current={i.href === current ? 'page' : undefined}
         >
           {i.label}
-        </a>
+        </Link>
       ))}
     </nav>
   );

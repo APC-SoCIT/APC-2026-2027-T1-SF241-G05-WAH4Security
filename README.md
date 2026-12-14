@@ -42,7 +42,7 @@ Design token values were sampled from screenshots of the Figma file, so they are
 
 ## Deploy the UI to Vercel
 
-In Vercel choose **Add New, Project**, import this repository, and set **Root Directory** to `app/wahrden-ui`. The build settings come from `app/wahrden-ui/vercel.json` (build `npm run build`, output `dist`). The app uses hash routes, so no rewrite rules are needed. Each push to a branch gets its own preview link; pushes to `main` update the production link.
+In Vercel choose **Add New, Project**, import this repository, and set **Root Directory** to `app/wahrden-ui`. The build settings come from `app/wahrden-ui/vercel.json` (framework Next.js, build `npm run build`). If the project still has an Output Directory override of `dist` or the framework preset "Other" in Settings, clear it so Vercel uses the Next.js defaults. The existing `WAHRDEN_API_URL` variable keeps working; `NEXT_PUBLIC_WAHRDEN_API_URL` is the same setting under the name Next.js uses. Each push to a branch gets its own preview link; pushes to `main` update the production link.
 
 ## Regenerate the database files and diagrams
 
